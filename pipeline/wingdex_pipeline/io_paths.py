@@ -1,0 +1,50 @@
+"""Central place for where things live on disk, relative to the repo root.
+
+Keeping this in one module means every other module agrees on where the
+repo root is, and tests can monkeypatch REPO_ROOT to point at a temp
+directory instead of guessing path depth in multiple places.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+# pipeline/wingdex_pipeline/io_paths.py -> repo root is two levels up.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+CONFIG_DIR = REPO_ROOT / "config"
+DATA_DIR = REPO_ROOT / "data"
+SCHEMA_DIR = DATA_DIR / "schema"
+LEAGUES_CONFIG_PATH = CONFIG_DIR / "leagues.json"
+
+
+def league_capabilities_output_path() -> Path:
+    return DATA_DIR / "league_capabilities.json"
+
+
+def games_dir(league: str, team: str) -> Path:
+    return DATA_DIR / league / team.lower() / "games"
+
+
+def game_file_path(league: str, team: str, game_id: int) -> Path:
+    return games_dir(league, team) / f"{game_id}.json"
+
+
+def peers_dir(league: str) -> Path:
+    return DATA_DIR / league / "peers"
+
+
+def skater_peers_path(league: str, season: str) -> Path:
+    return peers_dir(league) / f"skaters-{season}.json"
+
+
+def goalie_peers_path(league: str, season: str) -> Path:
+    return peers_dir(league) / f"goalies-{season}.json"
+
+
+def players_dir(league: str) -> Path:
+    return DATA_DIR / league / "players"
+
+
+def player_doc_path(league: str, player_id: int) -> Path:
+    return players_dir(league) / f"{player_id}.json"

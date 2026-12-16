@@ -1,0 +1,42 @@
+{
+  "currentSeason": 20262027,
+  "previousSeason": 20252026,
+  "games": [
+    {
+      "id": 2026020521,
+      "gameDate": "2026-12-12",
+      "gameState": "OFF",
+      "gameType": 2,
+      "awayTeam": {
+        "abbrev": "FLA"
+      },
+      "homeTeam": {
+        "abbrev": "DET"
+      }
+    },
+    {
+      "id": 2026010017,
+      "gameDate": "2026-09-21",
+      "gameState": "FINAL",
+      "gameType": 1,
+      "awayTeam": {
+        "abbrev": "DET"
+      },
+      "homeTeam": {
+        "abbrev": "CBJ"
+      }
+    },
+    {
+      "id": 2026010025,
+      "gameDate": "2026-09-22",
+      "gameState": "FINAL",
+      "gameType": 1,
+      "awayTeam": {
+        "abbrev": "DET"
+      },
+      "homeTeam": {
+        "abbrev": "PIT"
+      }
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+"""Ratio-of-sums rate math, used for both the rolling (last-10-games) and
+season-with-this-team windows that player_metrics.py computes from a
+player's own per-game rows.
+
+**The one rule that matters here: a rate over a window of games is
+always `sum(numerator) / sum(denominator)`, never the average of each
+game's own per-game rate.** Averaging per-game rates lets a single
+low-ice-time game swing the result just as much as a full 20-minute game
+-- which is backwards, since a low-TOI game is exactly where a per-game
+rate is noisiest (a lucky bounce in 3 minutes of ice time produces a
+wild per-60 number that a 20-minute game would never produce from the
+same bounce). Summing numerator and denominator across the whole window
+*before* dividing weights every minute (or every shot, for goalies)
+equally, which is also how the season-long rates in peers.py were built
+in Phase 1 -- this module keeps the rolling window consistent with that.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
+SECONDS_PER_HOUR = 3600.0
+
+
+@dataclass(frozen=True)
+class RatioStatSpec:
+    key: str
+    numerator_fields: tuple[str, ...]
+    denominator_field: str
+    scale: float
+    # Which small-sample noise model fits this stat, for
+    # metrics/trend.py's rolling-window noise estimate: "poisson" for a
+    # count of comparatively rare events (points, shots, hits+blocks,
+    # goals against) over an exposure like TOI; "binomial" for a
+    # hit-or-miss proportion (save percentage) over a number of
+    # attempts. See metrics/trend.py's module docstring for why these
+    # are different and need different formulas.
+    noise_model: str = "poisson"
+
+
+def sum_components(games: Sequence[dict[str, Any]], spec: RatioStatSpec) -> tuple[float, float]:
+    """(sum of numerator fields, sum of denominator field) across
+    `games`, with missing fields treated as zero contribution. The raw
+    building block `ratio_of_sums` divides, and that
+    `metrics/trend.py`'s noise estimators need directly (a Poisson/
+    binomial standard error is computed from the raw counts, not from
+    the already-divided rate).
+    """
+    numerator_sum = 0.0
+    denominator_sum = 0.0
+    for game in games:
+        numerator_sum += sum(game.get(f) or 0 for f in spec.numerator_fields)
+        denominator_sum += game.get(spec.denominator_field) or 0
+    return numerator_sum, denominator_sum
+
+
+def ratio_of_sums(games: Sequence[dict[str, Any]], spec: RatioStatSpec) -> float | None:
+    """sum(numerator fields) / sum(denominator field) * scale, over `games`.
+
+    None for an empty window, or if the summed denominator is zero or
+    negative (e.g. a player with no recorded ice time in the window) --
+    never divides by zero, and never silently reports a rate computed
+    from nothing.
+    """
+    if not games:
+        return None
+    numerator_sum, denominator_sum = sum_components(games, spec)
+    if denominator_sum <= 0:
+        return None
+    return round(numerator_sum / denominator_sum * spec.scale, 3)
+
+
+def raw_sum(games: Sequence[dict[str, Any]], field: str) -> int | None:
+    """Plain sum of one integer field across games, e.g. total takeaways
+    over a window. None for an empty window, or if any game in the window
+    is missing the field outright (a league/granularity gap, not a zero).
+    """
+    if not games:
+        return None
+    values = [game.get(field) for game in games]
+    if any(v is None for v in values):
+        return None
+    return sum(values)
+
+
+def giveaway_takeaway_diff_sum(games: Sequence[dict[str, Any]]) -> int | None:
+    """Raw takeaways-minus-giveaways differential over a window. Not a
+    rate (no ratio-of-sums here, there's no natural denominator) and
+    never ranked -- see config/leagues.json's giveaway_takeaway_diff
+    stat definition (rankable: false, scorer_dependent).
+    """
+    takeaways = raw_sum(games, "takeaways")
+    giveaways = raw_sum(games, "giveaways")
+    if takeaways is None or giveaways is None:
+        return None
+    return takeaways - giveaways
+
+
+# Per-game field names here match the Phase 1 per-game schema exactly
+# (data/schema/game_player_stats.schema.json skater_game_stat /
+# goalie_game_stat) -- these specs operate directly on rows read from
+# data/nhl/<team>/games/*.json.
+SKATER_RATE_SPECS: dict[str, RatioStatSpec] = {
+    "points_per_60": RatioStatSpec("points_per_60", ("points",), "toi_seconds", SECONDS_PER_HOUR),
+    "shots_per_60": RatioStatSpec("shots_per_60", ("shots_on_goal",), "toi_seconds", SECONDS_PER_HOUR),
+    "hits_blocks_per_60": RatioStatSpec(
+        "hits_blocks_per_60", ("hits", "blocked_shots"), "toi_seconds", SECONDS_PER_HOUR
+    ),
+}
+
+GOALIE_RATE_SPECS: dict[str, RatioStatSpec] = {
+    # save_pct's "rate" is just saves/shots faced -- no time scaling, and
+    # it's a hit-or-miss proportion (binomial), not a count of rare
+    # events -- see RatioStatSpec.noise_model.
+    "save_pct": RatioStatSpec(
+        "save_pct", ("saves",), "shots_against", 1.0, noise_model="binomial"
+    ),
+    # GAA is already "goals per 60 minutes" by definition.
+    "gaa": RatioStatSpec("gaa", ("goals_against",), "toi_seconds", SECONDS_PER_HOUR),
+}

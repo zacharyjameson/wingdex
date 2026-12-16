@@ -1,0 +1,192 @@
+"""A small, polite, resilient HTTP client wrapper.
+
+Both the NHL and PWHL APIs are unofficial and undocumented. Being a
+considerate API citizen here means: a descriptive User-Agent identifying
+the project (not a browser UA pretending to be something else), a minimum
+gap between requests even though neither API has published a rate limit,
+following redirects (api-web.nhle.com 307-redirects some calls), and --
+since this will eventually run unattended every night -- defending itself
+against its own bugs and against the API misbehaving:
+
+- **A hard per-run call budget** (`max_calls_per_run`). A real run uses on
+  the order of dozens of calls (see docs/DATA-SOURCES.md /
+  peers.py for the accounting). This is bug containment, not a tuning
+  knob: if something loops, it stops hammering the API instead of
+  running away.
+- **A circuit breaker** on repeated 429/5xx responses: after
+  `max_consecutive_failures` in a row, the session stops making further
+  requests for the rest of the run. Repeated server errors from an
+  unofficial API are a sign something is wrong upstream, not a blip worth
+  pushing through.
+- **Exponential backoff with jitter** on retryable failures (429, 5xx,
+  connection errors, timeouts), honoring a `Retry-After` header when the
+  server sends one.
+- **Explicit request timeouts** on every call.
+
+Non-retryable 4xx responses (404, etc.) raise immediately with no retry --
+that's a real problem (bad game id, broken URL), not a transient one.
+"""
+
+from __future__ import annotations
+
+import random
+import time
+from typing import Any
+
+import requests
+
+USER_AGENT = (
+    "wingdex-fan-analytics/0.1 "
+    "(+https://github.com/wingdex/wingdex; nightly fan analytics pipeline)"
+)
+
+DEFAULT_MIN_INTERVAL_SECONDS = 1.0
+DEFAULT_TIMEOUT_SECONDS = 15.0
+# A full from-scratch backfill of one team's season (~82 games) plus the
+# league-wide peer pull (~19 calls) is ~101 calls. 300 leaves generous
+# headroom for retries without allowing a runaway loop to do real damage.
+DEFAULT_MAX_CALLS_PER_RUN = 300
+DEFAULT_MAX_RETRIES = 3
+DEFAULT_MAX_CONSECUTIVE_FAILURES = 3
+
+RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+
+
+class CallBudgetExceededError(Exception):
+    """Raised when a single pipeline run would exceed its hard call cap."""
+
+
+class CircuitBreakerOpenError(Exception):
+    """Raised after too many consecutive 429/5xx responses (or connection
+    failures). The session refuses all further requests for the rest of
+    its lifetime -- start a new RateLimitedSession (i.e. a new pipeline
+    run) to try again.
+    """
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
+class RateLimitedSession:
+    """requests.Session wrapper used for every live call this pipeline
+    makes. Not configurable away from "polite" via CLI flags on purpose --
+    this is a $0, unaffiliated fan project and the APIs it depends on
+    could disappear if we're rude guests.
+    """
+
+    def __init__(
+        self,
+        min_interval_seconds: float = DEFAULT_MIN_INTERVAL_SECONDS,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        max_calls_per_run: int = DEFAULT_MAX_CALLS_PER_RUN,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        max_consecutive_failures: int = DEFAULT_MAX_CONSECUTIVE_FAILURES,
+    ) -> None:
+        self._session = requests.Session()
+        self._session.headers["User-Agent"] = USER_AGENT
+        self._min_interval_seconds = min_interval_seconds
+        self._timeout_seconds = timeout_seconds
+        self._max_calls_per_run = max_calls_per_run
+        self._max_retries = max_retries
+        self._max_consecutive_failures = max_consecutive_failures
+
+        self._last_request_at: float | None = None
+        self._call_count = 0
+        self._consecutive_failures = 0
+        self._circuit_open = False
+
+    def get_json(self, url: str, params: dict[str, Any] | None = None) -> Any:
+        data, _raw_bytes = self._get(url, params)
+        return data
+
+    def get_json_with_raw(
+        self, url: str, params: dict[str, Any] | None = None
+    ) -> tuple[Any, bytes]:
+        """Like `get_json`, but also returns the exact raw response bytes
+        as received (before JSON parsing) -- used wherever a caller needs
+        to hash the raw response for provenance (see
+        `sources.nhl.FetchedBoxscore`).
+        """
+        return self._get(url, params)
+
+    def _get(self, url: str, params: dict[str, Any] | None) -> tuple[Any, bytes]:
+        if self._circuit_open:
+            raise CircuitBreakerOpenError(
+                f"Circuit breaker already open after {self._consecutive_failures} "
+                "consecutive failures this run; refusing further requests."
+            )
+
+        last_exc: Exception | None = None
+        for attempt in range(self._max_retries + 1):
+            self._check_budget()
+            self._wait_for_slot()
+            self._call_count += 1
+
+            try:
+                response = self._session.get(
+                    url, params=params, timeout=self._timeout_seconds, allow_redirects=True
+                )
+            except requests.RequestException as exc:
+                self._last_request_at = time.monotonic()
+                last_exc = exc
+                self._register_failure(attempt, exc, retry_after=None)
+                continue
+
+            self._last_request_at = time.monotonic()
+
+            if response.status_code in RETRYABLE_STATUS_CODES:
+                last_exc = requests.HTTPError(
+                    f"{response.status_code} from {url}", response=response
+                )
+                retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+                self._register_failure(attempt, last_exc, retry_after=retry_after)
+                continue
+
+            response.raise_for_status()  # non-retryable 4xx raises immediately, no retry
+            self._consecutive_failures = 0
+            return response.json(), response.content
+
+        assert last_exc is not None
+        raise last_exc
+
+    def _check_budget(self) -> None:
+        if self._call_count >= self._max_calls_per_run:
+            raise CallBudgetExceededError(
+                f"Per-run call budget of {self._max_calls_per_run} exceeded."
+            )
+
+    def _register_failure(
+        self, attempt: int, exc: Exception, *, retry_after: float | None
+    ) -> None:
+        self._consecutive_failures += 1
+        if self._consecutive_failures >= self._max_consecutive_failures:
+            self._circuit_open = True
+            raise CircuitBreakerOpenError(
+                f"{self._consecutive_failures} consecutive failures (most recent: "
+                f"{exc!r}); circuit breaker open, refusing further requests this run."
+            ) from exc
+        if attempt >= self._max_retries:
+            return  # out of retries; caller's loop will raise last_exc
+        self._sleep_backoff(attempt, retry_after)
+
+    def _sleep_backoff(self, attempt: int, retry_after: float | None) -> None:
+        if retry_after is not None:
+            time.sleep(retry_after)
+            return
+        base_delay = 2**attempt
+        jitter = random.uniform(0, 1)
+        time.sleep(base_delay + jitter)
+
+    def _wait_for_slot(self) -> None:
+        if self._last_request_at is None:
+            return
+        elapsed = time.monotonic() - self._last_request_at
+        remaining = self._min_interval_seconds - elapsed
+        if remaining > 0:
+            time.sleep(remaining)

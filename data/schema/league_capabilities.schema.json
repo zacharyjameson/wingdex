@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/league_capabilities.schema.json",
+  "title": "League capabilities",
+  "description": "Per-league description of which stats exist and at what granularity. Hand-maintained at config/leagues.json, validated by the pipeline, and republished unchanged to data/league_capabilities.json so the site never hardcodes a league's stat menu.",
+  "type": "object",
+  "required": ["leagues"],
+  "additionalProperties": false,
+  "properties": {
+    "$comment": { "type": "string" },
+    "leagues": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/league" }
+    }
+  },
+  "$defs": {
+    "league": {
+      "type": "object",
+      "required": ["display_name", "status", "position_groups", "capabilities", "min_sample", "stat_definitions"],
+      "additionalProperties": true,
+      "properties": {
+        "display_name": { "type": "string", "minLength": 1 },
+        "status": { "type": "string", "enum": ["active", "probed_only"] },
+        "position_groups": {
+          "type": "object",
+          "required": ["forward", "defense", "goalie"],
+          "additionalProperties": false,
+          "properties": {
+            "forward": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+            "defense": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+            "goalie": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+          }
+        },
+        "capabilities": {
+          "type": "object",
+          "required": [
+            "skater_game_level_toi",
+            "skater_game_level_giveaways_takeaways",
+            "skater_game_level_hits_blocks",
+            "goalie_game_level_toi",
+            "shot_location",
+            "season_aggregate_toi"
+          ],
+          "additionalProperties": { "type": "boolean" },
+          "properties": {
+            "skater_game_level_toi": { "type": "boolean" },
+            "skater_game_level_giveaways_takeaways": { "type": "boolean" },
+            "skater_game_level_hits_blocks": { "type": "boolean" },
+            "goalie_game_level_toi": { "type": "boolean" },
+            "shot_location": { "type": "boolean" },
+            "season_aggregate_toi": { "type": "boolean" }
+          }
+        },
+        "min_sample": {
+          "type": "object",
+          "required": ["skater_toi_seconds", "goalie_shots_against"],
+          "additionalProperties": true,
+          "properties": {
+            "skater_toi_seconds": { "type": ["integer", "null"], "minimum": 0 },
+            "goalie_shots_against": { "type": ["integer", "null"], "minimum": 0 }
+          }
+        },
+        "stat_definitions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/stat_definition" }
+        }
+      }
+    },
+    "stat_definition": {
+      "type": "object",
+      "required": ["key", "label", "applies_to", "category", "rankable"],
+      "additionalProperties": true,
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "applies_to": { "type": "string", "enum": ["forward_defense", "forward", "defense", "goalie"] },
+        "category": {
+          "type": "string",
+          "enum": ["production", "activity", "puck_management", "goaltending", "efficiency"]
+        },
+        "rankable": { "type": "boolean" },
+        "comparability": { "type": "string", "enum": ["scorer_dependent"] },
+        "headline": { "type": "boolean" },
+        "min_sample_key": { "type": "string" },
+        "caveat": { "type": ["string", "null"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "rankable": { "const": false } }, "required": ["rankable"] },
+          "then": { "required": ["comparability"] }
+        }
+      ]
+    }
+  }
+}

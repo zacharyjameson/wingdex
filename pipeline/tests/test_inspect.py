@@ -1,0 +1,294 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from wingdex_pipeline.inspect import (
+    AmbiguousPlayerQueryError,
+    PlayerNotFoundError,
+    find_player,
+    format_compare_table,
+    format_list_table,
+    format_player_detail,
+    load_all_players,
+    percentile_tier_label,
+)
+from wingdex_pipeline.io_paths import player_doc_path
+from wingdex_pipeline.schema_validate import validate_document
+
+
+def _stat(
+    key: str,
+    label: str,
+    *,
+    category: str = "production",
+    season_value: float | None = 2.0,
+    status: str = "ranked",
+    percentile: float | None = 70.0,
+    rankable: bool = True,
+    comparability: str | None = None,
+    caveat: str | None = None,
+    trend_status: str = "ok",
+    direction: str | None = "steady",
+    direction_label: str | None = "steady",
+    rolling_value: float | None = 2.0,
+    season_with_team_value: float | None = 2.0,
+    rolling_games_count: int = 10,
+) -> dict[str, Any]:
+    return {
+        "key": key,
+        "label": label,
+        "category": category,
+        "headline": False,
+        "caveat": caveat,
+        "comparability": comparability,
+        "season_value": season_value,
+        "status": status,
+        "percentile": percentile if status == "ranked" else None,
+        "trend": {
+            "rolling_value": rolling_value,
+            "season_with_team_value": season_with_team_value,
+            "rolling_games_count": rolling_games_count,
+            "status": trend_status,
+            "direction": direction,
+            "direction_label": direction_label,
+        },
+    }
+
+
+def _player_doc(
+    *,
+    player_id: int = 1,
+    name: str = "Test Player",
+    team: str = "DET",
+    position: str = "C",
+    position_group: str = "forward",
+    role: str = "skater",
+    multi_team_season: bool = False,
+    games_played_with_team: int = 10,
+    games_played_season_all_teams: int = 10,
+    meets_min_sample: bool = True,
+    stats: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    return {
+        "league": "nhl",
+        "season": "20262027",
+        "player_id": player_id,
+        "name": name,
+        "team": team,
+        "position": position,
+        "position_group": position_group,
+        "role": role,
+        "multi_team_season": multi_team_season,
+        "games_played_season_all_teams": games_played_season_all_teams,
+        "games_played_with_team": games_played_with_team,
+        "meets_min_sample": meets_min_sample,
+        "min_sample": {"metric": "skater_toi_seconds", "threshold": 9000, "actual": 9000},
+        "generated_at": "2026-12-01T00:00:00+00:00",
+        "stats": stats if stats is not None else [_stat("points_per_60", "Points per 60 minutes")],
+    }
+
+
+def _write_player(tmp_data_dir: Path, doc: dict[str, Any]) -> None:
+    path = player_doc_path("nhl", doc["player_id"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(doc, f)
+
+
+class TestPlayerDocFixtureIsValid:
+    def test_fixture_factory_produces_a_schema_valid_document(self) -> None:
+        # Guards the other tests in this file: if _player_doc/_stat ever
+        # drift from the real schema, this fails loudly instead of every
+        # other test silently exercising an unrealistic shape.
+        validate_document(_player_doc(), "player_metrics.schema.json")
+
+
+class TestLoadAllPlayers:
+    def test_empty_directory_returns_empty_list(self, tmp_data_dir: Path) -> None:
+        assert load_all_players("nhl") == []
+
+    def test_loads_and_sorts_by_name(self, tmp_data_dir: Path) -> None:
+        _write_player(tmp_data_dir, _player_doc(player_id=2, name="Zach Zebra"))
+        _write_player(tmp_data_dir, _player_doc(player_id=1, name="Alex Apple"))
+        players = load_all_players("nhl")
+        assert [p["name"] for p in players] == ["Alex Apple", "Zach Zebra"]
+
+
+class TestFindPlayer:
+    PLAYERS = [
+        _player_doc(player_id=10, name="Kirby Dach"),
+        _player_doc(player_id=11, name="Dylan Larkin"),
+        _player_doc(player_id=12, name="Dylan Duke"),
+    ]
+
+    def test_finds_by_numeric_id(self) -> None:
+        assert find_player("10", self.PLAYERS)["name"] == "Kirby Dach"
+
+    def test_finds_by_unique_substring_case_insensitive(self) -> None:
+        assert find_player("dach", self.PLAYERS)["name"] == "Kirby Dach"
+
+    def test_unknown_id_raises_not_found(self) -> None:
+        with pytest.raises(PlayerNotFoundError):
+            find_player("99999", self.PLAYERS)
+
+    def test_unknown_name_raises_not_found(self) -> None:
+        with pytest.raises(PlayerNotFoundError):
+            find_player("Nobody", self.PLAYERS)
+
+    def test_ambiguous_substring_raises(self) -> None:
+        with pytest.raises(AmbiguousPlayerQueryError):
+            find_player("Dylan", self.PLAYERS)
+
+    def test_exact_name_match_breaks_a_tie(self) -> None:
+        players = [
+            _player_doc(player_id=1, name="Dylan Larkin"),
+            _player_doc(player_id=2, name="Dylan Larkin Jr"),
+        ]
+        assert find_player("Dylan Larkin", players)["player_id"] == 1
+
+
+class TestPercentileTierLabel:
+    def test_elite_tier(self) -> None:
+        assert percentile_tier_label(95.0) == "elite"
+
+    def test_boundary_is_inclusive(self) -> None:
+        assert percentile_tier_label(90.0) == "elite"
+        assert percentile_tier_label(89.9) == "above average"
+
+    def test_well_below_average_tier(self) -> None:
+        assert percentile_tier_label(2.0) == "well below average"
+
+
+class TestFormatListTable:
+    def test_includes_name_position_team_gp_and_sample_flag(self) -> None:
+        players = [
+            _player_doc(name="Full Sample", meets_min_sample=True, games_played_with_team=12),
+            _player_doc(name="Limited Sample", meets_min_sample=False, games_played_with_team=2),
+        ]
+        table = format_list_table(players)
+        assert "Full Sample" in table
+        assert "Limited Sample" in table
+        assert "ok" in table
+        assert "limited" in table
+        assert "12" in table
+
+
+class TestFormatPlayerDetail:
+    def test_shows_season_value_percentile_and_trend(self) -> None:
+        doc = _player_doc(
+            stats=[
+                _stat(
+                    "points_per_60",
+                    "Points per 60 minutes",
+                    season_value=2.5,
+                    percentile=80.0,
+                    direction="up",
+                    direction_label="trending up",
+                )
+            ]
+        )
+        text = format_player_detail(doc)
+        assert "Points per 60 minutes" in text
+        assert "2.5" in text
+        assert "80th pct" in text
+        assert "above average" in text
+        assert "trending up" in text
+
+    def test_multi_team_note_appears_when_traded(self) -> None:
+        doc = _player_doc(multi_team_season=True, team="MTL,DET")
+        text = format_player_detail(doc)
+        assert "traded this season" in text.lower()
+
+    def test_no_multi_team_note_when_not_traded(self) -> None:
+        doc = _player_doc(multi_team_season=False)
+        text = format_player_detail(doc)
+        assert "traded this season" not in text.lower()
+
+    def test_sample_warning_appears_when_below_threshold(self) -> None:
+        doc = _player_doc(meets_min_sample=False)
+        text = format_player_detail(doc)
+        assert "sample warning" in text.lower()
+
+    def test_limited_sample_stat_shows_not_ranked_not_a_percentile(self) -> None:
+        doc = _player_doc(
+            meets_min_sample=False,
+            stats=[
+                _stat(
+                    "points_per_60",
+                    "Points per 60 minutes",
+                    status="limited_sample",
+                    percentile=None,
+                )
+            ],
+        )
+        text = format_player_detail(doc)
+        assert "limited sample" in text.lower()
+
+    def test_insufficient_games_trend_shows_plain_language_not_steady(self) -> None:
+        doc = _player_doc(
+            stats=[
+                _stat(
+                    "points_per_60",
+                    "Points per 60 minutes",
+                    trend_status="insufficient_games",
+                    direction=None,
+                    direction_label="not enough games yet",
+                )
+            ]
+        )
+        text = format_player_detail(doc)
+        assert "not enough games yet" in text
+
+    def test_unranked_stat_shows_comparability_not_a_percentile(self) -> None:
+        doc = _player_doc(
+            stats=[
+                _stat(
+                    "giveaway_takeaway_diff",
+                    "Takeaway-giveaway differential",
+                    category="puck_management",
+                    status="unranked",
+                    percentile=None,
+                    comparability="scorer_dependent",
+                    trend_status="not_applicable",
+                    direction=None,
+                    direction_label=None,
+                )
+            ]
+        )
+        text = format_player_detail(doc)
+        assert "scorer_dependent" in text
+        assert "pct" not in text.split("Trend")[0].split("\n")[-1]  # no percentile shown
+
+    def test_caveats_are_listed(self) -> None:
+        doc = _player_doc(
+            stats=[
+                _stat(
+                    "points_per_60",
+                    "Points per 60 minutes",
+                    caveat="Includes power-play time.",
+                )
+            ]
+        )
+        text = format_player_detail(doc)
+        assert "Caveats:" in text
+        assert "Includes power-play time." in text
+
+
+class TestFormatCompareTable:
+    def test_shows_both_players_shared_stats(self) -> None:
+        a = _player_doc(player_id=1, name="Player A", position_group="forward")
+        b = _player_doc(player_id=2, name="Player B", position_group="forward")
+        table = format_compare_table(a, b)
+        assert "Player A" in table
+        assert "Player B" in table
+        assert "Points per 60 minutes" in table
+
+    def test_different_position_groups_raises(self) -> None:
+        a = _player_doc(player_id=1, name="Forward Guy", position_group="forward")
+        b = _player_doc(player_id=2, name="Goalie Guy", position_group="goalie", role="goalie")
+        with pytest.raises(ValueError, match="different position pools"):
+            format_compare_table(a, b)

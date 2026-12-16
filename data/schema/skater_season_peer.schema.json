@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/skater_season_peer.schema.json",
+  "title": "League-wide skater season peer table",
+  "description": "One row per skater league-wide for the season to date, merged from the league's season-summary and realtime (hits/blocks/giveaways/takeaways) reports. This is the raw material Phase 2 ranks players against -- no percentiles or thresholds are applied here, just the season totals and the per-60 arithmetic that only needs the totals already in hand.",
+  "type": "object",
+  "required": ["league", "season", "generated_at", "min_sample", "players"],
+  "additionalProperties": false,
+  "properties": {
+    "league": { "type": "string", "minLength": 1 },
+    "season": { "type": "string", "minLength": 1 },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "min_sample": {
+      "type": "object",
+      "required": ["skater_toi_seconds"],
+      "properties": {
+        "skater_toi_seconds": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "players": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/skater_season_peer" }
+    }
+  },
+  "$defs": {
+    "skater_season_peer": {
+      "type": "object",
+      "required": [
+        "player_id", "name", "team", "position", "position_group", "games_played",
+        "toi_seconds", "goals", "assists", "points", "shots", "hits", "blocked_shots",
+        "giveaways", "takeaways", "faceoff_win_pct",
+        "points_per_60", "shots_per_60", "hits_blocks_per_60", "takeaway_giveaway_diff"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "player_id": { "type": "integer" },
+        "name": { "type": "string", "minLength": 1 },
+        "team": { "type": "string", "minLength": 1 },
+        "position": { "type": "string", "minLength": 1 },
+        "position_group": { "type": "string", "enum": ["forward", "defense"] },
+        "games_played": { "type": "integer", "minimum": 0 },
+        "toi_seconds": { "type": "integer", "minimum": 0 },
+        "goals": { "type": "integer", "minimum": 0 },
+        "assists": { "type": "integer", "minimum": 0 },
+        "points": { "type": "integer", "minimum": 0 },
+        "shots": { "type": "integer", "minimum": 0 },
+        "hits": { "type": ["integer", "null"], "minimum": 0 },
+        "blocked_shots": { "type": ["integer", "null"], "minimum": 0 },
+        "giveaways": { "type": ["integer", "null"], "minimum": 0 },
+        "takeaways": { "type": ["integer", "null"], "minimum": 0 },
+        "faceoff_win_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "points_per_60": { "type": ["number", "null"], "minimum": 0 },
+        "shots_per_60": { "type": ["number", "null"], "minimum": 0 },
+        "hits_blocks_per_60": { "type": ["number", "null"], "minimum": 0 },
+        "takeaway_giveaway_diff": { "type": ["integer", "null"] }
+      }
+    }
+  }
+}

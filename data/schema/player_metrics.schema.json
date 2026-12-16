@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/player_metrics.schema.json",
+  "title": "Per-player metrics",
+  "description": "One file per player who has appeared in at least one of this team's ingested games this season: season value and percentile rank (or an honest non-rank status) per stat, plus a rolling-last-10-games-vs-season trend. Written by the pipeline at data/<league>/players/<player_id>.json; read-only for the site. Ranking uses full-season all-team totals (matches the league-wide peer table); the rolling trend and its season baseline are scoped to this team only (see multi_team_season).",
+  "type": "object",
+  "required": [
+    "league", "season", "player_id", "name", "team", "position", "position_group", "role",
+    "multi_team_season", "games_played_season_all_teams", "games_played_with_team",
+    "meets_min_sample", "min_sample", "generated_at", "stats"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "league": { "type": "string", "minLength": 1 },
+    "season": { "type": "string", "minLength": 1 },
+    "player_id": { "type": "integer" },
+    "name": { "type": "string", "minLength": 1 },
+    "team": { "type": "string", "minLength": 1, "description": "As reported by the league's season stats (may be a comma-separated multi-team string -- see multi_team_season)." },
+    "position": { "type": "string", "minLength": 1 },
+    "position_group": { "type": "string", "enum": ["forward", "defense", "goalie"] },
+    "role": { "type": "string", "enum": ["skater", "goalie"] },
+    "multi_team_season": { "type": "boolean", "description": "True if this player's season stats span more than one team (traded). Ranking still uses his full-season all-team totals; the trend section is scoped to this team only -- the site should show a 'with <team>' note when true." },
+    "games_played_season_all_teams": { "type": "integer", "minimum": 0 },
+    "games_played_with_team": { "type": "integer", "minimum": 0 },
+    "meets_min_sample": { "type": "boolean" },
+    "min_sample": {
+      "type": "object",
+      "required": ["metric", "threshold", "actual"],
+      "additionalProperties": false,
+      "properties": {
+        "metric": { "type": "string", "minLength": 1 },
+        "threshold": { "type": ["integer", "null"], "minimum": 0 },
+        "actual": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "stats": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/stat_entry" }
+    }
+  },
+  "$defs": {
+    "stat_entry": {
+      "type": "object",
+      "required": [
+        "key", "label", "category", "headline", "caveat", "comparability",
+        "season_value", "status", "percentile", "trend"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "enum": ["production", "activity", "puck_management", "goaltending", "efficiency"] },
+        "headline": { "type": "boolean" },
+        "caveat": { "type": ["string", "null"] },
+        "comparability": { "type": ["string", "null"], "enum": ["scorer_dependent", null] },
+        "season_value": { "type": ["number", "null"] },
+        "status": { "type": "string", "enum": ["ranked", "limited_sample", "unranked", "no_data"] },
+        "percentile": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "trend": {
+          "type": "object",
+          "required": ["rolling_value", "season_with_team_value", "rolling_games_count", "status", "direction", "direction_label"],
+          "additionalProperties": false,
+          "properties": {
+            "rolling_value": { "type": ["number", "null"] },
+            "season_with_team_value": { "type": ["number", "null"] },
+            "rolling_games_count": { "type": "integer", "minimum": 0 },
+            "status": {
+              "type": "string",
+              "enum": ["ok", "insufficient_games", "no_data", "not_applicable"],
+              "description": "ok: direction was evaluated (see direction). insufficient_games: fewer than the rolling-window size (10) games with this team, so no direction is assigned -- direction_label still carries a plain-language 'not enough games yet' even though direction is null. no_data: enough games but the underlying rate/noise estimate couldn't be computed. not_applicable: this stat's category never gets a trend at all (e.g. the scorer-dependent giveaway/takeaway differential)."
+            },
+            "direction": { "type": ["string", "null"], "enum": ["up", "down", "steady", null] },
+            "direction_label": { "type": ["string", "null"] }
+          }
+        }
+      }
+    }
+  }
+}

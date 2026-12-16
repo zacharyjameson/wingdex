@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/game_player_stats.schema.json",
+  "title": "Per-game player stats",
+  "description": "One file per finished game: every skater and goalie who appeared for the team being tracked, derived from that league's boxscore-equivalent endpoint. Written by the pipeline at data/<league>/<team>/games/<game_id>.json; read-only for the site. Carries fetch provenance (source_endpoint, fetched_at, raw_response_hash) because the plan is to move this directory to a dedicated `data` branch -- each file needs to stand on its own without relying on commit history for where it came from.",
+  "type": "object",
+  "required": ["league", "season", "game_id", "game_date", "team", "opponent", "home_away", "source_endpoint", "fetched_at", "raw_response_hash", "skaters", "goalies"],
+  "additionalProperties": false,
+  "properties": {
+    "league": { "type": "string", "minLength": 1 },
+    "season": { "type": "string", "minLength": 1 },
+    "game_id": { "type": "integer" },
+    "game_date": { "type": "string", "format": "date" },
+    "team": { "type": "string", "minLength": 1 },
+    "opponent": { "type": "string", "minLength": 1 },
+    "home_away": { "type": "string", "enum": ["home", "away"] },
+    "source_endpoint": { "type": "string", "minLength": 1, "description": "Exact URL called to fetch this game's raw data." },
+    "fetched_at": { "type": "string", "format": "date-time" },
+    "raw_response_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "sha256 hex digest of the raw response body, computed before parsing." },
+    "skaters": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/skater_game_stat" }
+    },
+    "goalies": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/goalie_game_stat" }
+    }
+  },
+  "$defs": {
+    "skater_game_stat": {
+      "type": "object",
+      "required": [
+        "player_id", "name", "position", "position_group",
+        "goals", "assists", "points", "plus_minus", "pim",
+        "shots_on_goal", "hits", "blocked_shots",
+        "giveaways", "takeaways", "faceoff_win_pct", "toi_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "player_id": { "type": "integer" },
+        "name": { "type": "string", "minLength": 1 },
+        "sweater_number": { "type": ["integer", "null"] },
+        "position": { "type": "string", "minLength": 1 },
+        "position_group": { "type": "string", "enum": ["forward", "defense"] },
+        "goals": { "type": "integer", "minimum": 0 },
+        "assists": { "type": "integer", "minimum": 0 },
+        "points": { "type": "integer", "minimum": 0 },
+        "plus_minus": { "type": "integer" },
+        "pim": { "type": "integer", "minimum": 0 },
+        "shots_on_goal": { "type": "integer", "minimum": 0 },
+        "hits": { "type": "integer", "minimum": 0 },
+        "blocked_shots": { "type": "integer", "minimum": 0 },
+        "giveaways": { "type": ["integer", "null"], "minimum": 0 },
+        "takeaways": { "type": ["integer", "null"], "minimum": 0 },
+        "faceoff_win_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "toi_seconds": { "type": ["integer", "null"], "minimum": 0 },
+        "shifts": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "goalie_game_stat": {
+      "type": "object",
+      "required": [
+        "player_id", "name", "position",
+        "shots_against", "saves", "goals_against", "save_pct",
+        "toi_seconds", "decision", "starter"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "player_id": { "type": "integer" },
+        "name": { "type": "string", "minLength": 1 },
+        "sweater_number": { "type": ["integer", "null"] },
+        "position": { "type": "string", "minLength": 1 },
+        "shots_against": { "type": "integer", "minimum": 0 },
+        "saves": { "type": "integer", "minimum": 0 },
+        "goals_against": { "type": "integer", "minimum": 0 },
+        "save_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "toi_seconds": { "type": ["integer", "null"], "minimum": 0 },
+        "decision": { "type": ["string", "null"], "enum": ["W", "L", "O", null] },
+        "starter": { "type": "boolean" }
+      }
+    }
+  }
+}

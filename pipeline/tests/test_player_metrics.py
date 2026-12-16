@@ -1,0 +1,546 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from wingdex_pipeline.ingest import ingest_team_games
+from wingdex_pipeline.io_paths import player_doc_path
+from wingdex_pipeline.league_config import stat_definitions
+from wingdex_pipeline.metrics.player_metrics import (
+    ROLLING_WINDOW_GAMES,
+    build_player_document,
+    build_pool,
+    collect_player_game_rows,
+    compute_and_write_player_metrics,
+)
+from wingdex_pipeline.peers import refresh_league_peers
+from wingdex_pipeline.schema_validate import validate_document
+from wingdex_pipeline.sources.nhl import NHLFixtureSource
+
+FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "nhl"
+
+SKATER_STAT_DEFS = [
+    sd for sd in stat_definitions("nhl") if sd["applies_to"] in ("forward_defense", "forward", "defense")
+]
+GOALIE_STAT_DEFS = [sd for sd in stat_definitions("nhl") if sd["applies_to"] == "goalie"]
+
+
+def _game(player_id: int, game_id: int, game_date: str, **overrides) -> dict:
+    row = {
+        "player_id": player_id,
+        "name": "Test Player",
+        "sweater_number": 99,
+        "position": "C",
+        "position_group": "forward",
+        "goals": 0,
+        "assists": 0,
+        "points": 0,
+        "plus_minus": 0,
+        "pim": 0,
+        "shots_on_goal": 0,
+        "hits": 0,
+        "blocked_shots": 0,
+        "giveaways": 0,
+        "takeaways": 0,
+        "faceoff_win_pct": 0.5,
+        "toi_seconds": 1200,
+        "shifts": 15,
+    }
+    row.update(overrides)
+    row["game_id"] = game_id
+    row["game_date"] = game_date
+    return row
+
+
+def _skater_peer_row(**overrides) -> dict:
+    row = {
+        "player_id": 1,
+        "name": "Test Player",
+        "team": "DET",
+        "position": "C",
+        "position_group": "forward",
+        "games_played": 20,
+        "toi_seconds": 9000,
+        "goals": 5,
+        "assists": 5,
+        "points": 10,
+        "shots": 50,
+        "hits": 20,
+        "blocked_shots": 10,
+        "giveaways": 15,
+        "takeaways": 10,
+        "faceoff_win_pct": 0.5,
+        "points_per_60": 2.0,
+        "shots_per_60": 10.0,
+        "hits_blocks_per_60": 6.0,
+        "takeaway_giveaway_diff": -5,
+    }
+    row.update(overrides)
+    return row
+
+
+class TestCollectPlayerGameRows:
+    def test_groups_rows_by_player_in_chronological_order(self) -> None:
+        docs = [
+            {
+                "game_id": 1,
+                "game_date": "2026-12-01",
+                "skaters": [_game(10, 1, "2026-12-01", points=1)],
+                "goalies": [],
+            },
+            {
+                "game_id": 2,
+                "game_date": "2026-12-03",
+                "skaters": [_game(10, 2, "2026-12-03", points=2)],
+                "goalies": [_game(99, 2, "2026-12-03")],
+            },
+        ]
+        skater_rows, goalie_rows = collect_player_game_rows(docs)
+        assert [r["points"] for r in skater_rows[10]] == [1, 2]
+        assert [r["game_date"] for r in skater_rows[10]] == ["2026-12-01", "2026-12-03"]
+        assert 99 in goalie_rows
+
+    def test_player_with_zero_appearances_is_simply_absent(self) -> None:
+        # "A player with no games in the last 10": if a player never
+        # appears in any ingested game doc, they're not a key in the
+        # dict at all -- compute_and_write_player_metrics only iterates
+        # over dict keys, so such a player never gets a document and
+        # the rolling-window code is never even asked to handle an
+        # empty list for them in practice (it's tested directly for
+        # robustness in test_rates.py / test_player_metrics.py anyway).
+        docs = [{"game_id": 1, "game_date": "2026-12-01", "skaters": [], "goalies": []}]
+        skater_rows, _ = collect_player_game_rows(docs)
+        assert 404 not in skater_rows
+
+
+class TestBuildPool:
+    def test_filters_by_position_group_and_threshold(self) -> None:
+        peers = [
+            _skater_peer_row(
+                player_id=1, position_group="forward", toi_seconds=9000, points_per_60=1.0
+            ),
+            # below threshold:
+            _skater_peer_row(
+                player_id=2, position_group="forward", toi_seconds=5000, points_per_60=9.0
+            ),
+            # wrong position group:
+            _skater_peer_row(
+                player_id=3, position_group="defense", toi_seconds=9000, points_per_60=5.0
+            ),
+        ]
+        pool = build_pool(
+            peers,
+            stat_field="points_per_60",
+            min_sample_field="toi_seconds",
+            min_sample_value=9000,
+            position_group="forward",
+        )
+        assert pool == [1.0]
+
+    def test_excludes_players_with_none_value(self) -> None:
+        peers = [
+            _skater_peer_row(
+                player_id=1, position_group="forward", toi_seconds=9000, hits_blocks_per_60=None
+            ),
+            _skater_peer_row(
+                player_id=2, position_group="forward", toi_seconds=9000, hits_blocks_per_60=4.0
+            ),
+        ]
+        pool = build_pool(
+            peers,
+            stat_field="hits_blocks_per_60",
+            min_sample_field="toi_seconds",
+            min_sample_value=9000,
+            position_group="forward",
+        )
+        assert pool == [4.0]
+
+
+class TestBuildPlayerDocumentSkater:
+    def test_player_exactly_at_threshold_meets_min_sample(self) -> None:
+        peer_row = _skater_peer_row(toi_seconds=9000)  # exactly the NHL threshold
+        own_games = [_game(1, 1, "2026-12-01", toi_seconds=1200)]
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=own_games,
+            stat_defs=SKATER_STAT_DEFS,
+            pools={},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        assert doc["meets_min_sample"] is True
+        assert doc["min_sample"] == {"metric": "skater_toi_seconds", "threshold": 9000, "actual": 9000}
+
+    def test_player_one_second_below_threshold_does_not_meet_min_sample(self) -> None:
+        peer_row = _skater_peer_row(toi_seconds=8999)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=[_game(1, 1, "2026-12-01")],
+            stat_defs=SKATER_STAT_DEFS,
+            pools={},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        assert doc["meets_min_sample"] is False
+        rankable_stats = [s for s in doc["stats"] if s["key"] != "giveaway_takeaway_diff"]
+        assert all(s["status"] == "limited_sample" for s in rankable_stats)
+        assert all(s["percentile"] is None for s in rankable_stats)
+
+    def test_giveaway_takeaway_diff_always_unranked_even_above_threshold(self) -> None:
+        peer_row = _skater_peer_row(toi_seconds=20000)  # well above threshold
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=[_game(1, 1, "2026-12-01")],
+            stat_defs=SKATER_STAT_DEFS,
+            pools={"giveaway_takeaway_diff": [1, 2, 3]},  # even with a pool, must stay unranked
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        gt = next(s for s in doc["stats"] if s["key"] == "giveaway_takeaway_diff")
+        assert gt["status"] == "unranked"
+        assert gt["percentile"] is None
+        assert gt["comparability"] == "scorer_dependent"
+        assert gt["trend"]["direction"] is None  # no up/down framing, ever
+        assert gt["trend"]["status"] == "not_applicable"
+
+    def test_missing_season_value_gives_no_data_status(self) -> None:
+        # Simulates a player who met the TOI threshold but is missing
+        # from the realtime report (hits/blocks/giveaways/takeaways all
+        # None) -- can't rank a stat we don't have a number for.
+        peer_row = _skater_peer_row(toi_seconds=20000, hits_blocks_per_60=None)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=[_game(1, 1, "2026-12-01")],
+            stat_defs=SKATER_STAT_DEFS,
+            pools={"hits_blocks_per_60": [1.0, 2.0, 3.0, 4.0, 5.0]},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        hb = next(s for s in doc["stats"] if s["key"] == "hits_blocks_per_60")
+        assert hb["status"] == "no_data"
+        assert hb["percentile"] is None
+
+    def test_percentile_computed_against_given_pool(self) -> None:
+        peer_row = _skater_peer_row(toi_seconds=20000, points_per_60=4.0)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=[_game(1, 1, "2026-12-01")],
+            stat_defs=SKATER_STAT_DEFS,
+            pools={"points_per_60": [1.0, 2.0, 3.0, 4.0, 5.0]},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
+        assert pts["status"] == "ranked"
+        # 4.0 in [1,2,3,4,5]: 3 less, 1 equal -> 100*(3+0.5)/5 = 70.0
+        assert pts["percentile"] == 70.0
+
+    def test_multi_team_flag_set_from_comma_in_team_string(self) -> None:
+        traded_in = _skater_peer_row(team="MTL,DET")
+        not_traded = _skater_peer_row(team="DET")
+        for peer_row, expected in [(traded_in, True), (not_traded, False)]:
+            doc = build_player_document(
+                league="nhl",
+                season="20262027",
+                role="skater",
+                player_id=1,
+                peer_row=peer_row,
+                own_games=[_game(1, 1, "2026-12-01")],
+                stat_defs=SKATER_STAT_DEFS,
+                pools={},
+                min_sample_value=9000,
+                min_sample_field="toi_seconds",
+                generated_at="now",
+            )
+            assert doc["multi_team_season"] is expected
+
+    def test_rolling_window_caps_at_ten_most_recent_games(self) -> None:
+        # 15 games, each with a different point total -- only the LAST
+        # 10 (by chronological order already enforced by the orchestration
+        # layer) should feed the rolling calculation.
+        games = [
+            _game(1, i, f"2026-10-{i:02d}", points=1, toi_seconds=600) for i in range(1, 16)
+        ]
+        peer_row = _skater_peer_row(toi_seconds=20000)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=games,
+            stat_defs=SKATER_STAT_DEFS,
+            pools={},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
+        assert pts["trend"]["rolling_games_count"] == ROLLING_WINDOW_GAMES == 10
+        # season_with_team_value uses ALL 15 games, not just the window.
+        assert doc["games_played_with_team"] == 15
+        # Every game is identical (1 point, 600s), so rolling == season
+        # exactly -- a full window, evaluated, and correctly "steady."
+        assert pts["trend"]["status"] == "ok"
+        assert pts["trend"]["direction"] == "steady"
+
+    def test_zero_games_produces_null_trend_without_crashing(self) -> None:
+        # Direct robustness check: build_player_document must not crash
+        # if ever called with an empty game list (defense in depth, even
+        # though the orchestration layer never does this in practice --
+        # see TestCollectPlayerGameRows above).
+        peer_row = _skater_peer_row(toi_seconds=20000)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=[],
+            stat_defs=SKATER_STAT_DEFS,
+            pools={},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        assert doc["games_played_with_team"] == 0
+        for stat in doc["stats"]:
+            assert stat["trend"]["rolling_value"] is None
+            assert stat["trend"]["rolling_games_count"] == 0
+            assert stat["trend"]["direction"] is None
+            # puck_management (giveaway_takeaway_diff) never gets a
+            # trend at all; every other category is gated on game count.
+            assert stat["trend"]["status"] in ("insufficient_games", "not_applicable")
+
+    def test_fewer_than_rolling_window_games_gets_not_enough_games_status(self) -> None:
+        # The real-world case this change was about: a player with, say,
+        # 3 games with this team must get an honest "not enough games
+        # yet" trend status, never a (misleadingly precise-looking)
+        # "steady" computed from a 3-game window.
+        games = [_game(1, i, f"2026-12-0{i}", points=5, toi_seconds=1200) for i in range(1, 4)]
+        peer_row = _skater_peer_row(toi_seconds=20000)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=games,
+            stat_defs=SKATER_STAT_DEFS,
+            pools={},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
+        assert pts["trend"]["rolling_games_count"] == 3
+        assert pts["trend"]["status"] == "insufficient_games"
+        assert pts["trend"]["direction"] is None
+        assert pts["trend"]["direction_label"] == "not enough games yet"
+
+    def test_real_hot_stretch_with_full_window_is_flagged_up(self) -> None:
+        # 20 quiet games, then a genuinely hot 10-game stretch with a
+        # much higher scoring rate at the same ice time -- large enough
+        # and sustained enough that it should clear the noise threshold
+        # and get flagged "trending up", not dismissed as noise.
+        quiet = [_game(1, i, f"2026-10-{i:02d}", points=0, toi_seconds=900) for i in range(1, 21)]
+        hot = [_game(1, 20 + i, f"2026-11-{i:02d}", points=3, toi_seconds=900) for i in range(1, 11)]
+        peer_row = _skater_peer_row(toi_seconds=20000)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=quiet + hot,
+            stat_defs=SKATER_STAT_DEFS,
+            pools={},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
+        assert pts["trend"]["status"] == "ok"
+        assert pts["trend"]["direction"] == "up"
+        assert pts["trend"]["direction_label"] == "trending up"
+
+
+class TestBuildPlayerDocumentGoalie:
+    def _goalie_peer_row(self, **overrides) -> dict:
+        row = {
+            "player_id": 50,
+            "name": "Test Goalie",
+            "team": "DET",
+            "games_played": 10,
+            "wins": 5,
+            "losses": 4,
+            "ot_losses": 1,
+            "shots_against": 300,
+            "saves": 270,
+            "goals_against": 30,
+            "save_pct": 0.9,
+            "gaa": 2.5,
+            "shutouts": 1,
+            "toi_seconds": 36000,
+        }
+        row.update(overrides)
+        return row
+
+    def _goalie_game(self, player_id: int, game_id: int, game_date: str, **overrides) -> dict:
+        row = {
+            "player_id": player_id,
+            "name": "Test Goalie",
+            "sweater_number": 1,
+            "position": "G",
+            "shots_against": 25,
+            "saves": 23,
+            "goals_against": 2,
+            "save_pct": 0.92,
+            "toi_seconds": 3600,
+            "decision": "W",
+            "starter": True,
+        }
+        row.update(overrides)
+        row["game_id"] = game_id
+        row["game_date"] = game_date
+        return row
+
+    def test_below_threshold_goalie_gets_limited_sample(self) -> None:
+        peer_row = self._goalie_peer_row(shots_against=39)  # real Postava-like case
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="goalie",
+            player_id=50,
+            peer_row=peer_row,
+            own_games=[self._goalie_game(50, 1, "2026-12-01")],
+            stat_defs=GOALIE_STAT_DEFS,
+            pools={},
+            min_sample_value=250,
+            min_sample_field="shots_against",
+            generated_at="now",
+        )
+        assert doc["meets_min_sample"] is False
+        save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
+        assert save_pct["status"] == "limited_sample"
+        assert save_pct["percentile"] is None
+
+    def test_above_threshold_goalie_gets_ranked_with_save_pct_headline(self) -> None:
+        peer_row = self._goalie_peer_row(shots_against=500, save_pct=0.91)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="goalie",
+            player_id=50,
+            peer_row=peer_row,
+            own_games=[self._goalie_game(50, 1, "2026-12-01")],
+            stat_defs=GOALIE_STAT_DEFS,
+            pools={"save_pct": [0.88, 0.89, 0.9, 0.91, 0.92]},
+            min_sample_value=250,
+            min_sample_field="shots_against",
+            generated_at="now",
+        )
+        save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
+        gaa = next(s for s in doc["stats"] if s["key"] == "gaa")
+        assert save_pct["headline"] is True
+        assert gaa["headline"] is False
+        assert save_pct["status"] == "ranked"
+
+    def test_save_pct_rolling_is_ratio_of_sums_not_average(self) -> None:
+        # Two starts with very different shot volumes -- ratio-of-sums
+        # over saves/shots-against, not an average of each game's %.
+        games = [
+            self._goalie_game(50, 1, "2026-12-01", saves=9, shots_against=10),  # .900 on low volume
+            self._goalie_game(50, 2, "2026-12-03", saves=28, shots_against=30),  # .933 on high volume
+        ]
+        peer_row = self._goalie_peer_row(shots_against=500)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="goalie",
+            player_id=50,
+            peer_row=peer_row,
+            own_games=games,
+            stat_defs=GOALIE_STAT_DEFS,
+            pools={},
+            min_sample_value=250,
+            min_sample_field="shots_against",
+            generated_at="now",
+        )
+        save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
+        # ratio of sums: (9+28)/(10+30) = 37/40 = 0.925
+        assert save_pct["trend"]["rolling_value"] == 0.925
+        naive_average_of_two_percentages = (0.9 + 0.9333333) / 2
+        assert save_pct["trend"]["rolling_value"] != round(naive_average_of_two_percentages, 3)
+
+
+class TestComputeAndWritePlayerMetricsIntegration:
+    def test_end_to_end_against_fixtures_including_real_dach_trade_case(self, tmp_data_dir: Path) -> None:
+        source = NHLFixtureSource(FIXTURE_DIR)
+        ingest_result = ingest_team_games(source, team="DET")
+        refresh_league_peers(source, season=ingest_result.season)
+        result = compute_and_write_player_metrics(team="DET", season=ingest_result.season)
+
+        assert result.skater_count == 5
+        # Only 2 of the 3 fixture goalies (Postava, Tarasov) actually
+        # appear in the single ingested DET boxscore; Markstrom is in
+        # the league-wide peer table but not in this team's game file.
+        assert result.goalie_count == 2
+
+        dach_path = player_doc_path("nhl", 8481523)
+        assert dach_path.exists()
+
+        dach_doc = json.loads(dach_path.read_text())
+        validate_document(dach_doc, "player_metrics.schema.json")
+
+        # Real observed trade case: season totals are MTL,DET (all-team,
+        # matching the peer table) but this pipeline only ever ingested
+        # his 1 real DET game, so the trend is scoped to exactly that.
+        assert dach_doc["team"] == "MTL,DET"
+        assert dach_doc["multi_team_season"] is True
+        assert dach_doc["games_played_with_team"] == 1
+        assert dach_doc["games_played_season_all_teams"] == 31
+
+        # 1 game with Detroit is nowhere near a 10-game rolling window --
+        # every trend-bearing stat should say so honestly rather than
+        # compute a "steady" label from a single game.
+        for stat in dach_doc["stats"]:
+            assert stat["trend"]["status"] in ("insufficient_games", "not_applicable")
+            assert stat["trend"]["direction"] is None
+
+    def test_missing_peer_row_raises_instead_of_silently_skipping(self, tmp_data_dir: Path) -> None:
+        source = NHLFixtureSource(FIXTURE_DIR)
+        ingest_result = ingest_team_games(source, team="DET")
+        # Deliberately skip refresh_league_peers so the peer tables don't
+        # exist at all -- compute_and_write_player_metrics should fail
+        # loudly (file not found) rather than produce an empty/partial
+        # result silently.
+        with pytest.raises(FileNotFoundError):
+            compute_and_write_player_metrics(team="DET", season=ingest_result.season)

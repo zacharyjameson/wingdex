@@ -1,0 +1,88 @@
+"""Loads config/leagues.json -- the hand-maintained, per-league capability
+and stat-menu descriptor (see change #5 from the owner's Phase 0 review:
+stat availability must be league-driven config, not hardcoded to the NHL
+menu, so PWHL/Clutch support can be added later by editing data, not
+restructuring code).
+
+The pipeline validates this file against its own schema and republishes it
+verbatim to data/league_capabilities.json so the site can read the same
+stat metadata (labels, categories, caveats, rankable/comparability flags)
+without duplicating it in TypeScript.
+"""
+
+from __future__ import annotations
+
+import json
+from functools import cache
+from typing import Any
+
+from wingdex_pipeline.io_paths import LEAGUES_CONFIG_PATH, league_capabilities_output_path
+from wingdex_pipeline.schema_validate import validate_document
+
+
+class UnknownPositionCodeError(Exception):
+    """A position code showed up that isn't in any configured group for
+    this league. Raised loudly rather than silently dropping the player
+    or guessing -- a new position code is exactly the kind of thing an
+    unofficial API can change without notice."""
+
+
+@cache
+def load_leagues_config() -> dict[str, Any]:
+    with LEAGUES_CONFIG_PATH.open("r", encoding="utf-8") as f:
+        config = json.load(f)
+    validate_document(config, "league_capabilities.schema.json")
+    return config
+
+
+def league_entry(league: str) -> dict[str, Any]:
+    config = load_leagues_config()
+    try:
+        return config["leagues"][league]
+    except KeyError as exc:
+        raise KeyError(
+            f"Unknown league {league!r}; known leagues: "
+            f"{sorted(config['leagues'])}"
+        ) from exc
+
+
+def position_group_for(league: str, position_code: str) -> str:
+    """Map a raw position code (e.g. NHL 'C', 'D'; PWHL 'LW', 'RD') to one
+    of 'forward', 'defense', 'goalie' using this league's config.
+    """
+    groups = league_entry(league)["position_groups"]
+    for group_name, codes in groups.items():
+        if position_code in codes:
+            return group_name
+    raise UnknownPositionCodeError(
+        f"Position code {position_code!r} is not configured for league "
+        f"{league!r} (groups: {groups}). Add it to config/leagues.json "
+        f"after confirming it against a real API response."
+    )
+
+
+def min_sample(league: str) -> dict[str, Any]:
+    return league_entry(league)["min_sample"]
+
+
+def capabilities(league: str) -> dict[str, bool]:
+    return league_entry(league)["capabilities"]
+
+
+def stat_definitions(league: str) -> list[dict[str, Any]]:
+    return league_entry(league)["stat_definitions"]
+
+
+def publish_league_capabilities() -> None:
+    """Copy config/leagues.json (hand-maintained) to data/league_capabilities.json
+    (pipeline-published) after validating it, so the site can read stat
+    labels/categories/caveats/rankable flags without ever reading config/
+    directly -- the site only reads data/, per the project's pipeline/site
+    boundary contract.
+    """
+    config = load_leagues_config()  # already validates
+    output_path = league_capabilities_output_path()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2)
+        f.write("\n")

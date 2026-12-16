@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/goalie_season_peer.schema.json",
+  "title": "League-wide goalie season peer table",
+  "description": "One row per goalie league-wide for the season to date. Raw totals only -- Phase 2 applies the shots-against minimum sample and computes percentile ranks.",
+  "type": "object",
+  "required": ["league", "season", "generated_at", "min_sample", "players"],
+  "additionalProperties": false,
+  "properties": {
+    "league": { "type": "string", "minLength": 1 },
+    "season": { "type": "string", "minLength": 1 },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "min_sample": {
+      "type": "object",
+      "required": ["goalie_shots_against"],
+      "properties": {
+        "goalie_shots_against": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "players": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/goalie_season_peer" }
+    }
+  },
+  "$defs": {
+    "goalie_season_peer": {
+      "type": "object",
+      "required": [
+        "player_id", "name", "team", "games_played", "wins", "losses", "ot_losses",
+        "shots_against", "saves", "goals_against", "save_pct", "gaa", "shutouts",
+        "toi_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "player_id": { "type": "integer" },
+        "name": { "type": "string", "minLength": 1 },
+        "team": { "type": "string", "minLength": 1 },
+        "games_played": { "type": "integer", "minimum": 0 },
+        "wins": { "type": "integer", "minimum": 0 },
+        "losses": { "type": "integer", "minimum": 0 },
+        "ot_losses": { "type": ["integer", "null"], "minimum": 0 },
+        "shots_against": { "type": "integer", "minimum": 0 },
+        "saves": { "type": "integer", "minimum": 0 },
+        "goals_against": { "type": "integer", "minimum": 0 },
+        "save_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "gaa": { "type": ["number", "null"], "minimum": 0 },
+        "shutouts": { "type": "integer", "minimum": 0 },
+        "toi_seconds": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

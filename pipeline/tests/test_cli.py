@@ -1,0 +1,150 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from wingdex_pipeline.cli import main
+from wingdex_pipeline.io_paths import (
+    game_file_path,
+    goalie_peers_path,
+    league_capabilities_output_path,
+    player_doc_path,
+    skater_peers_path,
+)
+
+
+def test_run_against_fixtures_end_to_end(tmp_data_dir: Path) -> None:
+    exit_code = main(["run", "--source", "fixtures", "--team", "DET"])
+    assert exit_code == 0
+
+    assert league_capabilities_output_path().exists()
+    assert game_file_path("nhl", "DET", 2026020521).exists()
+
+    skater_path = skater_peers_path("nhl", "20262027")
+    goalie_path = goalie_peers_path("nhl", "20262027")
+    assert skater_path.exists()
+    assert goalie_path.exists()
+
+    with skater_path.open() as f:
+        skater_doc = json.load(f)
+    assert skater_doc["min_sample"]["skater_toi_seconds"] == 9000
+    assert len(skater_doc["players"]) == 5
+
+    with goalie_path.open() as f:
+        goalie_doc = json.load(f)
+    assert len(goalie_doc["players"]) == 3
+
+    # Per-player metrics stage: one file per player who actually appeared
+    # in a DET game file (Kirby Dach, the real mid-season MTL->DET trade).
+    dach_path = player_doc_path("nhl", 8481523)
+    assert dach_path.exists()
+    with dach_path.open() as f:
+        dach_doc = json.load(f)
+    assert dach_doc["multi_team_season"] is True
+    assert dach_doc["games_played_with_team"] == 1
+
+
+def test_running_twice_is_idempotent_for_games(tmp_data_dir: Path, capsys) -> None:
+    main(["run", "--source", "fixtures", "--team", "DET"])
+    capsys.readouterr()
+    main(["run", "--source", "fixtures", "--team", "DET"])
+    out = capsys.readouterr().out
+    assert "wrote 0 new game(s), skipped 1 already-ingested game(s)" in out
+
+
+def test_defaults_to_fixtures_source_and_det_team(tmp_data_dir: Path) -> None:
+    exit_code = main(["run"])
+    assert exit_code == 0
+    assert game_file_path("nhl", "DET", 2026020521).exists()
+
+
+class TestInspectCommands:
+    """End-to-end: run the pipeline against fixtures, then exercise every
+    `inspect` subcommand against the data it actually wrote -- no
+    network, no mocking of inspect.py itself.
+    """
+
+    def test_list_shows_every_player_with_sample_flag(self, tmp_data_dir: Path, capsys) -> None:
+        main(["run", "--source", "fixtures", "--team", "DET"])
+        capsys.readouterr()
+        exit_code = main(["inspect", "list"])
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert "Kirby Dach" in out
+        # Michal Postava is the real below-shots-against-threshold case.
+        assert "Michal Postava" in out
+        assert "limited" in out
+
+    def test_list_json_is_valid_json_with_expected_fields(self, tmp_data_dir: Path, capsys) -> None:
+        main(["run", "--source", "fixtures", "--team", "DET"])
+        capsys.readouterr()
+        main(["inspect", "list", "--json"])
+        out = capsys.readouterr().out
+        rows = json.loads(out)
+        assert any(r["name"] == "Kirby Dach" for r in rows)
+        dach = next(r for r in rows if r["name"] == "Kirby Dach")
+        assert dach["team"] == "MTL,DET"
+
+    def test_list_before_any_run_reports_no_data_instead_of_crashing(
+        self, tmp_data_dir: Path, capsys
+    ) -> None:
+        exit_code = main(["inspect", "list"])
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert "No player data found" in out
+
+    def test_player_by_name_shows_stats_and_trend(self, tmp_data_dir: Path, capsys) -> None:
+        main(["run", "--source", "fixtures", "--team", "DET"])
+        capsys.readouterr()
+        exit_code = main(["inspect", "player", "Dach"])
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert "Kirby Dach" in out
+        assert "traded this season" in out.lower()
+        # 1 game with Detroit -- nowhere near a 10-game rolling window.
+        assert "not enough games yet" in out
+
+    def test_player_by_id(self, tmp_data_dir: Path, capsys) -> None:
+        main(["run", "--source", "fixtures", "--team", "DET"])
+        capsys.readouterr()
+        exit_code = main(["inspect", "player", "8481523"])
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert "Kirby Dach" in out
+
+    def test_player_json_dumps_the_full_document(self, tmp_data_dir: Path, capsys) -> None:
+        main(["run", "--source", "fixtures", "--team", "DET"])
+        capsys.readouterr()
+        main(["inspect", "player", "Dach", "--json"])
+        out = capsys.readouterr().out
+        doc = json.loads(out)
+        assert doc["name"] == "Kirby Dach"
+        assert "stats" in doc
+
+    def test_player_not_found_prints_error_and_exits_nonzero(
+        self, tmp_data_dir: Path, capsys
+    ) -> None:
+        main(["run", "--source", "fixtures", "--team", "DET"])
+        capsys.readouterr()
+        exit_code = main(["inspect", "player", "Nobody Real"])
+        err = capsys.readouterr().err
+        assert exit_code == 1
+        assert "No player name matches" in err
+
+    def test_compare_two_forwards(self, tmp_data_dir: Path, capsys) -> None:
+        main(["run", "--source", "fixtures", "--team", "DET"])
+        capsys.readouterr()
+        exit_code = main(["inspect", "compare", "Raymond", "Copp"])
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert "Lucas Raymond" in out
+        assert "Andrew Copp" in out
+
+    def test_compare_across_positions_errors_cleanly(self, tmp_data_dir: Path, capsys) -> None:
+        main(["run", "--source", "fixtures", "--team", "DET"])
+        capsys.readouterr()
+        # Dach (forward) vs Tarasov (goalie): not a fair comparison.
+        exit_code = main(["inspect", "compare", "Dach", "Tarasov"])
+        err = capsys.readouterr().err
+        assert exit_code == 1
+        assert "different position pools" in err

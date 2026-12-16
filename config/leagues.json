@@ -1,0 +1,112 @@
+{
+  "$comment": "Hand-maintained source of truth for what each league's data actually supports. The pipeline validates this against data/schema/league_capabilities.schema.json and republishes it verbatim to data/league_capabilities.json so the site never has to hardcode a stat menu per league. Everything here was verified against real API responses during Phase 0 probing -- see docs/DATA-SOURCES.md. Do not add a stat/capability here until it has been observed live.",
+  "leagues": {
+    "nhl": {
+      "display_name": "National Hockey League",
+      "status": "active",
+      "position_groups": {
+        "forward": ["C", "L", "R"],
+        "defense": ["D"],
+        "goalie": ["G"]
+      },
+      "capabilities": {
+        "skater_game_level_toi": true,
+        "skater_game_level_giveaways_takeaways": true,
+        "skater_game_level_hits_blocks": true,
+        "goalie_game_level_toi": true,
+        "shot_location": true,
+        "season_aggregate_toi": true
+      },
+      "min_sample": {
+        "skater_toi_seconds": 9000,
+        "skater_toi_seconds_note": "150 minutes total ice time. Chosen as an exposure floor, not a games-played floor: per-60 rate stats are noisy in proportion to TOI, not games dressed, so a flat GP cutoff over- or under-filters players depending on their role (a 4th-liner and a top-pair defenseman accumulate very different TOI in the same number of games). 150 minutes is roughly 7-10 games depending on role (about two weeks of a normal schedule) -- enough to smooth out single-game variance in a per-60 rate while still letting a newly-recalled or returning-from-injury regular appear on their own page fairly quickly. Below this, the player page shows 'limited sample' instead of a percentile rank.",
+        "goalie_shots_against": 250,
+        "goalie_shots_against_note": "Roughly 9 starts at the current league-average ~28 shots against per start. Save percentage is a binomial-ish rate around a ~0.900 baseline; at 250 shots the margin of sampling noise on save% is in the same ballpark as the real skill gap between goalies, so below this a single hot or cold stretch can still swing the number a lot. We use shots against rather than a start count for the same reason skaters use TOI rather than GP: it is the actual denominator of the rate stat we're ranking (save %), and a relief appearance of 1 period charges far fewer shots than a full start."
+      },
+      "stat_definitions": [
+        {
+          "key": "points_per_60",
+          "label": "Points per 60 minutes",
+          "applies_to": "forward_defense",
+          "category": "production",
+          "rankable": true,
+          "min_sample_key": "skater_toi_seconds",
+          "caveat": "Includes power-play time. A player who gets heavy power-play minutes will look better on this stat than his 5-on-5 play alone would suggest -- it measures total offensive output per minute played, not 5v5 skill in isolation."
+        },
+        {
+          "key": "shots_per_60",
+          "label": "Shots on goal per 60 minutes",
+          "applies_to": "forward_defense",
+          "category": "production",
+          "rankable": true,
+          "min_sample_key": "skater_toi_seconds",
+          "caveat": null
+        },
+        {
+          "key": "hits_blocks_per_60",
+          "label": "Hits + blocked shots per 60 minutes",
+          "applies_to": "forward_defense",
+          "category": "activity",
+          "rankable": true,
+          "min_sample_key": "skater_toi_seconds",
+          "caveat": "A style/activity indicator, not a quality ranking. A high rate reflects a physical, engaged role, not necessarily a more effective player -- some very good players post low numbers here because they play a positional, low-contact game."
+        },
+        {
+          "key": "giveaway_takeaway_diff",
+          "label": "Takeaway-giveaway differential",
+          "applies_to": "forward_defense",
+          "category": "puck_management",
+          "rankable": false,
+          "comparability": "scorer_dependent",
+          "min_sample_key": "skater_toi_seconds",
+          "caveat": "Shown as a raw count, never a percentile rank. Giveaways and takeaways are recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building. That makes this fine to track for one player over time (same scorers, same rink, most of the time) but not reliable to compare across players on different teams."
+        },
+        {
+          "key": "save_pct",
+          "label": "Save percentage",
+          "applies_to": "goalie",
+          "category": "goaltending",
+          "rankable": true,
+          "headline": true,
+          "min_sample_key": "goalie_shots_against",
+          "caveat": null
+        },
+        {
+          "key": "gaa",
+          "label": "Goals-against average",
+          "applies_to": "goalie",
+          "category": "goaltending",
+          "rankable": true,
+          "headline": false,
+          "min_sample_key": "goalie_shots_against",
+          "caveat": "Depends heavily on the team's defense in front of the goalie, not just the goalie's own play -- a goalie behind a weak defense can post a worse GAA than their save percentage would suggest, and vice versa. Save percentage is the more goalie-specific signal; GAA is shown as secondary context."
+        }
+      ]
+    },
+    "pwhl": {
+      "display_name": "Professional Women's Hockey League",
+      "status": "probed_only",
+      "position_groups": {
+        "forward": ["C", "LW", "RW"],
+        "defense": ["LD", "RD"],
+        "goalie": ["G"]
+      },
+      "capabilities": {
+        "skater_game_level_toi": false,
+        "skater_game_level_giveaways_takeaways": false,
+        "skater_game_level_hits_blocks": true,
+        "goalie_game_level_toi": true,
+        "shot_location": true,
+        "season_aggregate_toi": true
+      },
+      "min_sample": {
+        "skater_toi_seconds": null,
+        "skater_toi_seconds_note": "Not usable for PWHL: confirmed during Phase 0 probing that the HockeyTech feed does not expose per-game skater TOI (only season-aggregate TOI, and full TOI for goalies). A game-level per-60 skater stat is not possible for this league until/unless that changes.",
+        "goalie_shots_against": 250,
+        "goalie_shots_against_note": "Same reasoning as NHL; not yet used since PWHL ingestion is out of scope beyond the Phase 0 probe."
+      },
+      "stat_definitions": [],
+      "_comment": "No PWHL ingestion pipeline exists yet (out of scope for v1 beyond the Phase 0 probe in docs/DATA-SOURCES.md). This entry exists so the capability model is proven league-agnostic now rather than retrofitted later -- adding the Clutch should mean writing pwhl.py and populating stat_definitions with what PWHL data actually supports (no game-level giveaways/takeaways/skater TOI), not restructuring this schema."
+    }
+  }
+}
