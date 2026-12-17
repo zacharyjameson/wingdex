@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from wingdex_pipeline.ingest import ingest_team_games
-from wingdex_pipeline.io_paths import player_doc_path
+from wingdex_pipeline.io_paths import career_doc_path, player_doc_path
 from wingdex_pipeline.league_config import stat_definitions
 from wingdex_pipeline.metrics.player_metrics import (
     ROLLING_WINDOW_GAMES,
@@ -661,7 +661,7 @@ class TestComputeAndWritePlayerMetricsIntegration:
         # the exact same playerId he appears under in the boxscore
         # fixture -- confirming the end-to-end wiring, not just the unit
         # math tested separately in test_career.py.
-        career_path = Path(str(dach_path).replace("/players/", "/career/"))
+        career_path = career_doc_path("nhl", ingest_result.season, 8481523)
         assert career_path.exists()
         career_doc = json.loads(career_path.read_text())
         assert career_doc["status"] == "ok"

@@ -58,6 +58,42 @@ def test_defaults_to_fixtures_source_and_det_team(tmp_data_dir: Path) -> None:
     assert game_file_path("nhl", "DET", 2026020521).exists()
 
 
+class TestCanaryCommand:
+    """`canary` against --source fixtures: offline, exercises the real
+    CLI wiring (argparse -> cli.canary -> contract_canary.run_live_canary)
+    without any network. A live run is deliberately not exercised in the
+    offline test suite -- see contract_canary.py and docs/DATA-SOURCES.md
+    1.9.
+    """
+
+    def test_fixtures_source_passes_with_default_sample_ids(self, capsys) -> None:
+        exit_code = main(["canary", "--source", "fixtures"])
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert "[OK] boxscore" in out
+        # League-wide and career are separate, separately-reported
+        # checks per report type -- see contract_canary.py.
+        assert "[OK] skater_summary_league_wide" in out
+        assert "[OK] skater_summary_career" in out
+        assert "[OK] skater_realtime_league_wide" in out
+        assert "[OK] skater_realtime_career" in out
+        assert "[OK] goalie_summary_league_wide" in out
+        assert "[OK] goalie_summary_career" in out
+        assert "every checked endpoint matches the expected shape" in out
+
+    def test_unknown_player_id_fails_loudly_with_nonzero_exit(self, capsys) -> None:
+        exit_code = main(
+            ["canary", "--source", "fixtures", "--player-id", "999999999"]
+        )
+        captured = capsys.readouterr()
+        assert exit_code == 1
+        # Only the career (playerId-filtered) checks use --player-id --
+        # the league-wide ones are unaffected and should still pass.
+        assert "[FAIL] skater_summary_career" in captured.out
+        assert "[OK] skater_summary_league_wide" in captured.out
+        assert "one or more endpoints failed" in captured.err
+
+
 class TestInspectCommands:
     """End-to-end: run the pipeline against fixtures, then exercise every
     `inspect` subcommand against the data it actually wrote -- no

@@ -5,6 +5,7 @@
     uv run wingdex-pipeline inspect list              # read-only local data exploration
     uv run wingdex-pipeline inspect player "Dach"
     uv run wingdex-pipeline inspect compare "Dach" "Larkin"
+    uv run wingdex-pipeline canary --source live      # on-demand: do our endpoints still match?
 
 See README.md "Running the pipeline" and "Exploring the data locally"
 for the full setup.
@@ -18,6 +19,7 @@ import sys
 from pathlib import Path
 
 from wingdex_pipeline import inspect as inspect_module
+from wingdex_pipeline.contract_canary import run_live_canary
 from wingdex_pipeline.http import RateLimitedSession
 from wingdex_pipeline.ingest import ingest_team_games
 from wingdex_pipeline.league_config import publish_league_capabilities
@@ -69,6 +71,47 @@ def run(*, team: str, source_name: str) -> int:
 
     print("[wingdex-pipeline] done.")
     return 0
+
+
+def canary(
+    *, source_name: str, player_id: int, goalie_id: int, game_id: int, season: str
+) -> int:
+    """On-demand check: does each endpoint we depend on still return the
+    shape our parsing code reads? See contract_canary.py's module
+    docstring for what this does and doesn't cover (including why the
+    league-wide and career query shapes are checked separately), and
+    docs/DATA-SOURCES.md section 1.9 for the real incident that
+    motivated it. Deliberately NOT part of `run` -- never spend extra
+    live calls validating shape on every nightly run; this is a
+    separate, explicit tool to run by hand (or from a separate,
+    low-frequency CI job later) when you want an early, specific signal
+    instead of a bare stack trace.
+    """
+    source = build_source(source_name)
+    results = run_live_canary(
+        source,
+        sample_player_id=player_id,
+        sample_goalie_id=goalie_id,
+        sample_game_id=game_id,
+        sample_season=season,
+    )
+    all_ok = True
+    for result in results:
+        status = "OK" if result.ok else "FAIL"
+        print(f"[{status}] {result.endpoint}: {result.detail}")
+        all_ok = all_ok and result.ok
+
+    if all_ok:
+        print("[wingdex-pipeline] canary: every checked endpoint matches the expected shape.")
+        return 0
+
+    print(
+        "[wingdex-pipeline] canary: one or more endpoints failed -- see "
+        "docs/DATA-SOURCES.md for how to investigate further. This is a "
+        "separate, on-demand check; it does not mean tonight's `run` itself failed.",
+        file=sys.stderr,
+    )
+    return 1
 
 
 def _slim_list_row(player: dict) -> dict:
@@ -151,6 +194,33 @@ def main(argv: list[str] | None = None) -> int:
     )
     run_parser.add_argument("--team", default="DET", help="team abbreviation (default: DET)")
 
+    canary_parser = subparsers.add_parser(
+        "canary",
+        help=(
+            "on-demand check: does each endpoint we depend on still return the shape "
+            "our code expects? (not part of `run`; see docs/DATA-SOURCES.md 1.9)"
+        ),
+    )
+    canary_parser.add_argument(
+        "--source",
+        choices=["fixtures", "live"],
+        default="live",
+        help="live = real NHL API (default -- fixtures always trivially pass); "
+        "fixtures = offline sanity-check of the canary's own wiring",
+    )
+    canary_parser.add_argument(
+        "--player-id", type=int, default=8481523, help="skater to probe (default: Kirby Dach)"
+    )
+    canary_parser.add_argument(
+        "--goalie-id", type=int, default=8480193, help="goalie to probe (default: Daniil Tarasov)"
+    )
+    canary_parser.add_argument(
+        "--game-id", type=int, default=2026020521, help="a completed game id to probe"
+    )
+    canary_parser.add_argument(
+        "--season", default="20262027", help="season id for the league-wide shape checks"
+    )
+
     inspect_parser = subparsers.add_parser(
         "inspect",
         help="read-only local exploration of already-generated data/ (no network, no writes)",
@@ -182,6 +252,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "run":
         return run(team=args.team, source_name=args.source)
+
+    if args.command == "canary":
+        return canary(
+            source_name=args.source,
+            player_id=args.player_id,
+            goalie_id=args.goalie_id,
+            game_id=args.game_id,
+            season=args.season,
+        )
 
     if args.command == "inspect":
         if args.inspect_command == "list":

@@ -81,7 +81,7 @@
         "career": {
           "type": "object",
           "required": [
-            "status", "direction", "direction_label", "career_value",
+            "status", "direction", "direction_label", "reason", "career_value",
             "season_value_for_comparison", "prior_seasons_count", "prior_games"
           ],
           "additionalProperties": false,
@@ -89,10 +89,15 @@
             "status": {
               "type": "string",
               "enum": ["ok", "no_prior_seasons", "not_enough_career_data", "insufficient_power", "no_data", "not_applicable"],
-              "description": "ok: this season's value was compared against his career baseline (see direction). no_prior_seasons: a true rookie -- zero prior regular-season rows at all. not_enough_career_data: has prior seasons, but below the minimum games/TOI (skaters) or shots-against (goalies) threshold for the baseline to be trusted. insufficient_power: both the current season and the career baseline clear their sample-size floors, but this specific stat's raw event count is still too low on one side for the comparison to have any power. no_data: missing/degenerate inputs (e.g. a career baseline file was never fetched for this player). not_applicable: this stat's category never gets a career comparison (same stats as trend.status's not_applicable)."
+              "description": "ok: this season's value was compared against his career baseline (see direction). no_prior_seasons: a true rookie -- zero prior regular-season rows at all. not_enough_career_data: has prior seasons, but below the minimum games/TOI (skaters) or shots-against (goalies) threshold for the baseline to be trusted. insufficient_power: both the current season and the career baseline clear their sample-size floors, but this specific stat's raw event count is still too low on one side for the comparison to have any power (see reason for which side). no_data: missing/degenerate inputs (e.g. a career baseline file was never fetched for this player). not_applicable: this stat's category never gets a career comparison (same stats as trend.status's not_applicable)."
             },
             "direction": { "type": ["string", "null"], "enum": ["up", "down", "no_clear_change", null] },
             "direction_label": { "type": ["string", "null"] },
+            "reason": {
+              "type": ["string", "null"],
+              "enum": ["season_thin", "career_thin", "both", null],
+              "description": "Only set when status is insufficient_power: which side of the comparison lacked enough raw events to have any power -- season_thin (this season's own sample), career_thin (the career baseline's, for this specific stat), or both. Null for every other status."
+            },
             "career_value": { "type": ["number", "null"], "description": "The player's ratio-of-sums rate across every prior season, excluding the one in progress." },
             "season_value_for_comparison": { "type": ["number", "null"], "description": "This season's own value, scoped to games with this team -- the same number trend.season_with_team_value carries, reused here so both views agree on what 'this season' means." },
             "prior_seasons_count": { "type": "integer", "minimum": 0 },

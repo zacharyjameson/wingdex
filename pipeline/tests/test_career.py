@@ -449,6 +449,7 @@ class TestClassifyCareerDirection:
         )
         assert result.status == "insufficient_power"
         assert result.direction_label == CAREER_TOO_FEW_EVENTS_LABEL
+        assert result.reason == "season_thin"
 
     def test_career_side_lacking_power_gives_insufficient_power(self) -> None:
         # Career GP/TOI clears the minimum-sample gate, but the actual
@@ -472,6 +473,28 @@ class TestClassifyCareerDirection:
             career_doc=low_event_career,
         )
         assert result.status == "insufficient_power"
+        assert result.reason == "career_thin"
+
+    def test_both_sides_lacking_power_gives_reason_both(self) -> None:
+        weak_season_noise = NoiseEstimate(se=1.0, has_power=False)
+        low_event_career = {
+            "status": "ok",
+            "prior_seasons_included": [20232024],
+            "prior_games": 200,
+            "baselines": {
+                "points_per_60": {"value": 0.05, "numerator_sum": 2.0, "denominator_sum": 720000.0},
+            },
+        }
+        result = classify_career_direction(
+            category="production",
+            stat_key="points_per_60",
+            spec=SKATER_RATE_SPECS["points_per_60"],
+            season_value=2.0,
+            season_noise=weak_season_noise,
+            career_doc=low_event_career,
+        )
+        assert result.status == "insufficient_power"
+        assert result.reason == "both"
 
     def test_short_career_combines_both_standard_errors_not_just_seasons(self) -> None:
         # The explicit "short career" case: a thin current season (high
@@ -637,10 +660,10 @@ class TestEnsureCareerBaselines:
             fetched_at="2026-12-16T00:00:00+00:00",
         )
         assert docs[100]["status"] == "ok"
-        assert career_doc_path("nhl", 100).exists()
+        assert career_doc_path("nhl", CURRENT_SEASON, 100).exists()
 
     def test_existing_file_is_never_refetched(self, tmp_data_dir: Path) -> None:
-        path = career_doc_path("nhl", 200)
+        path = career_doc_path("nhl", CURRENT_SEASON, 200)
         path.parent.mkdir(parents=True, exist_ok=True)
         existing = {
             "league": "nhl",
@@ -687,10 +710,128 @@ class TestEnsureCareerBaselines:
         )
         assert docs[200]["generated_at"] == "2026-01-01T00:00:00+00:00"
 
+    def test_baseline_as_of_one_season_is_rebuilt_when_season_rolls_over(
+        self, tmp_data_dir: Path
+    ) -> None:
+        # Owner-approved amendment: a career baseline is immutable only
+        # WITHIN a season (see career_dir's docstring). Once 20262027
+        # finishes and a new season (20272028) starts, last season's
+        # baseline excluded 20262027 as "in progress" -- that's now
+        # wrong, so the player must be rebuilt fresh under the new
+        # season's directory rather than silently reusing the stale
+        # file keyed under the old one.
+        class CountingSource:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                self.calls += 1
+                return _fetched(
+                    [
+                        _skater_summary_row(
+                            20252026, games_played=82, toi_per_game=1000.0, points=60, shots=150
+                        )
+                    ]
+                )
+
+            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                return _fetched(
+                    [_skater_realtime_row(20252026, hits=40, blocked_shots=20)],
+                    endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
+                )
+
+            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                raise AssertionError("not a goalie")
+
+        source = CountingSource()
+        ensure_career_baselines(
+            source,
+            skater_player_ids=[400],
+            goalie_player_ids=[],
+            current_season="20262027",
+            fetched_at="2026-12-16T00:00:00+00:00",
+        )
+        assert source.calls == 1
+        assert career_doc_path("nhl", "20262027", 400).exists()
+        assert "20262027" not in (
+            json.loads(career_doc_path("nhl", "20262027", 400).read_text())["prior_seasons_included"]
+        )
+
+        docs = ensure_career_baselines(
+            source,
+            skater_player_ids=[400],
+            goalie_player_ids=[],
+            current_season="20272028",
+            fetched_at="2027-10-08T00:00:00+00:00",
+        )
+        assert source.calls == 2  # fetched again -- not reused from the old season's file
+        assert career_doc_path("nhl", "20272028", 400).exists()
+        assert docs[400]["generated_at"] == "2027-10-08T00:00:00+00:00"
+        # Last season's snapshot is left alone, not deleted (regenerable,
+        # gitignored, never committed -- see career_dir's docstring).
+        assert career_doc_path("nhl", "20262027", 400).exists()
+
+
+class TestEnsureCareerBaselinesFailsClosed:
+    """Same "fail closed, keep last good data" property as peers.py (see
+    test_peers.py's TestRefreshLeaguePeersFailsClosed and README
+    "Nightly automation and deployment"): a career baseline is written
+    per-player, inside a loop, and `ensure_career_baselines` validates
+    before writing each one -- so if player B's fetch fails after player
+    A's already succeeded, player A's file is still a fully valid,
+    already-written document (never rolled back or half-written), and
+    the exception simply propagates up to whoever called this, which
+    (in compute_and_write_player_metrics) happens BEFORE any player doc
+    is written at all this run.
+    """
+
+    def test_earlier_players_successful_write_survives_a_later_players_failure(
+        self, tmp_data_dir: Path
+    ) -> None:
+        class FailsOnSecondPlayerSource:
+            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                if player_id == 501:
+                    raise RuntimeError("simulated upstream failure for player 501")
+                return _fetched(
+                    [
+                        _skater_summary_row(
+                            20252026, games_played=82, toi_per_game=1000.0, points=60, shots=150
+                        )
+                    ]
+                )
+
+            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                return _fetched(
+                    [_skater_realtime_row(20252026, hits=40, blocked_shots=20)],
+                    endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
+                )
+
+            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                raise AssertionError("not a goalie")
+
+        with pytest.raises(RuntimeError, match="simulated upstream failure for player 501"):
+            ensure_career_baselines(
+                FailsOnSecondPlayerSource(),
+                skater_player_ids=[500, 501, 502],
+                goalie_player_ids=[],
+                current_season=CURRENT_SEASON,
+                fetched_at="2026-12-16T00:00:00+00:00",
+            )
+
+        # Player 500 was fetched and written before 501 blew up --
+        # that file is real, valid data, not something to roll back.
+        assert career_doc_path("nhl", CURRENT_SEASON, 500).exists()
+        written = json.loads(career_doc_path("nhl", CURRENT_SEASON, 500).read_text())
+        assert written["status"] == "ok"
+        # 501 (the failure) and 502 (never reached) have no file at all --
+        # not a corrupt partial one.
+        assert not career_doc_path("nhl", CURRENT_SEASON, 501).exists()
+        assert not career_doc_path("nhl", CURRENT_SEASON, 502).exists()
+
 
 class TestLoadExistingCareerBaselines:
     def test_missing_directory_returns_empty_dict(self, tmp_data_dir: Path) -> None:
-        assert load_existing_career_baselines("nhl") == {}
+        assert load_existing_career_baselines("nhl", as_of_season=CURRENT_SEASON) == {}
 
     def test_loads_every_written_file_keyed_by_player_id(self, tmp_data_dir: Path) -> None:
         class StubSource:
@@ -719,5 +860,5 @@ class TestLoadExistingCareerBaselines:
             current_season=CURRENT_SEASON,
             fetched_at="2026-12-16T00:00:00+00:00",
         )
-        loaded = load_existing_career_baselines("nhl")
+        loaded = load_existing_career_baselines("nhl", as_of_season=CURRENT_SEASON)
         assert set(loaded) == {301, 302}

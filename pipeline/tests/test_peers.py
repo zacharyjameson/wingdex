@@ -3,7 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from wingdex_pipeline.peers import merge_skater_peers, parse_goalie_peers
+import pytest
+
+from wingdex_pipeline.io_paths import goalie_peers_path, skater_peers_path
+from wingdex_pipeline.peers import merge_skater_peers, parse_goalie_peers, refresh_league_peers
 
 FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "nhl"
 
@@ -102,3 +105,69 @@ class TestParseGoaliePeers:
         assert markstrom.toi_seconds == 69874
         assert markstrom.save_pct == 0.9038
         assert markstrom.shots_against == 499
+
+
+class TestRefreshLeaguePeersFailsClosed:
+    """The nightly job's "fail closed, keep the last good data" guarantee
+    (see README "Nightly automation and deployment") depends on this
+    property holding: if any of the three live fetches this function
+    needs fails partway through, NEITHER peer file is written -- not a
+    half-updated skater file with a stale goalie file, and not even a
+    first-time write of whichever fetch happened to succeed. We found
+    out the hard way (docs/DATA-SOURCES.md 1.9) that a live fetch can
+    start failing with no warning; this test pins down that the
+    resulting pipeline crash leaves data/ exactly as it was, rather than
+    publishing anything partial.
+    """
+
+    class _PartiallyFailingSource:
+        """Succeeds on the first two calls (skater/summary,
+        skater/realtime), then raises on the third (goalie/summary) --
+        mirrors the real incident, where an exception can land after
+        some, but not all, of a run's fetches already succeeded.
+        """
+
+        def __init__(self, summary_rows: list[dict], realtime_rows: list[dict]) -> None:
+            self._summary_rows = summary_rows
+            self._realtime_rows = realtime_rows
+
+        def get_skater_summary_rows(self, season: str) -> list[dict]:
+            return self._summary_rows
+
+        def get_skater_realtime_rows(self, season: str) -> list[dict]:
+            return self._realtime_rows
+
+        def get_goalie_summary_rows(self, season: str) -> list[dict]:
+            raise RuntimeError("simulated upstream failure (e.g. a 400 from stats/rest)")
+
+    def test_no_files_written_when_a_later_fetch_fails(self, tmp_data_dir: Path) -> None:
+        source = self._PartiallyFailingSource(
+            _load("skater_summary.json")["data"], _load("skater_realtime.json")["data"]
+        )
+        with pytest.raises(RuntimeError, match="simulated upstream failure"):
+            refresh_league_peers(source, season="20262027")
+
+        assert not skater_peers_path("nhl", "20262027").exists()
+        assert not goalie_peers_path("nhl", "20262027").exists()
+
+    def test_existing_last_good_files_are_untouched_on_failure(self, tmp_data_dir: Path) -> None:
+        skater_path = skater_peers_path("nhl", "20262027")
+        goalie_path = goalie_peers_path("nhl", "20262027")
+        skater_path.parent.mkdir(parents=True, exist_ok=True)
+        last_good_skater = {"league": "nhl", "season": "20262027", "players": [], "sentinel": "LAST_GOOD"}
+        last_good_goalie = {"league": "nhl", "season": "20262027", "players": [], "sentinel": "LAST_GOOD"}
+        skater_path.write_text(json.dumps(last_good_skater))
+        goalie_path.write_text(json.dumps(last_good_goalie))
+
+        source = self._PartiallyFailingSource(
+            _load("skater_summary.json")["data"], _load("skater_realtime.json")["data"]
+        )
+        with pytest.raises(RuntimeError):
+            refresh_league_peers(source, season="20262027")
+
+        # A failed run must never touch -- let alone half-overwrite --
+        # last night's good data. The site, reading whatever's on disk
+        # (or on the planned `data` branch), keeps serving yesterday's
+        # numbers rather than a corrupted or half-updated table.
+        assert json.loads(skater_path.read_text()) == last_good_skater
+        assert json.loads(goalie_path.read_text()) == last_good_goalie

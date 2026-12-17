@@ -20,6 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import quote
 
 from wingdex_pipeline.http import RateLimitedSession
 from wingdex_pipeline.league_config import position_group_for
@@ -36,6 +37,80 @@ LEAGUE = "nhl"
 REGULAR_SEASON_GAME_TYPE = 2
 FINISHED_GAME_STATE = "OFF"
 STATS_PAGE_SIZE = 100
+
+# See docs/DATA-SOURCES.md 1.9 for the full incident writeup. As of
+# 2026-12-17, api.nhle.com/stats/rest started rejecting every
+# previously-working query. CONFIRMED LIVE (not guessed) root cause for
+# the league-wide pull (skater/summary etc., no playerId filter) -- two
+# independent things both had to change:
+#
+#   1. **Byte-level query encoding.** `requests`' `params=` dict encodes
+#      a space as `+` (the application/x-www-form-urlencoded
+#      convention). This backend now requires `%20` instead (the
+#      encodeURIComponent/browser convention) -- the EXACT same
+#      cayenneExp clauses, `+`-encoded, were rejected; `%20`-encoded,
+#      accepted. We build the query string by hand with `quote(...,
+#      safe="")` rather than passing `params=` to `requests`, to control
+#      this exactly. `sort`'s JSON also had to be compact (no spaces
+#      from the default `json.dumps` separators) -- untested in
+#      isolation whether encoding alone would have been enough without
+#      also compacting the JSON, since both were changed together in
+#      the one call that first succeeded (see docs/DATA-SOURCES.md 1.9).
+#   2. **`seasonId=<X>` (an equality) -> `seasonId<=<X> and
+#      seasonId>=<X>`** (an explicit range that happens to pin one
+#      season) -- confirmed needed; the equality form, even with correct
+#      encoding, was never retried in isolation after finding this, so
+#      we can't say for certain the encoding fix alone wouldn't have
+#      been enough, but the range form is the one actually confirmed
+#      working end to end.
+#
+# `sort` needs a real stat-column primary key too, not just `playerId`
+# alone -- `playerId ASC` is kept as the FINAL tiebreaker (same
+# pagination-stability reason as before: a unique trailing sort key
+# guarantees a total order across pages even when many players tie on
+# the leading stat column). The exact skater/summary sort below is
+# captured from nhl.com's own stats pages and confirmed live;
+# skater/realtime and goalie/summary use analogous, NOT independently
+# captured, "most relevant counting stat(s), then playerId" choices --
+# sort order doesn't affect which rows paginate() ultimately collects,
+# only how they're grouped into pages, so this is a safe choice even if
+# it's not nhl.com's own exact ordering for those two reports.
+LEAGUE_SORT_KEYS: dict[str, list[dict[str, str]]] = {
+    "skater/summary": [
+        {"property": "points", "direction": "DESC"},
+        {"property": "goals", "direction": "DESC"},
+        {"property": "assists", "direction": "DESC"},
+        {"property": "playerId", "direction": "ASC"},
+    ],
+    "skater/realtime": [
+        {"property": "hits", "direction": "DESC"},
+        {"property": "blockedShots", "direction": "DESC"},
+        {"property": "playerId", "direction": "ASC"},
+    ],
+    "goalie/summary": [
+        {"property": "wins", "direction": "DESC"},
+        {"property": "playerId", "direction": "ASC"},
+    ],
+}
+
+
+def _encode_query_parts(parts: list[tuple[str, str]]) -> str:
+    """Build a query string by hand, percent-encoding every value with
+    `quote(..., safe="")` -- `%20` for spaces, NOT `requests`' `params=`
+    default of `+` (the application/x-www-form-urlencoded convention).
+    See the LEAGUE_SORT_KEYS comment above: this exact difference is
+    CONFIRMED to be why api.nhle.com/stats/rest started rejecting our
+    requests on 2026-12-17 while otherwise-identical requests from
+    nhl.com's own frontend kept working.
+    """
+    return "&".join(f"{k}={quote(v, safe='')}" for k, v in parts)
+
+
+def _compact_json(value: Any) -> str:
+    """No-space JSON -- matches what nhl.com's own frontend sends for
+    `sort`, unlike `json.dumps`'s default (spaced) separators.
+    """
+    return json.dumps(value, separators=(",", ":"))
 
 
 def paginate(
@@ -97,6 +172,56 @@ class FetchedStatsRows:
     rows_truncated: bool
 
 
+def build_league_stats_page_url(report: str, season: str, start: int, limit: int = STATS_PAGE_SIZE) -> str:
+    """Pure URL builder for one page of a league-wide (not
+    playerId-filtered) stats/rest call -- factored out of
+    NHLLiveSource._fetch_stats_page so a test can assert it reproduces
+    the EXACT confirmed-working request byte-for-byte without making a
+    network call. See docs/DATA-SOURCES.md 1.9 and the LEAGUE_SORT_KEYS
+    comment above for what's confirmed vs. not about this shape.
+    """
+    sort_json = _compact_json(LEAGUE_SORT_KEYS[report])
+    cayenne_exp = f"gameTypeId={REGULAR_SEASON_GAME_TYPE} and seasonId<={season} and seasonId>={season}"
+    query = _encode_query_parts(
+        [
+            ("isAggregate", "false"),
+            ("isGame", "false"),
+            ("sort", sort_json),
+            ("start", str(start)),
+            ("limit", str(limit)),
+            ("cayenneExp", cayenne_exp),
+        ]
+    )
+    return f"{STATS_BASE}/{report}?{query}"
+
+
+def build_player_stats_url(report: str, player_id: int) -> str:
+    """Pure URL builder for the per-player career-history pull.
+
+    UNCONFIRMED as of 2026-12-17 (see docs/DATA-SOURCES.md 1.9): this is
+    the pre-breakage shape (`playerId=<id> and gameTypeId=2`, no season
+    filter) with the one independently-confirmed fix applied (`%20`
+    encoding + compact JSON `sort`) -- NOT itself re-tested live. Adding
+    a seasonId range alongside playerId, in either clause order, was
+    tried and confirmed to fail (`(GAME_OR_PLAYER_ID)` both times); this
+    reverts to no season filter at all rather than ship a combination
+    already proven broken.
+    """
+    sort_json = _compact_json([{"property": "seasonId", "direction": "ASC"}])
+    cayenne_exp = f"playerId={player_id} and gameTypeId={REGULAR_SEASON_GAME_TYPE}"
+    query = _encode_query_parts(
+        [
+            ("isAggregate", "false"),
+            ("isGame", "false"),
+            ("sort", sort_json),
+            ("start", "0"),
+            ("limit", str(STATS_PAGE_SIZE)),
+            ("cayenneExp", cayenne_exp),
+        ]
+    )
+    return f"{STATS_BASE}/{report}?{query}"
+
+
 class NHLSource(Protocol):
     def get_team_schedule_season(self, team: str) -> dict[str, Any]: ...
     def get_boxscore(self, game_id: int) -> FetchedBoxscore: ...
@@ -106,6 +231,9 @@ class NHLSource(Protocol):
     def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows: ...
     def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows: ...
     def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows: ...
+    def get_skater_summary_sample(self, season: str) -> FetchedStatsRows: ...
+    def get_skater_realtime_sample(self, season: str) -> FetchedStatsRows: ...
+    def get_goalie_summary_sample(self, season: str) -> FetchedStatsRows: ...
 
 
 class NHLLiveSource:
@@ -132,19 +260,8 @@ class NHLLiveSource:
         return paginate(lambda start: self._fetch_stats_page("goalie/summary", season, start))
 
     def _fetch_stats_page(self, report: str, season: str, start: int) -> dict[str, Any]:
-        url = f"{STATS_BASE}/{report}"
-        params = {
-            "isAggregate": "false",
-            "isGame": "false",
-            "start": start,
-            "limit": STATS_PAGE_SIZE,
-            # Sort by playerId (not a stat column) so page boundaries are
-            # stable even if two players are tied on whatever stat we'd
-            # otherwise sort by.
-            "sort": json.dumps([{"property": "playerId", "direction": "ASC"}]),
-            "cayenneExp": f"seasonId={season} and gameTypeId={REGULAR_SEASON_GAME_TYPE}",
-        }
-        return self._http.get_json(url, params=params)
+        url = build_league_stats_page_url(report, season, start)
+        return self._http.get_json(url)
 
     def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
         return self._fetch_player_stats_rows("skater/summary", player_id)
@@ -156,24 +273,14 @@ class NHLLiveSource:
         return self._fetch_player_stats_rows("goalie/summary", player_id)
 
     def _fetch_player_stats_rows(self, report: str, player_id: int) -> FetchedStatsRows:
-        # No seasonId filter -- confirmed live (see docs/DATA-SOURCES.md)
-        # that filtering by playerId alone, with an explicit gameTypeId=2,
-        # returns every regular-season row of that player's career (every
-        # team they've ever played for) in one call. This is deliberately
-        # NOT the same `paginate()` helper the league-wide season pulls
-        # use: one player's whole career is always far under the 100-row
-        # cap, so a single call is both correct and much cheaper than
-        # looping per season.
-        url = f"{STATS_BASE}/{report}"
-        params = {
-            "isAggregate": "false",
-            "isGame": "false",
-            "start": 0,
-            "limit": STATS_PAGE_SIZE,
-            "sort": json.dumps([{"property": "seasonId", "direction": "ASC"}]),
-            "cayenneExp": f"playerId={player_id} and gameTypeId={REGULAR_SEASON_GAME_TYPE}",
-        }
-        data, raw_bytes = self._http.get_json_with_raw(url, params=params)
+        # This is deliberately NOT the same `paginate()` helper the
+        # league-wide season pulls use: one player's whole career is
+        # always far under the 100-row cap, so a single call is both
+        # correct and much cheaper than looping per season. See
+        # build_player_stats_url's docstring for this shape's confirmed
+        # vs. unconfirmed status as of 2026-12-17.
+        url = build_player_stats_url(report, player_id)
+        data, raw_bytes = self._http.get_json_with_raw(url)
         rows = data["data"]
         total = data["total"]
         return FetchedStatsRows(
@@ -184,6 +291,31 @@ class NHLLiveSource:
             # did exceed 100 rows we must say so loudly rather than
             # silently basing a "career baseline" on a truncated career.
             rows_truncated=total > len(rows),
+        )
+
+    def get_skater_summary_sample(self, season: str) -> FetchedStatsRows:
+        return self._fetch_stats_sample("skater/summary", season)
+
+    def get_skater_realtime_sample(self, season: str) -> FetchedStatsRows:
+        return self._fetch_stats_sample("skater/realtime", season)
+
+    def get_goalie_summary_sample(self, season: str) -> FetchedStatsRows:
+        return self._fetch_stats_sample("goalie/summary", season)
+
+    def _fetch_stats_sample(self, report: str, season: str) -> FetchedStatsRows:
+        """One small page (no pagination) of the LEAGUE-WIDE query shape
+        -- distinct from _fetch_player_stats_rows' playerId-filtered
+        shape -- used only by contract_canary.py's on-demand live check,
+        to confirm the league-wide shape cheaply (1 call) without
+        pulling the whole league the way get_skater_summary_rows etc.
+        (used by peers.py for a real nightly run) would.
+        """
+        url = build_league_stats_page_url(report, season, start=0, limit=5)
+        data, raw_bytes = self._http.get_json_with_raw(url)
+        rows = data["data"]
+        total = data["total"]
+        return FetchedStatsRows(
+            rows=rows, raw_bytes=raw_bytes, source_endpoint=url, rows_truncated=total > len(rows)
         )
 
 
@@ -221,17 +353,24 @@ class NHLFixtureSource:
         return self._load("goalie_summary.json")["data"]
 
     def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
-        return self._load_player_stats_rows("skater/summary", f"career_skater_summary_{player_id}.json")
+        return self._load_stats_rows("skater/summary", f"career_skater_summary_{player_id}.json")
 
     def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
-        return self._load_player_stats_rows(
-            "skater/realtime", f"career_skater_realtime_{player_id}.json"
-        )
+        return self._load_stats_rows("skater/realtime", f"career_skater_realtime_{player_id}.json")
 
     def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
-        return self._load_player_stats_rows("goalie/summary", f"career_goalie_summary_{player_id}.json")
+        return self._load_stats_rows("goalie/summary", f"career_goalie_summary_{player_id}.json")
 
-    def _load_player_stats_rows(self, report: str, filename: str) -> FetchedStatsRows:
+    def get_skater_summary_sample(self, season: str) -> FetchedStatsRows:
+        return self._load_stats_rows("skater/summary", "skater_summary.json")
+
+    def get_skater_realtime_sample(self, season: str) -> FetchedStatsRows:
+        return self._load_stats_rows("skater/realtime", "skater_realtime.json")
+
+    def get_goalie_summary_sample(self, season: str) -> FetchedStatsRows:
+        return self._load_stats_rows("goalie/summary", "goalie_summary.json")
+
+    def _load_stats_rows(self, report: str, filename: str) -> FetchedStatsRows:
         path = self._dir / filename
         raw_bytes = path.read_bytes()
         data = json.loads(raw_bytes)

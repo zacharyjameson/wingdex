@@ -245,6 +245,7 @@ def _build_stat_entry(
             "status": career_result.status,
             "direction": career_result.direction,
             "direction_label": career_result.direction_label,
+            "reason": career_result.reason,
             "career_value": career_baseline["value"] if career_baseline else None,
             "season_value_for_comparison": season_with_team_value,
             "prior_seasons_count": len(career_doc["prior_seasons_included"]) if career_doc else 0,

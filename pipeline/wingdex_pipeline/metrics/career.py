@@ -37,6 +37,20 @@ considered reliable enough to compare against -- status
 at all, not just a thin number of them) gets `no_prior_seasons` instead,
 a distinct status: "never played before" is a different, more certain
 fact than "played, but not enough of a sample yet."
+
+**Immutable only WITHIN a season, not forever.** A completed prior
+season's totals never change, but which seasons count as "prior" does:
+once the season currently in progress finishes, it becomes a prior
+season and every baseline that excluded it (see `current_season`
+below) is stale. Career files are therefore written to
+`data/<league>/career/<as_of_season>/<player_id>.json` --
+`io_paths.career_dir`/`career_doc_path` key the whole directory by the
+season a baseline was built "as of." At season rollover, the new
+season simply has no directory yet, so `ensure_career_baselines`
+rebuilds every player from scratch under the new season's directory
+rather than reusing a stale file; last season's directory is left on
+disk (regenerable, gitignored, never committed) rather than deleted,
+in case anything still wants to look at it.
 """
 
 from __future__ import annotations
@@ -115,13 +129,20 @@ class CareerResult:
     `no_prior_seasons` / `not_enough_career_data` (the baseline itself
     isn't usable yet -- see the module docstring), `insufficient_power`
     (enough prior seasons and enough current-season games, but too few
-    raw events on one side to say anything), or `ok` (direction is one
-    of "up"/"down"/"no_clear_change").
+    raw events on one side to say anything -- see `reason`), or `ok`
+    (direction is one of "up"/"down"/"no_clear_change").
+
+    `reason` is only set when `status == "insufficient_power"`: which
+    side of the comparison was too thin to have any power --
+    `"season_thin"` (this season's own sample), `"career_thin"` (the
+    career baseline's, for this specific stat), or `"both"`. None for
+    every other status.
     """
 
     status: CareerComparisonStatus
     direction: str | None
     direction_label: str | None
+    reason: str | None = None
 
 
 def classify_career_direction(
@@ -177,7 +198,13 @@ def classify_career_direction(
         return CareerResult("no_data", None, None)
 
     if not season_noise.has_power or not career_noise.has_power:
-        return CareerResult("insufficient_power", None, CAREER_TOO_FEW_EVENTS_LABEL)
+        if not season_noise.has_power and not career_noise.has_power:
+            reason = "both"
+        elif not season_noise.has_power:
+            reason = "season_thin"
+        else:
+            reason = "career_thin"
+        return CareerResult("insufficient_power", None, CAREER_TOO_FEW_EVENTS_LABEL, reason)
 
     combined_se = (season_noise.se**2 + career_noise.se**2) ** 0.5
     gap = season_value - baseline["value"]
@@ -390,17 +417,21 @@ def ensure_career_baselines(
 
     Idempotent and cheap to call every run, same as ingest.py's
     per-game idempotency: a player who already has a
-    data/<league>/career/{id}.json file is loaded from disk and NEVER
-    refetched -- a career baseline is immutable by construction (prior,
-    already-completed seasons don't change), so there is no "stale
-    career file" the way there can be a stale peer table. New players
-    (first game with this team, or a first-ever NHL callup) cost exactly
-    one fetch, ever.
+    data/<league>/career/{current_season}/{id}.json file is loaded from
+    disk and NEVER refetched -- a career baseline is immutable WITHIN a
+    season (prior, already-completed seasons don't change while
+    `current_season` is still in progress), so there is no "stale career
+    file" the way there can be a stale peer table. New players (first
+    game with this team, or a first-ever NHL callup) cost exactly one
+    fetch per season. When `current_season` itself rolls over (last
+    season's games are done, a new season id shows up), the directory
+    for the new season simply doesn't exist yet, so every player is
+    rebuilt from scratch under it -- see career_dir's docstring.
     """
     docs: dict[int, dict[str, Any]] = {}
 
     for player_id in skater_player_ids:
-        path = career_doc_path(league, player_id)
+        path = career_doc_path(league, current_season, player_id)
         if path.exists():
             docs[player_id] = _read_json(path)
             continue
@@ -419,7 +450,7 @@ def ensure_career_baselines(
         docs[player_id] = doc
 
     for player_id in goalie_player_ids:
-        path = career_doc_path(league, player_id)
+        path = career_doc_path(league, current_season, player_id)
         if path.exists():
             docs[player_id] = _read_json(path)
             continue
@@ -438,11 +469,16 @@ def ensure_career_baselines(
     return docs
 
 
-def load_existing_career_baselines(league: str = "nhl") -> dict[int, dict[str, Any]]:
-    """Every already-written career document, for callers (e.g. the
-    inspect CLI) that only want to read, never fetch.
+def load_existing_career_baselines(
+    league: str = "nhl", *, as_of_season: str
+) -> dict[int, dict[str, Any]]:
+    """Every already-written career document for the given season, for
+    callers (e.g. the inspect CLI) that only want to read, never fetch.
+    `as_of_season` must be given explicitly -- there's no single
+    "latest" career directory to default to once a season rolls over
+    and an older season's directory is still sitting on disk.
     """
-    directory = career_dir(league)
+    directory = career_dir(league, as_of_season)
     if not directory.exists():
         return {}
     docs: dict[int, dict[str, Any]] = {}

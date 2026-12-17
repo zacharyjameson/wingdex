@@ -187,7 +187,15 @@ def _career_cell(stat: dict[str, Any]) -> str:
     if status == "not_enough_career_data":
         return "not enough career data yet"
     if status == "insufficient_power":
-        return career["direction_label"] or "too few events to compare to his career"
+        label = career["direction_label"] or "too few events to compare to his career"
+        reason = career.get("reason")
+        if reason == "season_thin":
+            return f"{label} (this season's own sample is too thin)"
+        if reason == "career_thin":
+            return f"{label} (career sample too thin for this stat)"
+        if reason == "both":
+            return f"{label} (both samples too thin)"
+        return label
     if status == "no_data":
         return "no data"
     return "n/a"  # not_applicable

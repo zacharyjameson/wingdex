@@ -50,9 +50,17 @@ def player_doc_path(league: str, player_id: int) -> Path:
     return players_dir(league) / f"{player_id}.json"
 
 
-def career_dir(league: str) -> Path:
-    return DATA_DIR / league / "career"
+def career_dir(league: str, as_of_season: str) -> Path:
+    """Career baseline files are immutable only WITHIN a season: once
+    the in-progress season completes, it becomes a prior season and
+    every baseline that excluded it is stale (see metrics/career.py).
+    Keying the directory by the season a baseline was built "as of"
+    makes that rollover automatic -- a new season simply has no
+    directory yet, so ensure_career_baselines rebuilds from scratch
+    rather than silently reusing last season's numbers.
+    """
+    return DATA_DIR / league / "career" / as_of_season
 
 
-def career_doc_path(league: str, player_id: int) -> Path:
-    return career_dir(league) / f"{player_id}.json"
+def career_doc_path(league: str, as_of_season: str, player_id: int) -> Path:
+    return career_dir(league, as_of_season) / f"{player_id}.json"

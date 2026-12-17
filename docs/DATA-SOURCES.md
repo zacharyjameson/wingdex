@@ -320,6 +320,189 @@ takeaways entirely — fine for points/shots, useless for activity stats.
 We use `stats/rest` instead for this reason, even though it costs two
 calls per skater instead of one.
 
+### 1.9 `api.nhle.com/stats/rest` rejected our requests, 2026-12-17 — league-wide shape: ROOT CAUSE CONFIRMED AND FIXED; career (playerId-filtered) shape: still broken, different cause
+
+**Status as of this writing:**
+- **League-wide query (no `playerId` filter — what `peers.py` uses):
+  root cause confirmed, fix confirmed live, implemented in
+  `sources/nhl.py` (`build_league_stats_page_url`).** See 1.9.2.
+- **Career-history query (`playerId`-filtered — what
+  `metrics/career.py` uses): still broken, root cause NOT found.** The
+  one fix that resolved the league-wide shape does not resolve this
+  one. See 1.9.3. `sources/nhl.py`'s `build_player_stats_url` currently
+  reverts to the pre-2026-12-17 shape (no season filter at all) with
+  only the confirmed encoding fix applied, which is **not itself
+  confirmed working** — it's a best-effort that avoids combinations
+  already proven broken, not a verified fix.
+
+#### 1.9.1 First-round bisection (root cause not yet known at this point)
+
+Sections 1.5 and 1.8 above were confirmed live on 2026-12-15/16. On
+2026-12-17, every query this pipeline sends to
+`api.nhle.com/stats/rest/en/{skater/summary,skater/realtime,goalie/summary}`
+started returning **HTTP 400** with a small, structured
+`{"message": "Unsupported request (<CODE>)"}` body — including the
+*exact* previously-working query from 1.5, replayed byte-for-byte via
+`requests` (not hand-built), with the project's real User-Agent. This
+is NOT a WAF block or a generic parse failure: the response is a clean,
+small JSON body served directly by the backend (no Cloudflare challenge
+page, normal security headers, `cf-cache-status: BYPASS`), and the
+`<CODE>` in the message changes in a way that tracks exactly what we
+sent — strong evidence this is deliberate, code-level validation on
+NHL's side, not an outage.
+
+**Bisection performed (18 live calls, 1 req/sec, `api.nhle.com` host
+only — `api-web.nhle.com`, used for boxscores/schedule/landing, is
+unaffected and confirmed still working during the same session):**
+
+| # | Query shape (cayenneExp unless noted) | Result |
+|---|---|---|
+| 1 | Exact 1.5 query, replayed via `requests` | 400 `(SEASON)` |
+| 2 | `seasonId=20262027` alone (no isAggregate/isGame/sort/start) | 400 `(SEASON)` |
+| 3–6 | Same, adding `isAggregate`, `isGame`, `sort`, `start` one at a time | 400 `(SEASON)` every time |
+| 7 | Full shape restored (= #1 again) | 400 `(SEASON)` |
+| 8 | `playerId=8481523` alone (no `gameTypeId`) | 400 `(GAME_OR_PLAYER_ID)` |
+| 9 | Exact 1.8 query (`playerId=... and gameTypeId=2`), replayed | 400 `(GAME_OR_PLAYER_ID)` |
+| 10 | #1's shape against a *prior, completed* season (`20252026`) | 400 `(SEASON)` |
+| 11 | #1's shape against `goalie/summary` instead of `skater/summary` | 400 `(SEASON)` |
+| 12 | Range form: `seasonId<=20262027 and seasonId>=20262027` | 400 `(CANONICAL_ORDER)` |
+| 13 | `seasonId=20022003` (a 20+ year old, unambiguous season) | 400 `(SEASON)` |
+| 14 | `seasonId` as a **top-level query param**, not inside `cayenneExp` | 400 `(MISSING_RANGE)` |
+| 15 | Quoted value: `seasonId="20262027"` | 400 `(SEASON)` |
+| 16 | Parenthesized: `(seasonId=20262027 and gameTypeId=2)` | 400 `(SEASON)` |
+| 17 | Speculative `gameDate>=2026-10-01 and gameDate<=2026-12-17` range | 400 `(GAME_DATE)` |
+| 18 | #1 replayed again, ~17s and 16 other calls later | 400 `(SEASON)` — **not transient** |
+
+**What this does and doesn't tell us:**
+
+- Every shape that includes a `seasonId` equality — any value, any
+  season, quoted or not, with or without parens — fails with the exact
+  same `(SEASON)` code. This isn't about which season was requested.
+- Moving `seasonId` out of `cayenneExp` into a top-level param changes
+  the error to `(MISSING_RANGE)` — a genuinely new, different code,
+  suggesting the backend now expects **some** range-shaped filter it
+  isn't getting, but our one guess at what that might be (`gameDate`
+  range) produced yet another new code (`(GAME_DATE)`), not success.
+- A `playerId`-only filter (no `seasonId` at all — the shape 1.8's
+  career-history pull depends on) fails differently
+  (`GAME_OR_PLAYER_ID`), so this is not isolated to the season-filtered
+  query peers.py uses — **both of this pipeline's query shapes against
+  this host are currently broken**, for what look like two distinct
+  (but related) reasons.
+- This broke *something* server-side between 2026-12-15/16 (last
+  confirmed-good) and 2026-12-17 (first observed failure) — a roughly
+  1–2 day window. The specific, varying error codes read like real
+  validation logic, not a crash — possibly a backend library upgrade
+  that tightened `cayenneExp` parsing, or a deliberate new requirement
+  we haven't found the correct shape for.
+
+#### 1.9.2 League-wide shape: root cause confirmed, fix confirmed live
+
+The owner captured a real, working request from nhl.com's own stats
+pages (its frontend calling the same backend) and decoded it. Replaying
+it exactly — via a hand-built URL, NOT via `requests`' `params=` dict —
+returned **HTTP 200** with real league data. Two things were different
+from everything tried in 1.9.1, confirmed by changing them one at a
+time:
+
+1. **Byte-level query encoding.** `requests`' `params=` encodes a space
+   as `+` (the `application/x-www-form-urlencoded` convention, used for
+   form bodies). This backend now requires `%20` (the
+   `encodeURIComponent`/browser convention) in the query string — the
+   *exact same* `cayenneExp` clauses, `+`-encoded, were rejected;
+   `%20`-encoded, accepted. `sort`'s JSON also had to be **compact** (no
+   spaces from `json.dumps`'s default separators) in the one call that
+   first succeeded — we did not retry encoding-fix-alone vs.
+   compact-JSON-alone separately, so we can't say for certain only one
+   of the two was load-bearing, but both together are confirmed
+   sufficient.
+2. **`seasonId=<X>` (an equality) → `seasonId<=<X> and seasonId>=<X>`**
+   (a range that happens to pin one season). This was already suspected
+   from 1.9.1's bisection (every equality failed `(SEASON)` regardless
+   of value); the captured request confirms it's the range form, not
+   the equality, that the backend now expects.
+
+Clause order also matters (`gameTypeId` first, then the season range,
+`<=` before `>=`) — a bare reorder of the same clauses was rejected in
+1.9.1 with a distinct `(CANONICAL_ORDER)` error, and the captured
+request uses this exact order.
+
+**Fixed, implemented, confirmed live via the contract canary**
+(`wingdex-pipeline canary --source live`, 2026-12-17): `skater_summary_league_wide`,
+`skater_realtime_league_wide`, and `goalie_summary_league_wide` all pass. Implemented
+in `sources/nhl.py`'s `build_league_stats_page_url` (used by
+`_fetch_stats_page`, which `peers.py` depends on via `get_skater_summary_rows` etc.)
+— see its docstring and the `LEAGUE_SORT_KEYS` module comment for the
+full reasoning, and `tests/test_nhl_query_builder.py`'s golden test
+(`TestBuildLeagueStatsPageUrl`) for a byte-for-byte regression check
+against the exact confirmed-working URL.
+
+**Not independently re-verified:** `limit=100` (what production code
+actually requests, to minimize call count under the API's
+capped-at-100-per-call behavior — see 1.5) vs. `limit=50` (what the
+captured request, and our live confirmation, actually used). No error
+code in either investigation round was ever about `limit`'s value, and
+100 was accepted pre-breakage, so this is treated as low-risk — but it
+is genuinely untested at the exact value production uses, post-fix.
+
+#### 1.9.3 Career (playerId-filtered) shape: still broken, confirmed NOT the same fix
+
+The league-wide fix does not carry over. Three playerId-filtered shapes
+were tried live, all with the confirmed-correct `%20`/compact-JSON
+encoding:
+
+| Shape | Result |
+|---|---|
+| `gameTypeId=2 and seasonId<=20262027 and seasonId>=19171918 and playerId=8481523` (season range, playerId last) | 400 `(GAME_OR_PLAYER_ID)` |
+| `playerId=8481523 and gameTypeId=2 and seasonId<=20262027 and seasonId>=19171918` (season range, playerId first) | 400 `(GAME_OR_PLAYER_ID)` |
+| `playerId=8481523 and gameTypeId=2` (no season filter at all — the pre-2026-12-17 working shape, just with corrected encoding) | 400 `(GAME_OR_PLAYER_ID)`, confirmed via the contract canary |
+
+So: adding a season range doesn't fix it (in either clause order), and
+neither does removing the season range entirely while keeping the
+corrected encoding — `playerId`-filtered queries against this host
+appear to be broken for a reason independent of both things that fixed
+the league-wide shape. Root cause not found. `sources/nhl.py`'s
+`build_player_stats_url` currently uses the third shape (closest to
+the historically-working one) as a best-effort default, clearly marked
+unconfirmed in its own docstring — **do not treat it as fixed.**
+
+**Natural next step, not yet tried:** reverse-engineer a real
+playerId-filtered request from nhl.com's own player-page network calls
+(the same technique that resolved 1.9.2), since its frontend surely
+still works against this same backend for an individual player's page.
+
+**Impact:**
+
+- **`peers.py`'s league-wide peer-table refresh now works again
+  against `--source live`** (fix confirmed above).
+- **`metrics/career.py`'s per-player career-baseline fetch is still
+  broken against live** — any player without an already-written
+  `data/nhl/career/<season>/<id>.json` file will fail to get one until
+  1.9.3 is resolved. Per the "fail closed" contract (README "Nightly
+  automation and deployment"), this means a nightly run for a brand-new
+  player currently fails closed rather than silently skipping just that
+  player's career baseline — see `metrics/player_metrics.py`'s call to
+  `ensure_career_baselines`, which runs before any player doc is
+  written.
+- **Unaffected:** `api-web.nhle.com` (boxscores, team schedule, player
+  landing, game log) — per-game ingestion of already-played games keeps
+  working fine against live data.
+- **Unaffected:** everything that runs against committed fixtures
+  (`--source fixtures`) — the entire test suite is offline and does not
+  depend on either host being reachable at all.
+
+**Mitigation already in place, independent of a fix:** both `peers.py`
+and `metrics/career.py` validate a document fully before writing it, and
+never write anything until every fetch for that document succeeds — so
+this failure mode, however 1.9.3 resolves, cannot corrupt or half-update
+already-published data. See the README's "Nightly automation and
+deployment" section for the full fail-closed contract, and
+`contract_canary.py` / `wingdex-pipeline canary` for an on-demand tool
+that now checks the league-wide and career shapes **separately**, per
+report type, so a future regression in either one is immediately
+identifiable (and so this document's "league-wide fixed, career still
+broken" split stays visible at a glance, not just in test output).
+
 ---
 
 ## 2. PWHL / HockeyTech (LeagueStat) feed

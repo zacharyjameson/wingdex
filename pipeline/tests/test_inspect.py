@@ -41,6 +41,7 @@ def _stat(
     career_status: str = "ok",
     career_direction: str | None = "no_clear_change",
     career_direction_label: str | None = "in line with his career norm",
+    career_reason: str | None = None,
     career_value: float | None = 1.9,
     season_value_for_comparison: float | None = 2.0,
     prior_seasons_count: int = 5,
@@ -69,6 +70,7 @@ def _stat(
             "status": career_status,
             "direction": career_direction,
             "direction_label": career_direction_label,
+            "reason": career_reason,
             "career_value": career_value,
             "season_value_for_comparison": season_value_for_comparison,
             "prior_seasons_count": prior_seasons_count,
@@ -343,7 +345,7 @@ class TestFormatPlayerDetail:
         text = format_player_detail(doc)
         assert "not enough career data yet" in text
 
-    def test_career_column_insufficient_power(self) -> None:
+    def test_career_column_insufficient_power_season_thin(self) -> None:
         doc = _player_doc(
             stats=[
                 _stat(
@@ -352,11 +354,45 @@ class TestFormatPlayerDetail:
                     career_status="insufficient_power",
                     career_direction=None,
                     career_direction_label="too few events to compare to his career",
+                    career_reason="season_thin",
                 )
             ]
         )
         text = format_player_detail(doc)
         assert "too few events to compare to his career" in text
+        assert "this season's own sample is too thin" in text
+
+    def test_career_column_insufficient_power_career_thin(self) -> None:
+        doc = _player_doc(
+            stats=[
+                _stat(
+                    "points_per_60",
+                    "Points per 60 minutes",
+                    career_status="insufficient_power",
+                    career_direction=None,
+                    career_direction_label="too few events to compare to his career",
+                    career_reason="career_thin",
+                )
+            ]
+        )
+        text = format_player_detail(doc)
+        assert "career sample too thin for this stat" in text
+
+    def test_career_column_insufficient_power_both_thin(self) -> None:
+        doc = _player_doc(
+            stats=[
+                _stat(
+                    "points_per_60",
+                    "Points per 60 minutes",
+                    career_status="insufficient_power",
+                    career_direction=None,
+                    career_direction_label="too few events to compare to his career",
+                    career_reason="both",
+                )
+            ]
+        )
+        text = format_player_detail(doc)
+        assert "both samples too thin" in text
 
     def test_career_column_not_applicable_for_puck_management(self) -> None:
         doc = _player_doc(

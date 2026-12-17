@@ -117,6 +117,28 @@ once.
 `--team` defaults to `DET`; the code isn't Red-Wings-specific (any NHL
 team abbreviation works), but v1 only ever runs it for DET.
 
+**On-demand: does each endpoint still look like we expect?**
+
+```sh
+uv run wingdex-pipeline canary --source live
+```
+
+Makes 7 cheap, single-row live calls -- one per report type **and**
+query shape this pipeline depends on, checked separately (the
+league-wide shape `peers.py` uses, and the playerId-filtered shape
+`metrics/career.py` uses, for each of skater/summary, skater/realtime,
+goalie/summary, plus one boxscore call) -- and checks the response
+shape against what `peers.py`/`metrics/career.py` actually read: a
+loud, specific "field X is missing from endpoint Y" instead of a bare
+`KeyError` deep in a stack trace, AND -- because the two query shapes
+are checked separately -- a clear answer to "which shape broke" (see
+`docs/DATA-SOURCES.md` 1.9 for a real case where they broke, and got
+fixed, independently of each other). Not part of `run` (never spend
+extra live calls on this every night); run it by hand when you want an
+early signal, e.g. if a nightly run starts failing and you want to know
+whether it's a shape change before digging further. See
+`contract_canary.py` and `docs/DATA-SOURCES.md` 1.9.
+
 ### HTTP client hygiene
 
 `pipeline/wingdex_pipeline/http.py`'s `RateLimitedSession` is what every
@@ -145,7 +167,7 @@ All of this is tested in `pipeline/tests/test_http.py` against a fake
 
 ```sh
 cd pipeline
-uv run pytest        # 241 tests, all offline, no network ever
+uv run pytest        # 283 tests, all offline, no network ever
 uv run ruff check .  # lint
 ```
 
@@ -164,9 +186,53 @@ filled in when that file exists.
 
 ## Nightly automation and deployment
 
-Not yet implemented -- this is a Phase 4 deliverable (GitHub Actions
-schedule + Pages deploy). This section will be filled in when that
-workflow exists.
+The actual GitHub Actions workflow (schedule + Pages deploy) is not yet
+implemented -- that's a Phase 4 deliverable, and this section will be
+filled in with the real workflow file once it exists. The **contract**
+that workflow must follow is decided now, though, because the pipeline
+code it will call already has to honor it:
+
+- **Fail closed.** If any pipeline run exits non-zero for any reason
+  (a live fetch failing -- see `docs/DATA-SOURCES.md` 1.9 for a real
+  example that happened during development -- a schema validation
+  failure, anything), the workflow must **not** publish whatever
+  partial output exists. It should stop, surface the failure loudly
+  (a red GitHub Actions run is the right outcome, not a silently
+  swallowed error), and leave the site serving last night's data.
+  Never "publish whatever we got, it's better than nothing" -- stale
+  data that's honestly stale is fine; silently wrong data is not.
+- **Never a partial write, by construction, already.** Every writer in
+  this pipeline (`peers.py`, `metrics/career.py`,
+  `metrics/player_metrics.py`, `ingest.py`) fetches and fully validates
+  a document before writing it, and writes only after that validation
+  succeeds -- there is no code path that overwrites an existing,
+  good file with a half-fetched one. `peers.py`'s two files
+  (skaters/goalies) are written together or not at all; a career
+  baseline that fails for player B doesn't touch player A's
+  already-written file, and doesn't roll it back either (see
+  `test_peers.py::TestRefreshLeaguePeersFailsClosed` and
+  `test_career.py::TestEnsureCareerBaselinesFailsClosed` for the
+  regression tests pinning this down). So "fail closed" at the
+  workflow level is really just "don't publish a commit from a run
+  that exited non-zero" -- the pipeline side of this guarantee already
+  holds.
+- **"Last good data" means the previous commit on the planned `data`
+  branch** (see "Provenance and the planned `data` branch" below) --
+  once that branch exists, a failed nightly run simply means no new
+  commit lands on it, and Pages keeps serving whatever was built from
+  the last one that did.
+- **An on-demand contract canary, separate from the nightly run.**
+  `wingdex-pipeline canary` (see `contract_canary.py`) makes a small,
+  fixed number of cheap live calls and checks that each endpoint this
+  pipeline depends on still returns the shape our parsing code
+  actually reads -- a loud, specific "this field disappeared" instead
+  of a bare `KeyError` buried in a stack trace. It is deliberately
+  **not** part of the nightly `run` command (never spend extra live
+  calls validating shape on every single run); it's a separate tool to
+  run by hand, or to eventually wire into a low-frequency, independent
+  CI job that alerts without touching real data. It checks response
+  *shape*, not every exact query variant -- see its module docstring
+  for why that's a deliberate scope limit, not an oversight.
 
 ## Data and limitations
 
@@ -554,7 +620,23 @@ the explanation.
   still have very few actual events of a specific kind (a real-world
   example: a physical, low-event-rate forward can rack up 200+ career
   games with single-digit career points), so `"insufficient_power"` can
-  still apply even to an otherwise-qualifying career.
+  still apply even to an otherwise-qualifying career. When this happens,
+  a `"reason"` field says which side was too thin: `"season_thin"` (the
+  common case -- a short or recent-call-up season, e.g. Kirby Dach's
+  real 1-game-with-Detroit sample), `"career_thin"` (the low-event-rate
+  veteran case above), or `"both"`.
+
+  **Immutable only *within* a season, not forever.** A completed prior
+  season's own totals never change, but *which* seasons count as
+  "prior" does -- once the in-progress season finishes, it becomes a
+  prior season and every baseline that excluded it is stale. Career
+  files are therefore keyed by the season they were built "as of":
+  `data/nhl/career/<as_of_season>/<player_id>.json`. At season
+  rollover, the new season simply has no directory yet, so
+  `ensure_career_baselines` rebuilds every player from scratch under
+  it rather than reusing last season's numbers; the old season's
+  directory is left on disk (gitignored, regenerable, never deleted by
+  the pipeline) rather than cleaned up automatically.
 
   **Labels describe the number, not a verdict, same as the rolling
   trend** -- "above/below his career norm" for production and
@@ -609,14 +691,15 @@ the explanation.
   `data/schema/player_metrics.schema.json` with `additionalProperties:
   false`, matching the strict-schema convention from Phase 1. Career
   baselines are a second, separate output at
-  `data/nhl/career/<player_id>.json` (schema:
+  `data/nhl/career/<as_of_season>/<player_id>.json` (schema:
   `data/schema/career_baseline.schema.json`) -- written **once per
-  player, ever**, and never rewritten afterward, because a prior,
-  already-completed season's totals don't change. A player who already
-  has a career file is never refetched on a later run (see
+  player per season**, and never rewritten while that season is the
+  one in progress, because a prior, already-completed season's totals
+  don't change. A player who already has a career file *for the
+  current season* is never refetched on a later run (see
   `metrics/career.ensure_career_baselines`); only a player's first-ever
-  game with this team (or a true rookie's first-ever NHL game) costs a
-  fetch.
+  game with this team, a true rookie's first-ever NHL game, or the
+  season itself rolling over costs a fetch.
 
 ## Exploring the data locally
 
@@ -722,17 +805,19 @@ schema (`data/schema/game_player_stats.schema.json`):
   hashed *before* parsing (so it proves the derived file matches exactly
   what the API returned, not some reserialized approximation of it).
 
-Career baseline files (`data/nhl/career/<player_id>.json`) carry the
-same three fields per source call, inside a `sources` array (two
-entries for a skater -- `skater_summary` + `skater_realtime` -- one for
-a goalie), since building one career document means combining more
-than one API response. These files are also the one place in this
-pipeline that's **truly immutable once written**: every other derived
+Career baseline files (`data/nhl/career/<as_of_season>/<player_id>.json`)
+carry the same three fields per source call, inside a `sources` array
+(two entries for a skater -- `skater_summary` + `skater_realtime` --
+one for a goalie), since building one career document means combining
+more than one API response. These files are also the one place in this
+pipeline that's **immutable within a season**: every other derived
 file can be legitimately regenerated by a later run (a new game played,
-a refreshed peer table), but a career baseline is built only from
-*completed* prior seasons, which never change -- see
-`metrics/career.ensure_career_baselines`'s "never refetch an existing
-file" rule.
+a refreshed peer table), and a career baseline is too -- but only once
+a season, at rollover, not every run. The season a baseline excludes
+(`current_season_excluded`) is baked into its directory, so a stale
+prior-season baseline is never silently reused once that season ends
+-- see `metrics/career.ensure_career_baselines`'s "never refetch an
+existing file *for the current season*" rule, and `io_paths.career_dir`.
 
 This exists because the plan (Phase 4) is to publish generated per-game
 data and peer tables to a dedicated `data` branch rather than committing
@@ -758,14 +843,15 @@ wingdex/
       peers/skaters-<season>.json    # league-wide skater peer table (gitignored -- regenerate locally)
       peers/goalies-<season>.json    # league-wide goalie peer table (gitignored -- regenerate locally)
       players/<player_id>.json       # one file per player: season rank + rolling trend + career comparison (gitignored -- regenerate locally)
-      career/<player_id>.json        # one file per player: ratio-of-sums baseline across prior seasons (gitignored -- regenerate locally; immutable once written)
+      career/<as_of_season>/<player_id>.json  # one file per player per season: ratio-of-sums baseline across prior seasons (gitignored -- regenerate locally; immutable within a season, rebuilt at rollover)
   docs/
     DATA-SOURCES.md           # observed API schemas, endpoints, quirks -- source of truth
     ROADMAP.md                # deferred work, and the $0/static/secret-free constraint it must fit
   pipeline/                   # Python: the only thing that writes to data/
     wingdex_pipeline/
-      cli.py                   # `wingdex-pipeline run|inspect ...` -- see "Running the pipeline" / "Exploring the data locally"
+      cli.py                   # `wingdex-pipeline run|inspect|canary ...` -- see "Running the pipeline" / "Exploring the data locally"
       inspect.py                # read-only local data exploration (no network, no writes) -- used by `inspect` subcommands
+      contract_canary.py        # shape checks per endpoint + on-demand live canary -- used by `canary` subcommand
       http.py                  # rate-limited, polite HTTP client
       io_paths.py               # single place defining where files live under data/
       league_config.py          # loads/validates config/leagues.json, publishes it
@@ -785,7 +871,9 @@ wingdex/
       test_label_stability.py  # simulated label-flip-rate regression check for metrics/trend.py
       test_career.py            # metrics/career.py: baseline building, status gates, combined-SE direction
       test_inspect.py           # `inspect.py`'s formatting/lookup logic
-      test_*.py                 # 241 tests, no network
+      test_contract_canary.py   # contract_canary.py: fixture-shape checks + live-canary plumbing
+      test_nhl_query_builder.py # golden test: query builder matches the confirmed-working request
+      test_*.py                 # 283 tests, no network
   .cache/                      # gitignored; local-only raw API responses for debugging
 ```
 
