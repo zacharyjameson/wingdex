@@ -18,12 +18,23 @@ secret to make it work.
 
 ## Deferred items
 
-- **Prior seasons on player pages.** The pipeline and player-metrics
-  schema are season-scoped (`season` field, one peer table per season).
-  Showing a player's career history or multi-season trend would need a
-  decision on how much history to fetch/store and how that interacts
-  with the "don't bloat the git repo" constraint (see the `data` branch
-  plan in the main README) -- not built, not designed in detail yet.
+- **Prior seasons on player pages -- partly built.** Every rankable
+  skater/goalie stat now carries a `career` view (see the main README's
+  "Season vs. career baseline" section and `metrics/career.py`): a
+  single ratio-of-sums rate across every prior completed regular
+  season, compared against this season's own rate, with an honest
+  status for a true rookie (`no_prior_seasons`) or a career too short
+  to trust yet (`not_enough_career_data`). **Still deferred:** any
+  actual multi-season history chart or table (season-by-season rows a
+  reader could scroll through) -- the career view is a single number,
+  not a timeline. Also deferred: a league-wide percentile *over time*
+  (comparing this season's percentile against where he historically
+  ranked, season by season) -- no historical peer-pool snapshots exist
+  or are planned to be stored, so "percentile" only ever means
+  "percentile against this season's league," never a prior one. A
+  shorter "last 3 seasons" baseline (instead of full career) is a
+  plausible later variant if full-career norms turn out to wash out
+  real recent form changes (aging curves, role changes) -- not built.
 
 - **PWHL / Detroit Clutch full pipeline.** Only a Phase 0 data probe
   exists (`docs/DATA-SOURCES.md` section 3) confirming the

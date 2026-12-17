@@ -75,12 +75,37 @@ class FetchedBoxscore:
     source_endpoint: str
 
 
+@dataclass(frozen=True)
+class FetchedStatsRows:
+    """A single stats/rest call's rows (already unwrapped from the
+    `{"data": [...], "total": N}` envelope) plus the same provenance
+    FetchedBoxscore carries. Used by the three playerId-filtered
+    career-history pulls below -- see metrics/career.py. Unlike the
+    league-wide season pulls (get_skater_summary_rows etc.), these are
+    never paginated: a single real player's entire NHL regular-season
+    career, across every team they've ever played for, comes back in one
+    page (confirmed live: a 16-season veteran's full history is a few
+    dozen rows at most, nowhere near the API's 100-row-per-call cap).
+    `rows_truncated` is a defensive flag (see NHLLiveSource.
+    _fetch_player_stats_rows) for the one way that assumption could ever
+    be wrong.
+    """
+
+    rows: list[dict[str, Any]]
+    raw_bytes: bytes
+    source_endpoint: str
+    rows_truncated: bool
+
+
 class NHLSource(Protocol):
     def get_team_schedule_season(self, team: str) -> dict[str, Any]: ...
     def get_boxscore(self, game_id: int) -> FetchedBoxscore: ...
     def get_skater_summary_rows(self, season: str) -> list[dict[str, Any]]: ...
     def get_skater_realtime_rows(self, season: str) -> list[dict[str, Any]]: ...
     def get_goalie_summary_rows(self, season: str) -> list[dict[str, Any]]: ...
+    def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows: ...
+    def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows: ...
+    def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows: ...
 
 
 class NHLLiveSource:
@@ -121,6 +146,46 @@ class NHLLiveSource:
         }
         return self._http.get_json(url, params=params)
 
+    def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+        return self._fetch_player_stats_rows("skater/summary", player_id)
+
+    def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+        return self._fetch_player_stats_rows("skater/realtime", player_id)
+
+    def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+        return self._fetch_player_stats_rows("goalie/summary", player_id)
+
+    def _fetch_player_stats_rows(self, report: str, player_id: int) -> FetchedStatsRows:
+        # No seasonId filter -- confirmed live (see docs/DATA-SOURCES.md)
+        # that filtering by playerId alone, with an explicit gameTypeId=2,
+        # returns every regular-season row of that player's career (every
+        # team they've ever played for) in one call. This is deliberately
+        # NOT the same `paginate()` helper the league-wide season pulls
+        # use: one player's whole career is always far under the 100-row
+        # cap, so a single call is both correct and much cheaper than
+        # looping per season.
+        url = f"{STATS_BASE}/{report}"
+        params = {
+            "isAggregate": "false",
+            "isGame": "false",
+            "start": 0,
+            "limit": STATS_PAGE_SIZE,
+            "sort": json.dumps([{"property": "seasonId", "direction": "ASC"}]),
+            "cayenneExp": f"playerId={player_id} and gameTypeId={REGULAR_SEASON_GAME_TYPE}",
+        }
+        data, raw_bytes = self._http.get_json_with_raw(url, params=params)
+        rows = data["data"]
+        total = data["total"]
+        return FetchedStatsRows(
+            rows=rows,
+            raw_bytes=raw_bytes,
+            source_endpoint=url,
+            # Defensive only -- never observed live, but if a career ever
+            # did exceed 100 rows we must say so loudly rather than
+            # silently basing a "career baseline" on a truncated career.
+            rows_truncated=total > len(rows),
+        )
+
 
 class NHLFixtureSource:
     """Reads committed fixture files instead of the network. Used by tests
@@ -154,6 +219,29 @@ class NHLFixtureSource:
 
     def get_goalie_summary_rows(self, season: str) -> list[dict[str, Any]]:
         return self._load("goalie_summary.json")["data"]
+
+    def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+        return self._load_player_stats_rows("skater/summary", f"career_skater_summary_{player_id}.json")
+
+    def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+        return self._load_player_stats_rows(
+            "skater/realtime", f"career_skater_realtime_{player_id}.json"
+        )
+
+    def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+        return self._load_player_stats_rows("goalie/summary", f"career_goalie_summary_{player_id}.json")
+
+    def _load_player_stats_rows(self, report: str, filename: str) -> FetchedStatsRows:
+        path = self._dir / filename
+        raw_bytes = path.read_bytes()
+        data = json.loads(raw_bytes)
+        source_endpoint = f"{STATS_BASE}/{report}"
+        return FetchedStatsRows(
+            rows=data["data"],
+            raw_bytes=raw_bytes,
+            source_endpoint=source_endpoint,
+            rows_truncated=data["total"] > len(data["data"]),
+        )
 
     def _load(self, filename: str) -> Any:
         with (self._dir / filename).open("r", encoding="utf-8") as f:
@@ -207,11 +295,40 @@ def parse_boxscore(
         )
 
     player_stats = raw["playerByGameStats"][side_key]
+
+    # Both filters below (skaters and goalies) use exactly ONE criterion
+    # to decide "did this player actually appear in this game": is
+    # `toi_seconds` truthy, i.e. strictly greater than zero (a literal
+    # `"00:00"` and an entirely omitted `toi` both parse to a falsy
+    # value -- see `parse_mmss_to_seconds` -- so both are excluded the
+    # same way). That is the ONLY criterion. It is deliberately NEVER
+    # "every counting stat (goals/assists/points/shots/hits/saves/etc.)
+    # is zero" -- a real player can log a genuine shift with zero events
+    # (a quiet 12 minutes on the fourth line, a goalie who sees one shot
+    # in relief and makes the save) and that is a real, valid game that
+    # must be kept, not mistaken for a phantom non-participant. See
+    # TestNonParticipatingSkaterExcluded's
+    # test_a_real_player_with_all_zero_counting_stats_is_kept in
+    # test_nhl_parsing.py for the regression test that pins this down.
     skaters = [
-        _parse_skater_row(row)
+        parsed
         for group in ("forwards", "defense")
         for row in player_stats.get(group, [])
+        if (parsed := _parse_skater_row(row)).toi_seconds
     ]
+    # For skaters, this is defensive, NOT a confirmed live quirk like the
+    # goalie one below: checked every fixture boxscore and all 594 real
+    # DET skater-game rows ingested so far (2026-27 season, as of the
+    # owner's Phase 2b review) and found zero skaters with a falsy
+    # `toi` -- every skater who appears in forwards[]/defense[] has
+    # actually played. That makes sense (18 dressed skaters normally all
+    # take real shifts, unlike a backup goalie who can dress and never
+    # touch the ice), but it's not provably impossible (e.g. an in-game
+    # injury before a first shift), so this filter mirrors the goalie
+    # one as a precaution -- if it ever starts dropping real rows, that
+    # itself would be worth noticing and investigating, not silently
+    # papering over.
+    #
     # Every DRESSED goalie shows up in `playerByGameStats...goalies[]`,
     # including a backup who never left the bench -- confirmed against
     # real live data (not the trimmed fixtures) during the owner's Phase
@@ -221,10 +338,7 @@ def parse_boxscore(
     # team" (and the games actually fed into the rolling-window trend)
     # for every goalie on a two-goalie roster -- a real goalie who faced
     # 18 games' worth of shots this season showed up with 29 "games" once
-    # every game his *backup* dressed for was counted too. A goalie who
-    # recorded zero TOI didn't play in this game, full stop, so his row
-    # is dropped here rather than carried through as a phantom
-    # appearance with all-zero stats.
+    # every game his *backup* dressed for was counted too.
     goalies = [
         parsed
         for row in player_stats.get("goalies", [])

@@ -307,9 +307,9 @@ class TestBuildPlayerDocumentSkater:
         # season_with_team_value uses ALL 15 games, not just the window.
         assert doc["games_played_with_team"] == 15
         # Every game is identical (1 point, 600s), so rolling == season
-        # exactly -- a full window, evaluated, and correctly "steady."
+        # exactly -- a full window, evaluated, and correctly "no clear change."
         assert pts["trend"]["status"] == "ok"
-        assert pts["trend"]["direction"] == "steady"
+        assert pts["trend"]["direction"] == "no_clear_change"
 
     def test_zero_games_produces_null_trend_without_crashing(self) -> None:
         # Direct robustness check: build_player_document must not crash
@@ -343,7 +343,7 @@ class TestBuildPlayerDocumentSkater:
         # The real-world case this change was about: a player with, say,
         # 3 games with this team must get an honest "not enough games
         # yet" trend status, never a (misleadingly precise-looking)
-        # "steady" computed from a 3-game window.
+        # "no clear change" computed from a 3-game window.
         games = [_game(1, i, f"2026-12-0{i}", points=5, toi_seconds=1200) for i in range(1, 4)]
         peer_row = _skater_peer_row(toi_seconds=20000)
         doc = build_player_document(
@@ -364,6 +364,37 @@ class TestBuildPlayerDocumentSkater:
         assert pts["trend"]["status"] == "insufficient_games"
         assert pts["trend"]["direction"] is None
         assert pts["trend"]["direction_label"] == "not enough games yet"
+
+    def test_low_event_count_gets_insufficient_power_status_not_no_clear_change(self) -> None:
+        # A full 10-game rolling window, but a depth player who recorded
+        # only a couple of points across it -- the exact "too few events
+        # to call a trend" case from the owner's Phase 2b review. Must
+        # NOT be reported as "no clear change", which would imply we
+        # checked and found no real change, when the honest answer is we
+        # don't have enough signal to say anything.
+        games = [
+            _game(1, i, f"2026-10-{i:02d}", points=(1 if i in (1, 2) else 0), toi_seconds=600)
+            for i in range(1, 11)
+        ]
+        peer_row = _skater_peer_row(toi_seconds=20000)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=games,
+            stat_defs=SKATER_STAT_DEFS,
+            pools={},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
+        assert pts["trend"]["rolling_games_count"] == 10
+        assert pts["trend"]["status"] == "insufficient_power"
+        assert pts["trend"]["direction"] is None
+        assert pts["trend"]["direction_label"] == "too few events to call a trend"
 
     def test_real_hot_stretch_with_full_window_is_flagged_up(self) -> None:
         # 20 quiet games, then a genuinely hot 10-game stretch with a
@@ -473,6 +504,93 @@ class TestBuildPlayerDocumentGoalie:
         assert gaa["headline"] is False
         assert save_pct["status"] == "ranked"
 
+    def test_gaa_is_lower_is_better_lowest_value_gets_highest_percentile(self) -> None:
+        # GAA: fewer goals against is better, so the LOWEST value in the
+        # pool must get the HIGHEST percentile -- the opposite of a
+        # higher-is-better stat like points_per_60. This is the exact
+        # bug from the owner's Phase 2b review (Gibson's 3.40 GAA showing
+        # at the 81.9th percentile despite being worse than league
+        # average).
+        best_goalie = self._goalie_peer_row(gaa=2.0)  # lowest GAA = best
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="goalie",
+            player_id=50,
+            peer_row=best_goalie,
+            own_games=[self._goalie_game(50, 1, "2026-12-01")],
+            stat_defs=GOALIE_STAT_DEFS,
+            pools={"gaa": [2.0, 2.5, 3.0, 3.5, 4.0]},
+            min_sample_value=250,
+            min_sample_field="shots_against",
+            generated_at="now",
+        )
+        gaa = next(s for s in doc["stats"] if s["key"] == "gaa")
+        assert gaa["higher_is_better"] is False
+        # Raw percentile_rank(2.0, pool) would be 10.0 (lowest in pool);
+        # flipped: 100 - 10.0 = 90.0.
+        assert gaa["percentile"] == 90.0
+
+    def test_gaa_highest_value_gets_lowest_percentile(self) -> None:
+        worst_goalie = self._goalie_peer_row(gaa=4.0)  # highest GAA = worst
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="goalie",
+            player_id=50,
+            peer_row=worst_goalie,
+            own_games=[self._goalie_game(50, 1, "2026-12-01")],
+            stat_defs=GOALIE_STAT_DEFS,
+            pools={"gaa": [2.0, 2.5, 3.0, 3.5, 4.0]},
+            min_sample_value=250,
+            min_sample_field="shots_against",
+            generated_at="now",
+        )
+        gaa = next(s for s in doc["stats"] if s["key"] == "gaa")
+        # Raw percentile_rank(4.0, pool) would be 90.0 (highest in pool);
+        # flipped: 100 - 90.0 = 10.0.
+        assert gaa["percentile"] == 10.0
+
+    def test_save_pct_is_higher_is_better_unaffected_by_flip(self) -> None:
+        # Sanity check that the fix is specific to lower-is-better stats
+        # -- save_pct (higher is better) must be completely unaffected.
+        best_goalie = self._goalie_peer_row(shots_against=500, save_pct=0.92)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="goalie",
+            player_id=50,
+            peer_row=best_goalie,
+            own_games=[self._goalie_game(50, 1, "2026-12-01")],
+            stat_defs=GOALIE_STAT_DEFS,
+            pools={"save_pct": [0.88, 0.89, 0.9, 0.91, 0.92]},
+            min_sample_value=250,
+            min_sample_field="shots_against",
+            generated_at="now",
+        )
+        save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
+        assert save_pct["higher_is_better"] is True
+        assert save_pct["percentile"] == 90.0
+
+    def test_points_per_60_higher_is_better_flag_present(self) -> None:
+        peer_row = _skater_peer_row(toi_seconds=20000, points_per_60=4.0)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=[_game(1, 1, "2026-12-01")],
+            stat_defs=SKATER_STAT_DEFS,
+            pools={"points_per_60": [1.0, 2.0, 3.0, 4.0, 5.0]},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
+        assert pts["higher_is_better"] is True
+        assert pts["percentile"] == 70.0
+
     def test_save_pct_rolling_is_ratio_of_sums_not_average(self) -> None:
         # Two starts with very different shot volumes -- ratio-of-sums
         # over saves/shots-against, not an average of each game's %.
@@ -506,7 +624,9 @@ class TestComputeAndWritePlayerMetricsIntegration:
         source = NHLFixtureSource(FIXTURE_DIR)
         ingest_result = ingest_team_games(source, team="DET")
         refresh_league_peers(source, season=ingest_result.season)
-        result = compute_and_write_player_metrics(team="DET", season=ingest_result.season)
+        result = compute_and_write_player_metrics(
+            source=source, team="DET", season=ingest_result.season
+        )
 
         assert result.skater_count == 5
         # Only 2 of the 3 fixture goalies (Postava, Tarasov) actually
@@ -530,10 +650,26 @@ class TestComputeAndWritePlayerMetricsIntegration:
 
         # 1 game with Detroit is nowhere near a 10-game rolling window --
         # every trend-bearing stat should say so honestly rather than
-        # compute a "steady" label from a single game.
+        # compute a "no clear change" label from a single game.
         for stat in dach_doc["stats"]:
             assert stat["trend"]["status"] in ("insufficient_games", "not_applicable")
             assert stat["trend"]["direction"] is None
+
+        # Career baseline: a real one-time fetch+write happened for
+        # Dach (career_skater_summary/realtime_8481523.json fixtures --
+        # his real, qualifying, multi-team CHI/MTL/DET career), using
+        # the exact same playerId he appears under in the boxscore
+        # fixture -- confirming the end-to-end wiring, not just the unit
+        # math tested separately in test_career.py.
+        career_path = Path(str(dach_path).replace("/players/", "/career/"))
+        assert career_path.exists()
+        career_doc = json.loads(career_path.read_text())
+        assert career_doc["status"] == "ok"
+        assert career_doc["role"] == "skater"
+        assert 20262027 not in career_doc["prior_seasons_included"]
+        points_career = next(s for s in dach_doc["stats"] if s["key"] == "points_per_60")["career"]
+        assert points_career["status"] in ("ok", "insufficient_power")
+        assert points_career["prior_seasons_count"] == len(career_doc["prior_seasons_included"])
 
     def test_missing_peer_row_raises_instead_of_silently_skipping(self, tmp_data_dir: Path) -> None:
         source = NHLFixtureSource(FIXTURE_DIR)
@@ -543,4 +679,4 @@ class TestComputeAndWritePlayerMetricsIntegration:
         # loudly (file not found) rather than produce an empty/partial
         # result silently.
         with pytest.raises(FileNotFoundError):
-            compute_and_write_player_metrics(team="DET", season=ingest_result.season)
+            compute_and_write_player_metrics(source=source, team="DET", season=ingest_result.season)

@@ -31,12 +31,20 @@ def _stat(
     rankable: bool = True,
     comparability: str | None = None,
     caveat: str | None = None,
+    higher_is_better: bool = True,
     trend_status: str = "ok",
-    direction: str | None = "steady",
-    direction_label: str | None = "steady",
+    direction: str | None = "no_clear_change",
+    direction_label: str | None = "no clear change",
     rolling_value: float | None = 2.0,
     season_with_team_value: float | None = 2.0,
     rolling_games_count: int = 10,
+    career_status: str = "ok",
+    career_direction: str | None = "no_clear_change",
+    career_direction_label: str | None = "in line with his career norm",
+    career_value: float | None = 1.9,
+    season_value_for_comparison: float | None = 2.0,
+    prior_seasons_count: int = 5,
+    prior_games: int = 400,
 ) -> dict[str, Any]:
     return {
         "key": key,
@@ -45,6 +53,7 @@ def _stat(
         "headline": False,
         "caveat": caveat,
         "comparability": comparability,
+        "higher_is_better": higher_is_better,
         "season_value": season_value,
         "status": status,
         "percentile": percentile if status == "ranked" else None,
@@ -55,6 +64,15 @@ def _stat(
             "status": trend_status,
             "direction": direction,
             "direction_label": direction_label,
+        },
+        "career": {
+            "status": career_status,
+            "direction": career_direction,
+            "direction_label": career_direction_label,
+            "career_value": career_value,
+            "season_value_for_comparison": season_value_for_comparison,
+            "prior_seasons_count": prior_seasons_count,
+            "prior_games": prior_games,
         },
     }
 
@@ -228,7 +246,7 @@ class TestFormatPlayerDetail:
         text = format_player_detail(doc)
         assert "limited sample" in text.lower()
 
-    def test_insufficient_games_trend_shows_plain_language_not_steady(self) -> None:
+    def test_insufficient_games_trend_shows_plain_language_not_no_clear_change(self) -> None:
         doc = _player_doc(
             stats=[
                 _stat(
@@ -261,7 +279,7 @@ class TestFormatPlayerDetail:
         )
         text = format_player_detail(doc)
         assert "scorer_dependent" in text
-        assert "pct" not in text.split("Trend")[0].split("\n")[-1]  # no percentile shown
+        assert "pct" not in text.split("Last 10")[0].split("\n")[-1]  # no percentile shown
 
     def test_caveats_are_listed(self) -> None:
         doc = _player_doc(
@@ -276,6 +294,91 @@ class TestFormatPlayerDetail:
         text = format_player_detail(doc)
         assert "Caveats:" in text
         assert "Includes power-play time." in text
+
+    def test_career_column_shows_direction_label_and_prior_seasons_count(self) -> None:
+        doc = _player_doc(
+            stats=[
+                _stat(
+                    "points_per_60",
+                    "Points per 60 minutes",
+                    career_status="ok",
+                    career_direction="up",
+                    career_direction_label="above his career norm",
+                    prior_seasons_count=7,
+                )
+            ]
+        )
+        text = format_player_detail(doc)
+        assert "Career" in text
+        assert "above his career norm" in text
+        assert "vs 7 prior seasons" in text
+
+    def test_career_column_no_prior_seasons(self) -> None:
+        doc = _player_doc(
+            stats=[
+                _stat(
+                    "points_per_60",
+                    "Points per 60 minutes",
+                    career_status="no_prior_seasons",
+                    career_direction=None,
+                    career_direction_label="no prior NHL seasons",
+                )
+            ]
+        )
+        text = format_player_detail(doc)
+        assert "no prior NHL seasons" in text
+
+    def test_career_column_not_enough_career_data(self) -> None:
+        doc = _player_doc(
+            stats=[
+                _stat(
+                    "points_per_60",
+                    "Points per 60 minutes",
+                    career_status="not_enough_career_data",
+                    career_direction=None,
+                    career_direction_label="not enough career data yet",
+                )
+            ]
+        )
+        text = format_player_detail(doc)
+        assert "not enough career data yet" in text
+
+    def test_career_column_insufficient_power(self) -> None:
+        doc = _player_doc(
+            stats=[
+                _stat(
+                    "points_per_60",
+                    "Points per 60 minutes",
+                    career_status="insufficient_power",
+                    career_direction=None,
+                    career_direction_label="too few events to compare to his career",
+                )
+            ]
+        )
+        text = format_player_detail(doc)
+        assert "too few events to compare to his career" in text
+
+    def test_career_column_not_applicable_for_puck_management(self) -> None:
+        doc = _player_doc(
+            stats=[
+                _stat(
+                    "giveaway_takeaway_diff",
+                    "Takeaway-giveaway differential",
+                    category="puck_management",
+                    status="unranked",
+                    percentile=None,
+                    comparability="scorer_dependent",
+                    trend_status="not_applicable",
+                    direction=None,
+                    direction_label=None,
+                    career_status="not_applicable",
+                    career_direction=None,
+                    career_direction_label=None,
+                )
+            ]
+        )
+        text = format_player_detail(doc)
+        assert "n/a" in text
 
 
 class TestFormatCompareTable:

@@ -48,3 +48,11 @@ def players_dir(league: str) -> Path:
 
 def player_doc_path(league: str, player_id: int) -> Path:
     return players_dir(league) / f"{player_id}.json"
+
+
+def career_dir(league: str) -> Path:
+    return DATA_DIR / league / "career"
+
+
+def career_doc_path(league: str, player_id: int) -> Path:
+    return career_dir(league) / f"{player_id}.json"

@@ -166,9 +166,29 @@ def _trend_cell(stat: dict[str, Any]) -> str:
     trend = stat["trend"]
     if trend["status"] == "ok":
         return f"{trend['direction_label']} (last {trend['rolling_games_count']})"
-    if trend["status"] == "insufficient_games":
+    if trend["status"] in ("insufficient_games", "insufficient_power"):
         return trend["direction_label"] or "not enough games yet"
     if trend["status"] == "no_data":
+        return "no data"
+    return "n/a"  # not_applicable
+
+
+def _career_cell(stat: dict[str, Any]) -> str:
+    """The season-vs-career-baseline view (see metrics/career.py):
+    where this season's own number sits relative to every prior
+    completed season, never the one in progress.
+    """
+    career = stat["career"]
+    status = career["status"]
+    if status == "ok":
+        return f"{career['direction_label']} (vs {career['prior_seasons_count']} prior seasons)"
+    if status == "no_prior_seasons":
+        return "no prior NHL seasons"
+    if status == "not_enough_career_data":
+        return "not enough career data yet"
+    if status == "insufficient_power":
+        return career["direction_label"] or "too few events to compare to his career"
+    if status == "no_data":
         return "no data"
     return "n/a"  # not_applicable
 
@@ -195,11 +215,17 @@ def format_player_detail(player: dict[str, Any]) -> str:
         )
     lines.append("")
 
-    headers = ["Stat", "Season", "Rank", "Trend"]
+    headers = ["Stat", "Season", "Rank", "Last 10", "Career"]
     rows = []
     for stat in player["stats"]:
         rows.append(
-            [stat["label"], _stat_value_cell(stat), _stat_rank_cell(stat), _trend_cell(stat)]
+            [
+                stat["label"],
+                _stat_value_cell(stat),
+                _stat_rank_cell(stat),
+                _trend_cell(stat),
+                _career_cell(stat),
+            ]
         )
     lines.append(_render_table(headers, rows))
 

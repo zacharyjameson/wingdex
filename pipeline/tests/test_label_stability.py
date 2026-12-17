@@ -19,22 +19,41 @@ flaky one -- but it's exercising exactly the kind of data the real
 pipeline will see.
 
 A companion, non-committed analysis script (the one actually run to
-choose NOISE_THRESHOLD_SE_MULTIPLIER = 1.5, and to compare against the
-old between-player-spread threshold it replaced) produced, over 300
-simulated stable players:
+choose the original NOISE_THRESHOLD_SE_MULTIPLIER = 1.5, and to compare
+against the old between-player-spread threshold it replaced) produced,
+over 300 simulated stable players, re-evaluated after every game across
+a season:
 
     old threshold (0.5 * between-player population SD): ~29.4% of
       night-to-night re-evaluations flipped the label
-    new threshold (1.5 * within-player Poisson/binomial SE):
-      multiplier 1.0 -> ~8.2% flip rate
-      multiplier 1.5 -> ~3.7% flip rate  <- chosen
-      multiplier 2.0 -> ~1.3% flip rate (too conservative: a genuine,
-        large, sustained rate change was almost never flagged either)
+    1.5 * within-player Poisson/binomial SE: ~3.7% flip rate
+    2.0 * within-player Poisson/binomial SE: ~1.3% flip rate
+
+**Important caveat, found during the owner's Phase 2b review:** this
+"season flip rate" measures something gentler than it sounds.
+Consecutive 10-game windows share 9 of their 10 games, so they're highly
+correlated and rarely cross a threshold boundary from one night to the
+next regardless of how loose the threshold is -- it is NOT the same as
+"how often would a single trend check, looked at in isolation, be
+wrong." That single-check false-positive rate was measured directly (by
+Monte Carlo, independent single-window draws, not a correlated season
+sequence) at a range of realistic event counts: ~13-17% at 1.5x, ~4-7%
+at 2.0x. See metrics/trend.py's module docstring for the full
+explanation. NOISE_THRESHOLD_SE_MULTIPLIER is 2.0 for that reason, not
+because the season-flip number above changed -- the season-flip
+simulation wasn't rerun at 2.0 given it was already understood to
+measure the wrong question, but the 2.0 row from the *original* run
+(~1.3%, which IS directly comparable to the 1.5 row's ~3.7% since both
+used the same correlated-sequence method) is included for scale.
 
 This test doesn't re-run that full comparison (no numpy/scipy in this
 project's dependencies, and a 300-player Monte Carlo doesn't belong in
 the regular test suite) -- it locks in a much smaller, deterministic
-instance of the same question as an ongoing regression check.
+instance of the same question as an ongoing regression check, using a
+point rate comfortably above POISSON_MIN_EVENTS_FOR_TREND_POWER so it's
+actually exercising the direction math rather than mostly hitting
+`insufficient_power` (that status has its own direct tests in
+test_trend.py and test_player_metrics.py).
 """
 
 from __future__ import annotations
@@ -43,12 +62,14 @@ import math
 import random
 
 from wingdex_pipeline.metrics.rates import SKATER_RATE_SPECS, ratio_of_sums
-from wingdex_pipeline.metrics.trend import classify_direction, rolling_window_noise_se
+from wingdex_pipeline.metrics.trend import classify_direction, rolling_window_noise_estimate
 
 ROLLING_WINDOW = 10
 SEASON_GAMES = 25
-TOI_SECONDS_PER_GAME = 900  # 15 minutes -- a middle-six forward
-TRUE_POINTS_PER_60 = 1.8
+TOI_SECONDS_PER_GAME = 1200  # 20 minutes -- a top-line forward
+TRUE_POINTS_PER_60 = 4.5  # -> ~15 expected points per 10-game window,
+# comfortably above POISSON_MIN_EVENTS_FOR_TREND_POWER (6) so this test
+# exercises the "ok" direction math, not the insufficient_power gate.
 
 # How often a label is allowed to flip, across the 14 transitions between
 # the 15 evaluated games (11..25), before this test fails. Not zero --
@@ -92,11 +113,11 @@ def _labels_for_player(games: list[dict]) -> list[str | None]:
         rolling_games = games[i - ROLLING_WINDOW : i]
         season_value = ratio_of_sums(season_games, spec)
         rolling_value = ratio_of_sums(rolling_games, spec)
-        noise_se = rolling_window_noise_se(rolling_games, spec)
+        noise = rolling_window_noise_estimate(rolling_games, spec)
         result = classify_direction(
             rolling_value,
             season_value,
-            noise_se=noise_se,
+            noise=noise,
             category="production",
             rolling_games_count=len(rolling_games),
         )

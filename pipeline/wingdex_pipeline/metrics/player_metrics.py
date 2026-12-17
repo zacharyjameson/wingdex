@@ -34,20 +34,24 @@ from wingdex_pipeline.io_paths import (
     skater_peers_path,
 )
 from wingdex_pipeline.league_config import min_sample, stat_definitions
+from wingdex_pipeline.metrics.career import classify_career_direction, ensure_career_baselines
 from wingdex_pipeline.metrics.percentiles import percentile_rank
 from wingdex_pipeline.metrics.rates import (
     GOALIE_RATE_SPECS,
     SKATER_RATE_SPECS,
+    RatioStatSpec,
     giveaway_takeaway_diff_sum,
     ratio_of_sums,
 )
 from wingdex_pipeline.metrics.trend import (
     ROLLING_WINDOW_GAMES,
+    NoiseEstimate,
     classify_direction,
-    rolling_window_noise_se,
+    rolling_window_noise_estimate,
 )
 from wingdex_pipeline.peers import now_iso
 from wingdex_pipeline.schema_validate import validate_document
+from wingdex_pipeline.sources.nhl import NHLSource
 
 # Phase 1's SkaterSeasonPeer model field is named `takeaway_giveaway_diff`
 # (takeaways minus giveaways); config/leagues.json's stat key is
@@ -165,10 +169,18 @@ def _build_stat_entry(
     rolling_games_count: int,
     meets_min_sample: bool,
     pool: list[float],
-    noise_se: float | None,
+    rolling_noise: NoiseEstimate | None,
+    season_noise: NoiseEstimate | None,
+    spec: RatioStatSpec | None,
+    career_doc: dict[str, Any] | None,
 ) -> dict[str, Any]:
     key = stat_def["key"]
     rankable = stat_def["rankable"]
+    # Every stat has a direction, even an unranked one (it's a property
+    # of the stat itself, not of whether it's currently being ranked) --
+    # config/leagues.json sets this explicitly for every stat_definition,
+    # the fallback here is just defense in depth.
+    higher_is_better = bool(stat_def.get("higher_is_better", True))
 
     percentile: float | None = None
     if not rankable:
@@ -179,15 +191,36 @@ def _build_stat_entry(
         status = "no_data"
     else:
         status = "ranked"
-        percentile = percentile_rank(season_value, pool)
+        raw_percentile = percentile_rank(season_value, pool)
+        # percentile_rank always answers "what share of the pool is at or
+        # below this value" -- correct as-is for a higher-is-better stat
+        # (more points/60 = better = higher percentile), but backwards
+        # for a lower-is-better one like GAA (fewer goals against =
+        # better, so the LOWEST value should get the HIGHEST percentile).
+        # Flipping is exact, not approximate: for a pool of size n,
+        # "share with a strictly worse (higher) value, plus half of any
+        # tied" is identically 100 - percentile_rank(value, pool) -- see
+        # metrics/percentiles.py's mean-rank formula, where this falls
+        # out of count(x>v) = n - count(x<v) - count(x==v).
+        percentile = raw_percentile if higher_is_better else round(100.0 - raw_percentile, 1)
 
     trend_result = classify_direction(
         rolling_value,
         season_with_team_value,
-        noise_se=noise_se,
+        noise=rolling_noise,
         category=stat_def["category"],
         rolling_games_count=rolling_games_count,
     )
+
+    career_result = classify_career_direction(
+        category=stat_def["category"],
+        stat_key=key,
+        spec=spec,
+        season_value=season_with_team_value,
+        season_noise=season_noise,
+        career_doc=career_doc,
+    )
+    career_baseline = (career_doc or {}).get("baselines", {}).get(key)
 
     return {
         "key": key,
@@ -196,6 +229,7 @@ def _build_stat_entry(
         "headline": bool(stat_def.get("headline", False)),
         "caveat": stat_def.get("caveat"),
         "comparability": stat_def.get("comparability"),
+        "higher_is_better": higher_is_better,
         "season_value": season_value,
         "status": status,
         "percentile": percentile,
@@ -206,6 +240,15 @@ def _build_stat_entry(
             "status": trend_result.status,
             "direction": trend_result.direction,
             "direction_label": trend_result.direction_label,
+        },
+        "career": {
+            "status": career_result.status,
+            "direction": career_result.direction,
+            "direction_label": career_result.direction_label,
+            "career_value": career_baseline["value"] if career_baseline else None,
+            "season_value_for_comparison": season_with_team_value,
+            "prior_seasons_count": len(career_doc["prior_seasons_included"]) if career_doc else 0,
+            "prior_games": career_doc.get("prior_games", 0) if career_doc else 0,
         },
     }
 
@@ -218,6 +261,7 @@ def _skater_stat_entry(
     *,
     meets_min_sample: bool,
     pool: list[float],
+    career_doc: dict[str, Any] | None,
 ) -> dict[str, Any]:
     key = stat_def["key"]
     peer_field = SKATER_STAT_KEY_TO_PEER_FIELD[key]
@@ -227,14 +271,18 @@ def _skater_stat_entry(
         rolling_value = giveaway_takeaway_diff_sum(rolling_games)
         season_with_team_value = giveaway_takeaway_diff_sum(season_games)
         # Never evaluated (category=puck_management is never in
-        # DIRECTION_LABELS), so no noise estimate is needed -- there's
-        # no RatioStatSpec for a raw differential anyway.
-        noise_se = None
+        # DIRECTION_LABELS or CAREER_DIRECTION_LABELS), so no noise
+        # estimate is needed -- there's no RatioStatSpec for a raw
+        # differential anyway.
+        spec = None
+        rolling_noise = None
+        season_noise = None
     else:
         spec = SKATER_RATE_SPECS[key]
         rolling_value = ratio_of_sums(rolling_games, spec)
         season_with_team_value = ratio_of_sums(season_games, spec)
-        noise_se = rolling_window_noise_se(rolling_games, spec)
+        rolling_noise = rolling_window_noise_estimate(rolling_games, spec)
+        season_noise = rolling_window_noise_estimate(season_games, spec)
 
     return _build_stat_entry(
         stat_def,
@@ -244,7 +292,10 @@ def _skater_stat_entry(
         rolling_games_count=len(rolling_games),
         meets_min_sample=meets_min_sample,
         pool=pool,
-        noise_se=noise_se,
+        rolling_noise=rolling_noise,
+        season_noise=season_noise,
+        spec=spec,
+        career_doc=career_doc,
     )
 
 
@@ -256,13 +307,15 @@ def _goalie_stat_entry(
     *,
     meets_min_sample: bool,
     pool: list[float],
+    career_doc: dict[str, Any] | None,
 ) -> dict[str, Any]:
     key = stat_def["key"]
     season_value = peer_row.get(key)
     spec = GOALIE_RATE_SPECS[key]
     rolling_value = ratio_of_sums(rolling_games, spec)
     season_with_team_value = ratio_of_sums(season_games, spec)
-    noise_se = rolling_window_noise_se(rolling_games, spec)
+    rolling_noise = rolling_window_noise_estimate(rolling_games, spec)
+    season_noise = rolling_window_noise_estimate(season_games, spec)
 
     return _build_stat_entry(
         stat_def,
@@ -272,7 +325,10 @@ def _goalie_stat_entry(
         rolling_games_count=len(rolling_games),
         meets_min_sample=meets_min_sample,
         pool=pool,
-        noise_se=noise_se,
+        rolling_noise=rolling_noise,
+        season_noise=season_noise,
+        spec=spec,
+        career_doc=career_doc,
     )
 
 
@@ -289,6 +345,7 @@ def build_player_document(
     min_sample_value: int | None,
     min_sample_field: str,
     generated_at: str,
+    career_doc: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     actual_sample = peer_row.get(min_sample_field, 0)
     meets_min_sample = min_sample_value is not None and actual_sample >= min_sample_value
@@ -304,6 +361,7 @@ def build_player_document(
                 own_games,
                 meets_min_sample=meets_min_sample,
                 pool=pools.get(sd["key"], []),
+                career_doc=career_doc,
             )
             for sd in stat_defs
         ]
@@ -318,6 +376,7 @@ def build_player_document(
                 own_games,
                 meets_min_sample=meets_min_sample,
                 pool=pools.get(sd["key"], []),
+                career_doc=career_doc,
             )
             for sd in stat_defs
         ]
@@ -350,7 +409,7 @@ def build_player_document(
 
 
 def compute_and_write_player_metrics(
-    *, league: str = "nhl", team: str, season: str
+    *, source: NHLSource, league: str = "nhl", team: str, season: str
 ) -> PlayerMetricsResult:
     all_stat_defs = stat_definitions(league)
     skater_stat_defs = [
@@ -410,6 +469,14 @@ def compute_and_write_player_metrics(
     }
 
     generated_at = now_iso()
+    career_docs = ensure_career_baselines(
+        source,
+        skater_player_ids=list(skater_rows),
+        goalie_player_ids=list(goalie_rows),
+        league=league,
+        current_season=season,
+        fetched_at=generated_at,
+    )
     skater_count = 0
     goalie_count = 0
 
@@ -433,6 +500,7 @@ def compute_and_write_player_metrics(
             min_sample_value=skater_min_value,
             min_sample_field=skater_min_field,
             generated_at=generated_at,
+            career_doc=career_docs.get(player_id),
         )
         validate_document(doc, "player_metrics.schema.json")
         _write_json(player_doc_path(league, player_id), doc)
@@ -457,6 +525,7 @@ def compute_and_write_player_metrics(
             min_sample_value=goalie_min_value,
             min_sample_field=goalie_min_field,
             generated_at=generated_at,
+            career_doc=career_docs.get(player_id),
         )
         validate_document(doc, "player_metrics.schema.json")
         _write_json(player_doc_path(league, player_id), doc)

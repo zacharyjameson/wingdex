@@ -30,6 +30,7 @@
           "applies_to": "forward_defense",
           "category": "production",
           "rankable": true,
+          "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "caveat": "Includes power-play time. A player who gets heavy power-play minutes will look better on this stat than his 5-on-5 play alone would suggest -- it measures total offensive output per minute played, not 5v5 skill in isolation."
         },
@@ -39,6 +40,7 @@
           "applies_to": "forward_defense",
           "category": "production",
           "rankable": true,
+          "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "caveat": null
         },
@@ -48,6 +50,7 @@
           "applies_to": "forward_defense",
           "category": "activity",
           "rankable": true,
+          "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "caveat": "A style/activity indicator, not a quality ranking. A high rate reflects a physical, engaged role, not necessarily a more effective player -- some very good players post low numbers here because they play a positional, low-contact game."
         },
@@ -57,6 +60,7 @@
           "applies_to": "forward_defense",
           "category": "puck_management",
           "rankable": false,
+          "higher_is_better": true,
           "comparability": "scorer_dependent",
           "min_sample_key": "skater_toi_seconds",
           "caveat": "Shown as a raw count, never a percentile rank. Giveaways and takeaways are recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building. That makes this fine to track for one player over time (same scorers, same rink, most of the time) but not reliable to compare across players on different teams."
@@ -67,6 +71,7 @@
           "applies_to": "goalie",
           "category": "goaltending",
           "rankable": true,
+          "higher_is_better": true,
           "headline": true,
           "min_sample_key": "goalie_shots_against",
           "caveat": null
@@ -77,9 +82,10 @@
           "applies_to": "goalie",
           "category": "goaltending",
           "rankable": true,
+          "higher_is_better": false,
           "headline": false,
           "min_sample_key": "goalie_shots_against",
-          "caveat": "Depends heavily on the team's defense in front of the goalie, not just the goalie's own play -- a goalie behind a weak defense can post a worse GAA than their save percentage would suggest, and vice versa. Save percentage is the more goalie-specific signal; GAA is shown as secondary context."
+          "caveat": "Depends heavily on the team's defense in front of the goalie, not just the goalie's own play -- a goalie behind a weak defense can post a worse GAA than their save percentage would suggest, and vice versa. Save percentage is the more goalie-specific signal; GAA is shown as secondary context. Lower is better: fewer goals against gets the higher percentile."
         }
       ]
     },

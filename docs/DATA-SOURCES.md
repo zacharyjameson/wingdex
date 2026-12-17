@@ -134,6 +134,20 @@ never played" rows getting counted as if he'd appeared. The pipeline
 `games/<id>.json` — a goalie who recorded zero TOI didn't play in that
 game, full stop, regardless of why the API included him.
 
+**Precautionary, NOT a confirmed quirk (checked during the owner's
+Phase 2b review):** does the same "dressed but never actually took a
+shift" situation ever happen for a *skater* (e.g. a healthy scratch, or
+an in-game injury before a first shift)? We checked every fixture
+boxscore and all 594 real DET skater-game rows ingested live so far
+(2026-27 season) and found zero skaters with a zero/omitted `toi` —
+every skater listed in `forwards[]`/`defense[]` had actually played.
+That's expected (18 dressed skaters normally all take real shifts,
+unlike a backup goalie who can dress and genuinely never touch the ice)
+but not provably impossible, so `parse_boxscore` applies the identical
+filter to skaters as a defense-in-depth measure, documented here so it's
+clear this one is precautionary rather than something we've actually
+observed going wrong.
+
 ### 1.3 Landing: `GET /v1/gamecenter/{gameId}/landing`
 
 Adds a `summary` block (scoring plays, penalties, three stars) on top of
@@ -243,6 +257,68 @@ home page lines and for picking which players get a static page.
 (summary/realtime), plus `G` for goalies (separate dataset). For "forward
 vs. defense" peer grouping we treat `C`/`L`/`R` as forwards and `D` as
 defense; goalies are always their own pool.
+
+### 1.8 Per-player career history: same `stats/rest` reports, filtered by `playerId`
+
+Same three report types as 1.5 (`skater/summary`, `skater/realtime`,
+`goalie/summary`), but filtered by player instead of by season:
+
+```
+GET https://api.nhle.com/stats/rest/en/skater/summary
+  ?isAggregate=false&isGame=false&start=0&limit=100
+  &sort=[{"property":"seasonId","direction":"ASC"}]
+  &cayenneExp=playerId=8481523 and gameTypeId=2
+```
+
+**Confirmed live 2026-12-16, three players, all three report types:**
+filtering by `playerId` alone (no `seasonId`), with an explicit
+`gameTypeId=2`, returns **one row per regular-season played, for every
+season of that player's career, across every team they've ever played
+for** — in a single call, no pagination needed. Checked against:
+
+- Moritz Seider (8481581): 6 NHL rows (plus junior/Euro-league rows,
+  which carry a different, non-NHL `leagueAbbrev` and are filtered out
+  — see below).
+- Kirby Dach (8481523): 8 rows, 2019-20 through 2026-27, three teams
+  (CHI → MTL → DET). The mid-career trade season appears as **one row**
+  with `teamAbbrevs: "MTL,DET"` and already-combined season totals — the
+  API does the cross-team merge for us, same as it does for the
+  league-wide season pull (1.5)'s `"MTL,DET"` quirk.
+- Justin Faulk: 16 rows including a mid-career CAR→STL→DET trade,
+  correctly combined the same way.
+- John Gibson (goalie): 14 NHL goalie-season rows.
+- Jacob Markstrom (goalie): 17 rows, 2010-11 through 2026-27, five team
+  stints including a FLA → VAN → CGY → NJD → FLA round trip.
+- Michal Postava (goalie): exactly 1 row — the in-progress 2026-27
+  season. A genuine "no NHL history before this season" case.
+
+**Quirk (`gameTypeId` default):** omitting `gameTypeId` entirely returned
+identical rows/values to passing `gameTypeId=2` explicitly for every
+player checked, suggesting regular-season-only is already the default —
+but we pass `gameTypeId=2` explicitly rather than rely on that undocumented
+behavior. A separate, much smaller set of rows comes back under
+`gameTypeId=3` (playoffs); we never request that.
+
+**Quirk (row cap, never observed to bind):** this is the same
+100-row-per-call-capped endpoint as 1.5. A single player's entire
+regular-season NHL career has never come close to 100 rows in anything
+we've checked (a 17-season goalie is still well under it), so the
+pipeline calls this once per player with no pagination — but it checks
+`total` against the rows actually returned and flags it (`rows_truncated`)
+rather than silently truncating a career if that assumption is ever wrong.
+
+**Coverage check for the 4 ranked stats (points/60, shots/60,
+hits+blocks/60, save_pct):** all four have full historical coverage via
+these two reports — `skater/summary` gives points/shots/TOI,
+`skater/realtime` gives hits/blocked shots, `goalie/summary` gives
+shots-against/saves/TOI. Nothing drops from the career-baseline stat menu.
+
+**What's *not* covered:** the player `landing` endpoint's own
+`seasonTotals` array (1.3) looks like a tempting single-call alternative
+for career history, but it lacks hits, blocked shots, giveaways, and
+takeaways entirely — fine for points/shots, useless for activity stats.
+We use `stats/rest` instead for this reason, even though it costs two
+calls per skater instead of one.
 
 ---
 

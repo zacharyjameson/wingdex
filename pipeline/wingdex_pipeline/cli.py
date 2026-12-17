@@ -58,8 +58,10 @@ def run(*, team: str, source_name: str) -> int:
         f"{peers_result.goalie_count} goalies"
     )
 
-    print("[wingdex-pipeline] computing per-player metrics...")
-    metrics_result = compute_and_write_player_metrics(team=team, season=ingest_result.season)
+    print("[wingdex-pipeline] computing per-player metrics (+ fetching any new career baselines)...")
+    metrics_result = compute_and_write_player_metrics(
+        source=source, team=team, season=ingest_result.season
+    )
     print(
         f"  season {metrics_result.season}: wrote {metrics_result.skater_count} skater "
         f"page(s), {metrics_result.goalie_count} goalie page(s)"

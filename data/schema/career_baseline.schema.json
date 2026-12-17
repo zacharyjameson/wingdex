@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/career_baseline.schema.json",
+  "title": "Per-player career baseline",
+  "description": "One file per player: his ratio-of-sums rate across every PRIOR, completed regular season (the season in progress is always excluded -- see current_season_excluded). Written once per player by metrics/career.py and never rewritten afterward (a completed season's totals don't change), so this file is immutable by construction. Written at data/<league>/career/<player_id>.json; read-only for the site and for player_metrics.py's season-vs-career comparison. Carries fetch provenance for the same reason game_player_stats.schema.json does -- each file stands on its own for the planned `data` branch.",
+  "type": "object",
+  "required": [
+    "league", "player_id", "role", "current_season_excluded",
+    "prior_seasons_included", "status", "prior_games",
+    "prior_toi_seconds", "prior_shots_against", "baselines",
+    "sources", "generated_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "league": { "type": "string", "minLength": 1 },
+    "player_id": { "type": "integer" },
+    "role": { "type": "string", "enum": ["skater", "goalie"] },
+    "current_season_excluded": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The season id (e.g. \"20262027\") that was excluded from this baseline because it's still in progress."
+    },
+    "prior_seasons_included": {
+      "type": "array",
+      "items": { "type": "integer" },
+      "description": "Every prior regular-season seasonId actually summed into this baseline, oldest first. Empty for a true rookie (status=no_prior_seasons)."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "no_prior_seasons", "not_enough_career_data"],
+      "description": "ok = clears the minimum-sample bar and baselines are usable. no_prior_seasons = zero prior regular-season rows at all (a true rookie). not_enough_career_data = has prior seasons, but below the minimum games/TOI (skaters) or shots-against (goalies) threshold."
+    },
+    "prior_games": { "type": "integer", "minimum": 0 },
+    "prior_toi_seconds": { "type": ["integer", "null"], "minimum": 0 },
+    "prior_shots_against": { "type": ["integer", "null"], "minimum": 0 },
+    "baselines": {
+      "type": "object",
+      "description": "One entry per rate stat this role supports (points_per_60/shots_per_60/hits_blocks_per_60 for skaters; save_pct/gaa for goalies). numerator_sum/denominator_sum are kept alongside the already-divided value so a comparison can recompute this baseline's own Poisson/binomial noise estimate later without re-reading every prior season's raw rows.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["value", "numerator_sum", "denominator_sum"],
+        "additionalProperties": false,
+        "properties": {
+          "value": { "type": ["number", "null"] },
+          "numerator_sum": { "type": "number", "minimum": 0 },
+          "denominator_sum": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["report", "source_endpoint", "fetched_at", "raw_response_hash"],
+        "additionalProperties": false,
+        "properties": {
+          "report": { "type": "string", "minLength": 1 },
+          "source_endpoint": { "type": "string", "minLength": 1 },
+          "fetched_at": { "type": "string", "format": "date-time" },
+          "raw_response_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "generated_at": { "type": "string", "format": "date-time" }
+  }
+}

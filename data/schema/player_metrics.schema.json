@@ -43,8 +43,8 @@
     "stat_entry": {
       "type": "object",
       "required": [
-        "key", "label", "category", "headline", "caveat", "comparability",
-        "season_value", "status", "percentile", "trend"
+        "key", "label", "category", "headline", "caveat", "comparability", "higher_is_better",
+        "season_value", "status", "percentile", "trend", "career"
       ],
       "additionalProperties": false,
       "properties": {
@@ -54,6 +54,10 @@
         "headline": { "type": "boolean" },
         "caveat": { "type": ["string", "null"] },
         "comparability": { "type": ["string", "null"], "enum": ["scorer_dependent", null] },
+        "higher_is_better": {
+          "type": "boolean",
+          "description": "True if a higher season_value is the better outcome. False for a lower-is-better stat like GAA -- percentile is already flipped (100 minus the raw rank) by the time it reaches this document, so percentile can always be read the same way: higher percentile is always better, regardless of this flag."
+        },
         "season_value": { "type": ["number", "null"] },
         "status": { "type": "string", "enum": ["ranked", "limited_sample", "unranked", "no_data"] },
         "percentile": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
@@ -67,11 +71,32 @@
             "rolling_games_count": { "type": "integer", "minimum": 0 },
             "status": {
               "type": "string",
-              "enum": ["ok", "insufficient_games", "no_data", "not_applicable"],
-              "description": "ok: direction was evaluated (see direction). insufficient_games: fewer than the rolling-window size (10) games with this team, so no direction is assigned -- direction_label still carries a plain-language 'not enough games yet' even though direction is null. no_data: enough games but the underlying rate/noise estimate couldn't be computed. not_applicable: this stat's category never gets a trend at all (e.g. the scorer-dependent giveaway/takeaway differential)."
+              "enum": ["ok", "insufficient_games", "insufficient_power", "no_data", "not_applicable"],
+              "description": "ok: direction was evaluated (see direction). insufficient_games: fewer than the rolling-window size (10) games with this team, so no direction is assigned -- direction_label still carries a plain-language 'not enough games yet' even though direction is null. insufficient_power: enough games, but too few underlying events (or, for save_pct, trials) in the window for the noise estimate to have any real ability to tell a genuine change from chance -- direction_label carries 'too few events to call a trend'. no_data: enough games but the underlying rate/noise estimate couldn't be computed. not_applicable: this stat's category never gets a trend at all (e.g. the scorer-dependent giveaway/takeaway differential)."
             },
-            "direction": { "type": ["string", "null"], "enum": ["up", "down", "steady", null] },
+            "direction": { "type": ["string", "null"], "enum": ["up", "down", "no_clear_change", null] },
             "direction_label": { "type": ["string", "null"] }
+          }
+        },
+        "career": {
+          "type": "object",
+          "required": [
+            "status", "direction", "direction_label", "career_value",
+            "season_value_for_comparison", "prior_seasons_count", "prior_games"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": ["ok", "no_prior_seasons", "not_enough_career_data", "insufficient_power", "no_data", "not_applicable"],
+              "description": "ok: this season's value was compared against his career baseline (see direction). no_prior_seasons: a true rookie -- zero prior regular-season rows at all. not_enough_career_data: has prior seasons, but below the minimum games/TOI (skaters) or shots-against (goalies) threshold for the baseline to be trusted. insufficient_power: both the current season and the career baseline clear their sample-size floors, but this specific stat's raw event count is still too low on one side for the comparison to have any power. no_data: missing/degenerate inputs (e.g. a career baseline file was never fetched for this player). not_applicable: this stat's category never gets a career comparison (same stats as trend.status's not_applicable)."
+            },
+            "direction": { "type": ["string", "null"], "enum": ["up", "down", "no_clear_change", null] },
+            "direction_label": { "type": ["string", "null"] },
+            "career_value": { "type": ["number", "null"], "description": "The player's ratio-of-sums rate across every prior season, excluding the one in progress." },
+            "season_value_for_comparison": { "type": ["number", "null"], "description": "This season's own value, scoped to games with this team -- the same number trend.season_with_team_value carries, reused here so both views agree on what 'this season' means." },
+            "prior_seasons_count": { "type": "integer", "minimum": 0 },
+            "prior_games": { "type": "integer", "minimum": 0 }
           }
         }
       }

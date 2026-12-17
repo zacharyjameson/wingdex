@@ -2,12 +2,16 @@ from __future__ import annotations
 
 from wingdex_pipeline.metrics.rates import GOALIE_RATE_SPECS, SKATER_RATE_SPECS
 from wingdex_pipeline.metrics.trend import (
+    BINOMIAL_MIN_TRIALS_FOR_TREND_POWER,
     MIN_ROLLING_GAMES_FOR_TREND,
     NOT_ENOUGH_GAMES_LABEL,
+    POISSON_MIN_EVENTS_FOR_TREND_POWER,
+    TOO_FEW_EVENTS_LABEL,
+    NoiseEstimate,
     binomial_rate_se,
     classify_direction,
     poisson_rate_se,
-    rolling_window_noise_se,
+    rolling_window_noise_estimate,
 )
 
 
@@ -81,41 +85,69 @@ class TestBinomialRateSe:
         assert se_big < se_small
 
 
-class TestRollingWindowNoiseSe:
+class TestRollingWindowNoiseEstimate:
     def test_poisson_spec_uses_numerator_and_denominator_sums(self) -> None:
         spec = SKATER_RATE_SPECS["points_per_60"]
         games = [{"points": 2, "toi_seconds": 1200}, {"points": 1, "toi_seconds": 1200}]
-        se = rolling_window_noise_se(games, spec)
+        noise = rolling_window_noise_estimate(games, spec)
         # events=3 (summed points), exposure=2400 (summed toi_seconds,
         # left in seconds -- the SECONDS_PER_HOUR scale below is what
         # converts it, same as ratio_of_sums does for the rate itself).
-        expected = poisson_rate_se(3, 2400, scale=3600.0)
-        assert se == expected
+        expected_se = poisson_rate_se(3, 2400, scale=3600.0)
+        assert noise.se == expected_se
+        # 3 events < POISSON_MIN_EVENTS_FOR_TREND_POWER (6) -> no power.
+        assert noise.has_power is False
+
+    def test_poisson_spec_has_power_once_event_count_clears_floor(self) -> None:
+        spec = SKATER_RATE_SPECS["points_per_60"]
+        games = [{"points": POISSON_MIN_EVENTS_FOR_TREND_POWER, "toi_seconds": 9000}]
+        noise = rolling_window_noise_estimate(games, spec)
+        assert noise.has_power is True
 
     def test_binomial_spec_uses_saves_and_shots_against(self) -> None:
         spec = GOALIE_RATE_SPECS["save_pct"]
         games = [{"saves": 9, "shots_against": 10}]
-        se = rolling_window_noise_se(games, spec)
-        expected = binomial_rate_se(9, 10)
-        assert se == expected
+        noise = rolling_window_noise_estimate(games, spec)
+        expected_se = binomial_rate_se(9, 10)
+        assert noise.se == expected_se
+        # 10 trials << BINOMIAL_MIN_TRIALS_FOR_TREND_POWER (60).
+        assert noise.has_power is False
 
-    def test_empty_games_returns_none_for_poisson_spec(self) -> None:
+    def test_binomial_spec_has_power_once_trial_count_clears_floor(self) -> None:
+        spec = GOALIE_RATE_SPECS["save_pct"]
+        games = [
+            {
+                "saves": BINOMIAL_MIN_TRIALS_FOR_TREND_POWER - 2,
+                "shots_against": BINOMIAL_MIN_TRIALS_FOR_TREND_POWER,
+            }
+        ]
+        noise = rolling_window_noise_estimate(games, spec)
+        assert noise.has_power is True
+
+    def test_empty_games_returns_none_se_for_poisson_spec(self) -> None:
         spec = SKATER_RATE_SPECS["points_per_60"]
-        assert rolling_window_noise_se([], spec) is None
+        noise = rolling_window_noise_estimate([], spec)
+        assert noise.se is None
+        assert noise.has_power is False
 
     def test_empty_games_returns_a_wide_estimate_for_binomial_spec(self) -> None:
         # No games -> zero trials, but the Agresti-Coull pseudo-counts
         # still make this well-defined (see TestBinomialRateSe above).
         spec = GOALIE_RATE_SPECS["save_pct"]
-        se = rolling_window_noise_se([], spec)
-        assert se is not None
-        assert se > 0.0
+        noise = rolling_window_noise_estimate([], spec)
+        assert noise.se is not None
+        assert noise.se > 0.0
+        assert noise.has_power is False
 
 
 class TestClassifyDirection:
+    # A noise estimate with ample power, reused across tests that are
+    # exercising the direction math rather than the power gate itself.
+    _POWERED = NoiseEstimate(se=1.0, has_power=True)
+
     def test_large_gap_up_is_trending_up_for_production(self) -> None:
         result = classify_direction(
-            10.0, 1.0, noise_se=1.0, category="production", rolling_games_count=10
+            10.0, 1.0, noise=self._POWERED, category="production", rolling_games_count=10
         )
         assert result.status == "ok"
         assert result.direction == "up"
@@ -123,38 +155,38 @@ class TestClassifyDirection:
 
     def test_large_gap_down_is_trending_down_for_production(self) -> None:
         result = classify_direction(
-            1.0, 10.0, noise_se=1.0, category="production", rolling_games_count=10
+            1.0, 10.0, noise=self._POWERED, category="production", rolling_games_count=10
         )
         assert result.status == "ok"
         assert result.direction == "down"
         assert result.direction_label == "trending down"
 
-    def test_small_gap_within_noise_threshold_is_steady(self) -> None:
-        # noise_se=1.0, threshold = 1.5 * 1.0 = 1.5; gap of 0.2 is well inside.
+    def test_small_gap_within_noise_threshold_is_no_clear_change(self) -> None:
+        # noise.se=1.0, threshold = 2.0 * 1.0 = 2.0; gap of 0.2 is well inside.
         result = classify_direction(
-            5.0, 5.2, noise_se=1.0, category="production", rolling_games_count=10
+            5.0, 5.2, noise=self._POWERED, category="production", rolling_games_count=10
         )
         assert result.status == "ok"
-        assert result.direction == "steady"
-        assert result.direction_label == "steady"
+        assert result.direction == "no_clear_change"
+        assert result.direction_label == "no clear change"
 
-    def test_gap_exactly_at_threshold_is_steady_not_up(self) -> None:
+    def test_gap_exactly_at_threshold_is_no_clear_change_not_up(self) -> None:
         # Strictly-greater-than semantics: a gap exactly equal to the
-        # threshold must not count as clearing it.
+        # threshold (2.0 * se) must not count as clearing it.
         result = classify_direction(
-            2.5, 1.0, noise_se=1.0, category="production", rolling_games_count=10
+            3.0, 1.0, noise=self._POWERED, category="production", rolling_games_count=10
         )
-        assert result.direction == "steady"
+        assert result.direction == "no_clear_change"
 
     def test_activity_category_uses_more_less_active_wording(self) -> None:
-        up = classify_direction(10.0, 1.0, noise_se=1.0, category="activity", rolling_games_count=10)
-        down = classify_direction(1.0, 10.0, noise_se=1.0, category="activity", rolling_games_count=10)
+        up = classify_direction(10.0, 1.0, noise=self._POWERED, category="activity", rolling_games_count=10)
+        down = classify_direction(1.0, 10.0, noise=self._POWERED, category="activity", rolling_games_count=10)
         assert (up.direction, up.direction_label) == ("up", "more active")
         assert (down.direction, down.direction_label) == ("down", "less active")
 
     def test_goaltending_category_uses_trending_wording(self) -> None:
         result = classify_direction(
-            10.0, 1.0, noise_se=1.0, category="goaltending", rolling_games_count=10
+            10.0, 1.0, noise=self._POWERED, category="goaltending", rolling_games_count=10
         )
         assert (result.direction, result.direction_label) == ("up", "trending up")
 
@@ -163,7 +195,7 @@ class TestClassifyDirection:
         # even with a huge, obvious gap and plenty of games -- avoids
         # implying a judgment about a scorer-dependent stat.
         result = classify_direction(
-            100.0, -100.0, noise_se=1.0, category="puck_management", rolling_games_count=10
+            100.0, -100.0, noise=self._POWERED, category="puck_management", rolling_games_count=10
         )
         assert result.status == "not_applicable"
         assert result.direction is None
@@ -171,10 +203,13 @@ class TestClassifyDirection:
 
     def test_fewer_than_min_games_gives_not_enough_games_status(self) -> None:
         # Even a huge, obvious gap must not be labeled "up"/"down"/
-        # "steady" when the rolling window itself is short -- that's
-        # the whole point of change #2 from the owner's Phase 2 review.
+        # "no clear change" when the rolling window itself is short.
         result = classify_direction(
-            100.0, 1.0, noise_se=0.1, category="production", rolling_games_count=3
+            100.0,
+            1.0,
+            noise=NoiseEstimate(se=0.1, has_power=True),
+            category="production",
+            rolling_games_count=3,
         )
         assert result.status == "insufficient_games"
         assert result.direction is None
@@ -182,51 +217,114 @@ class TestClassifyDirection:
 
     def test_min_games_boundary(self) -> None:
         below = classify_direction(
-            5.0, 5.0, noise_se=1.0, category="production", rolling_games_count=MIN_ROLLING_GAMES_FOR_TREND - 1
+            5.0,
+            5.0,
+            noise=self._POWERED,
+            category="production",
+            rolling_games_count=MIN_ROLLING_GAMES_FOR_TREND - 1,
         )
         at = classify_direction(
-            5.0, 5.0, noise_se=1.0, category="production", rolling_games_count=MIN_ROLLING_GAMES_FOR_TREND
+            5.0,
+            5.0,
+            noise=self._POWERED,
+            category="production",
+            rolling_games_count=MIN_ROLLING_GAMES_FOR_TREND,
         )
         assert below.status == "insufficient_games"
         assert at.status == "ok"
 
     def test_missing_rolling_value_gives_no_data_status(self) -> None:
         result = classify_direction(
-            None, 5.0, noise_se=1.0, category="production", rolling_games_count=10
+            None, 5.0, noise=self._POWERED, category="production", rolling_games_count=10
         )
         assert result.status == "no_data"
         assert result.direction is None
 
     def test_missing_season_value_gives_no_data_status(self) -> None:
         result = classify_direction(
-            5.0, None, noise_se=1.0, category="production", rolling_games_count=10
+            5.0, None, noise=self._POWERED, category="production", rolling_games_count=10
         )
         assert result.status == "no_data"
         assert result.direction is None
 
-    def test_no_noise_se_gives_no_data_status(self) -> None:
+    def test_no_noise_gives_no_data_status(self) -> None:
         result = classify_direction(
-            100.0, 1.0, noise_se=None, category="production", rolling_games_count=10
+            100.0, 1.0, noise=None, category="production", rolling_games_count=10
         )
         assert result.status == "no_data"
         assert result.direction is None
 
-    def test_zero_noise_se_gives_no_data_status(self) -> None:
+    def test_noise_with_none_se_gives_no_data_status(self) -> None:
+        result = classify_direction(
+            100.0,
+            1.0,
+            noise=NoiseEstimate(se=None, has_power=True),
+            category="production",
+            rolling_games_count=10,
+        )
+        assert result.status == "no_data"
+        assert result.direction is None
+
+    def test_zero_se_gives_no_data_status(self) -> None:
         # Degenerate case: a zero-width noise estimate (shouldn't happen
         # given the continuity corrections, but must not be allowed to
         # make ANY nonzero gap "up" or "down" if it ever does).
         result = classify_direction(
-            5.0, 4.0, noise_se=0.0, category="production", rolling_games_count=10
+            5.0,
+            4.0,
+            noise=NoiseEstimate(se=0.0, has_power=True),
+            category="production",
+            rolling_games_count=10,
         )
         assert result.status == "no_data"
         assert result.direction is None
 
     def test_insufficient_games_takes_priority_over_missing_data(self) -> None:
-        # Both conditions hold at once (short window AND no noise_se) --
+        # Both conditions hold at once (short window AND no noise) --
         # the "not enough games yet" status should win, since that's the
         # more informative/actionable explanation for the site to show.
         result = classify_direction(
-            None, None, noise_se=None, category="production", rolling_games_count=2
+            None, None, noise=None, category="production", rolling_games_count=2
         )
         assert result.status == "insufficient_games"
         assert result.direction_label == NOT_ENOUGH_GAMES_LABEL
+
+    def test_no_power_gives_too_few_events_status(self) -> None:
+        # Enough games, enough data to compute a noise estimate, but the
+        # underlying event/trial count is too small for the test to have
+        # any real power -- this must win over computing a (meaningless)
+        # direction, and must NOT be reported as "no clear change".
+        result = classify_direction(
+            2.0,
+            0.0,
+            noise=NoiseEstimate(se=1.0, has_power=False),
+            category="production",
+            rolling_games_count=10,
+        )
+        assert result.status == "insufficient_power"
+        assert result.direction is None
+        assert result.direction_label == TOO_FEW_EVENTS_LABEL
+
+    def test_no_power_wins_over_what_would_otherwise_be_a_real_direction(self) -> None:
+        # Even a gap that WOULD clear the noise threshold must not be
+        # reported as a direction if the underlying count was too small
+        # to trust the noise estimate itself.
+        result = classify_direction(
+            100.0,
+            1.0,
+            noise=NoiseEstimate(se=1.0, has_power=False),
+            category="production",
+            rolling_games_count=10,
+        )
+        assert result.status == "insufficient_power"
+        assert result.direction is None
+
+    def test_insufficient_games_takes_priority_over_no_power(self) -> None:
+        result = classify_direction(
+            None,
+            None,
+            noise=NoiseEstimate(se=None, has_power=False),
+            category="production",
+            rolling_games_count=2,
+        )
+        assert result.status == "insufficient_games"

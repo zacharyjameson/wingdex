@@ -132,16 +132,23 @@ class TestParseBoxscore:
         assert dach is not None
 
 
-def _minimal_boxscore(*, det_goalie_rows: list[dict]) -> dict:
+def _minimal_boxscore(
+    *, det_goalie_rows: list[dict], det_forward_rows: list[dict] | None = None
+) -> dict:
     """The smallest raw boxscore shape parse_boxscore needs, with DET as
-    the home team and a caller-supplied set of raw goalie rows."""
+    the home team and a caller-supplied set of raw goalie (and,
+    optionally, forward) rows."""
     return {
         "id": 1,
         "gameDate": "2026-12-01",
         "awayTeam": {"abbrev": "FLA"},
         "homeTeam": {"abbrev": "DET"},
         "playerByGameStats": {
-            "homeTeam": {"forwards": [], "defense": [], "goalies": det_goalie_rows},
+            "homeTeam": {
+                "forwards": det_forward_rows or [],
+                "defense": [],
+                "goalies": det_goalie_rows,
+            },
             "awayTeam": {"forwards": [], "defense": [], "goalies": []},
         },
     }
@@ -243,3 +250,154 @@ class TestNonParticipatingBackupGoalieExcluded:
         fetched = NHLFixtureSource(FIXTURE_DIR).get_boxscore(2026020521)
         doc = parse_boxscore(fetched, season="20262027", team="DET", fetched_at="now")
         assert len(doc.goalies) == 2
+
+    def test_a_goalie_with_real_toi_and_zero_shots_faced_is_kept(self) -> None:
+        # Same distinction as the skater case: the ONLY exclusion
+        # criterion is toi_seconds == 0, never "every stat is zero." A
+        # goalie can genuinely play real minutes (e.g. a brief relief
+        # appearance) and face zero shots against in that span -- that's
+        # a real appearance, not a phantom non-participant, and must not
+        # be dropped just because shots_against/saves/goals_against all
+        # happen to be zero.
+        untested_relief_row = {
+            "playerId": 4,
+            "name": {"default": "Untested Guy"},
+            "sweaterNumber": 32,
+            "position": "G",
+            "shotsAgainst": 0,
+            "saves": 0,
+            "goalsAgainst": 0,
+            "savePctg": None,
+            "toi": "01:30",
+            "starter": False,
+            "decision": None,
+        }
+        raw = _minimal_boxscore(det_goalie_rows=[self.STARTER_ROW, untested_relief_row])
+        doc = parse_boxscore(_fetched(raw), season="20262027", team="DET", fetched_at="now")
+        assert {g.name for g in doc.goalies} == {"Starter Guy", "Untested Guy"}
+
+
+class TestNonParticipatingSkaterExcluded:
+    """Defensive, NOT a confirmed live quirk like the goalie class above
+    -- checked every fixture boxscore and all 594 real DET skater-game
+    rows ingested live during the owner's Phase 2b review and found zero
+    skaters with a zero/omitted toi. This class proves the same filter
+    is applied anyway (for symmetry and robustness against, e.g., an
+    in-game injury before a player's first shift), and that it does NOT
+    drop a skater who genuinely played, however briefly.
+    """
+
+    PLAYING_ROW = {
+        "playerId": 10,
+        "name": {"default": "Playing Guy"},
+        "sweaterNumber": 9,
+        "position": "C",
+        "goals": 0,
+        "assists": 1,
+        "points": 1,
+        "plusMinus": 0,
+        "pim": 0,
+        "sog": 2,
+        "hits": 1,
+        "blockedShots": 0,
+        "giveaways": 0,
+        "takeaways": 0,
+        "faceoffWinningPctg": 0.5,
+        "toi": "15:00",
+        "shifts": 18,
+    }
+
+    def test_skater_with_explicit_zero_toi_is_excluded(self) -> None:
+        scratched_row = {
+            **self.PLAYING_ROW,
+            "playerId": 11,
+            "name": {"default": "Scratched Guy"},
+            "goals": 0,
+            "assists": 0,
+            "points": 0,
+            "sog": 0,
+            "hits": 0,
+            "toi": "00:00",
+        }
+        raw = _minimal_boxscore(
+            det_goalie_rows=[], det_forward_rows=[scratched_row, self.PLAYING_ROW]
+        )
+        doc = parse_boxscore(_fetched(raw), season="20262027", team="DET", fetched_at="now")
+        assert [s.name for s in doc.skaters] == ["Playing Guy"]
+
+    def test_skater_with_omitted_toi_is_excluded(self) -> None:
+        scratched_row = {
+            **self.PLAYING_ROW,
+            "playerId": 11,
+            "name": {"default": "Scratched Guy"},
+            "goals": 0,
+            "assists": 0,
+            "points": 0,
+            "sog": 0,
+            "hits": 0,
+        }
+        del scratched_row["toi"]
+        raw = _minimal_boxscore(
+            det_goalie_rows=[], det_forward_rows=[scratched_row, self.PLAYING_ROW]
+        )
+        doc = parse_boxscore(_fetched(raw), season="20262027", team="DET", fetched_at="now")
+        assert [s.name for s in doc.skaters] == ["Playing Guy"]
+
+    def test_a_brief_real_shift_is_kept(self) -> None:
+        brief_row = {
+            **self.PLAYING_ROW,
+            "playerId": 12,
+            "name": {"default": "Brief Guy"},
+            "toi": "00:20",
+        }
+        raw = _minimal_boxscore(det_goalie_rows=[], det_forward_rows=[brief_row, self.PLAYING_ROW])
+        doc = parse_boxscore(_fetched(raw), season="20262027", team="DET", fetched_at="now")
+        assert {s.name for s in doc.skaters} == {"Playing Guy", "Brief Guy"}
+
+    def test_real_fixture_skater_count_is_unaffected(self) -> None:
+        # Sanity check against the real trimmed fixture -- every skater
+        # in it genuinely played, so none should be dropped.
+        fetched = NHLFixtureSource(FIXTURE_DIR).get_boxscore(2026020521)
+        doc = parse_boxscore(fetched, season="20262027", team="DET", fetched_at="now")
+        assert len(doc.skaters) > 0
+        assert all(s.toi_seconds for s in doc.skaters)
+
+    def test_a_real_player_with_all_zero_counting_stats_is_kept(self) -> None:
+        # The exact distinction the owner's Phase 2b review called out:
+        # the ONLY exclusion criterion is toi_seconds == 0 (did not
+        # play), never "every counting stat happens to be zero." A
+        # fourth-liner can genuinely log a quiet 12-minute shift with no
+        # goals, assists, points, shots, hits, blocks, giveaways, or
+        # takeaways at all -- that's a real, valid game, and dropping it
+        # would silently (and wrongly) shrink his games-played and
+        # rolling-window counts exactly like the real bug this filter
+        # fixes, just triggered by the opposite condition.
+        quiet_but_played_row = {
+            "playerId": 13,
+            "name": {"default": "Quiet Guy"},
+            "sweaterNumber": 44,
+            "position": "D",
+            "goals": 0,
+            "assists": 0,
+            "points": 0,
+            "plusMinus": 0,
+            "pim": 0,
+            "sog": 0,
+            "hits": 0,
+            "blockedShots": 0,
+            "giveaways": 0,
+            "takeaways": 0,
+            "faceoffWinningPctg": 0.0,
+            "toi": "12:00",
+            "shifts": 14,
+        }
+        raw = _minimal_boxscore(
+            det_goalie_rows=[], det_forward_rows=[quiet_but_played_row, self.PLAYING_ROW]
+        )
+        doc = parse_boxscore(_fetched(raw), season="20262027", team="DET", fetched_at="now")
+        assert {s.name for s in doc.skaters} == {"Playing Guy", "Quiet Guy"}
+        quiet = next(s for s in doc.skaters if s.name == "Quiet Guy")
+        assert quiet.toi_seconds == 12 * 60
+        assert quiet.points == 0
+        assert quiet.shots_on_goal == 0
+        assert quiet.hits == 0

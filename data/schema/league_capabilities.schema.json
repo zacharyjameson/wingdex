@@ -69,7 +69,7 @@
     },
     "stat_definition": {
       "type": "object",
-      "required": ["key", "label", "applies_to", "category", "rankable"],
+      "required": ["key", "label", "applies_to", "category", "rankable", "higher_is_better"],
       "additionalProperties": true,
       "properties": {
         "key": { "type": "string", "minLength": 1 },
@@ -80,6 +80,10 @@
           "enum": ["production", "activity", "puck_management", "goaltending", "efficiency"]
         },
         "rankable": { "type": "boolean" },
+        "higher_is_better": {
+          "type": "boolean",
+          "description": "True if a higher season_value is the better outcome (points/60, shots/60, hits+blocks/60, save_pct). False for a lower-is-better stat like GAA, where the percentile must be computed as 100 minus the raw rank -- see metrics/player_metrics.py's _build_stat_entry."
+        },
         "comparability": { "type": "string", "enum": ["scorer_dependent"] },
         "headline": { "type": "boolean" },
         "min_sample_key": { "type": "string" },
