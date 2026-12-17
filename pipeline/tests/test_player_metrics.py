@@ -74,7 +74,8 @@ def _skater_peer_row(**overrides) -> dict:
         "faceoff_win_pct": 0.5,
         "points_per_60": 2.0,
         "shots_per_60": 10.0,
-        "hits_blocks_per_60": 6.0,
+        "hits_per_60": 4.0,
+        "blocked_shots_per_60": 2.0,
         "takeaway_giveaway_diff": -5,
     }
     row.update(overrides)
@@ -224,7 +225,7 @@ class TestBuildPlayerDocumentSkater:
         # Simulates a player who met the TOI threshold but is missing
         # from the realtime report (hits/blocks/giveaways/takeaways all
         # None) -- can't rank a stat we don't have a number for.
-        peer_row = _skater_peer_row(toi_seconds=20000, hits_blocks_per_60=None)
+        peer_row = _skater_peer_row(toi_seconds=20000, hits_per_60=None)
         doc = build_player_document(
             league="nhl",
             season="20262027",
@@ -233,12 +234,12 @@ class TestBuildPlayerDocumentSkater:
             peer_row=peer_row,
             own_games=[_game(1, 1, "2026-12-01")],
             stat_defs=SKATER_STAT_DEFS,
-            pools={"hits_blocks_per_60": [1.0, 2.0, 3.0, 4.0, 5.0]},
+            pools={"hits_per_60": [1.0, 2.0, 3.0, 4.0, 5.0]},
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
         )
-        hb = next(s for s in doc["stats"] if s["key"] == "hits_blocks_per_60")
+        hb = next(s for s in doc["stats"] if s["key"] == "hits_per_60")
         assert hb["status"] == "no_data"
         assert hb["percentile"] is None
 
@@ -422,6 +423,48 @@ class TestBuildPlayerDocumentSkater:
         assert pts["trend"]["direction"] == "up"
         assert pts["trend"]["direction_label"] == "trending up"
 
+    def test_season_and_last10_form_can_disagree_in_the_full_document(self) -> None:
+        # Full build_player_document wiring check (not just the pure
+        # form.py functions, already covered in test_form.py): a player
+        # on a career-best season (season hot, vs. his own career
+        # baseline) who has cooled off recently (last10 cold, vs. his
+        # own season-with-team rate) -- both tags should fire
+        # independently in the real document.
+        hot_start = [_game(1, i, f"2026-10-{i:02d}", points=3, toi_seconds=900) for i in range(1, 21)]
+        cool_recently = [
+            _game(1, 20 + i, f"2026-11-{i:02d}", points=1, toi_seconds=900) for i in range(1, 11)
+        ]
+        peer_row = _skater_peer_row(toi_seconds=20000, points_per_60=11.0)
+        career_doc = {
+            "status": "ok",
+            "prior_seasons_included": [20252026],
+            "prior_games": 100,
+            "baselines": {
+                "points_per_60": {"value": 2.0, "numerator_sum": 100.0, "denominator_sum": 180000.0},
+            },
+        }
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=hot_start + cool_recently,
+            stat_defs=SKATER_STAT_DEFS,
+            pools={"points_per_60": [3.0, 5.0, 7.0, 9.0, 11.0]},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+            career_doc=career_doc,
+        )
+        pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
+        assert pts["career"]["status"] == "ok"
+        assert pts["career"]["direction"] == "up"
+        assert pts["trend"]["status"] == "ok"
+        assert pts["trend"]["direction"] == "down"
+        assert pts["form"]["season"]["tag"] == "on_fire"
+        assert pts["form"]["last10"]["tag"] == "ice_cold"
+
 
 class TestBuildPlayerDocumentGoalie:
     def _goalie_peer_row(self, **overrides) -> dict:
@@ -591,6 +634,31 @@ class TestBuildPlayerDocumentGoalie:
         assert pts["higher_is_better"] is True
         assert pts["percentile"] == 70.0
 
+    def test_headline_form_mirrors_points_per_60_not_other_skater_stats(self) -> None:
+        # points_per_60 is the only skater stat flagged headline:true in
+        # config/leagues.json -- headline_form must be a copy of
+        # exactly that stat's own form, not shots/hits/blocks.
+        peer_row = _skater_peer_row(toi_seconds=20000, points_per_60=4.0)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=[_game(1, 1, "2026-12-01")],
+            stat_defs=SKATER_STAT_DEFS,
+            pools={"points_per_60": [1.0, 2.0, 3.0, 4.0, 5.0]},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+        )
+        pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
+        assert pts["headline"] is True
+        assert doc["headline_form"]["stat_key"] == "points_per_60"
+        assert doc["headline_form"]["stat_label"] == "Scoring form"
+        assert doc["headline_form"]["last10"] == pts["form"]["last10"]
+        assert doc["headline_form"]["season"] == pts["form"]["season"]
+
     def test_save_pct_rolling_is_ratio_of_sums_not_average(self) -> None:
         # Two starts with very different shot volumes -- ratio-of-sums
         # over saves/shots-against, not an average of each game's %.
@@ -617,6 +685,31 @@ class TestBuildPlayerDocumentGoalie:
         assert save_pct["trend"]["rolling_value"] == 0.925
         naive_average_of_two_percentages = (0.9 + 0.9333333) / 2
         assert save_pct["trend"]["rolling_value"] != round(naive_average_of_two_percentages, 3)
+
+    def test_headline_form_mirrors_save_pct_not_gaa(self) -> None:
+        # save_pct is the only goalie stat flagged headline:true in
+        # config/leagues.json -- headline_form must be a copy of
+        # exactly that stat's own form, not gaa's.
+        peer_row = self._goalie_peer_row(shots_against=500)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="goalie",
+            player_id=50,
+            peer_row=peer_row,
+            own_games=[self._goalie_game(50, 1, "2026-12-01")],
+            stat_defs=GOALIE_STAT_DEFS,
+            pools={},
+            min_sample_value=250,
+            min_sample_field="shots_against",
+            generated_at="now",
+        )
+        save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
+        assert save_pct["headline"] is True
+        assert doc["headline_form"]["stat_key"] == "save_pct"
+        assert doc["headline_form"]["stat_label"] == "Save percentage form"
+        assert doc["headline_form"]["last10"] == save_pct["form"]["last10"]
+        assert doc["headline_form"]["season"] == save_pct["form"]["season"]
 
 
 class TestComputeAndWritePlayerMetricsIntegration:

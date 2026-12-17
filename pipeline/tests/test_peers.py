@@ -41,7 +41,13 @@ class TestMergeSkaterPeers:
         dach = self._dach()
         assert dach.points_per_60 == 1.27
         assert dach.shots_per_60 == 3.493
-        assert dach.hits_blocks_per_60 == 8.892
+        # Split into two separately-ranked activity stats (2026-12-17
+        # change) -- each computed from its own raw total (real observed
+        # values: hits=36, blockedShots=20) over the same toi_seconds
+        # denominator as every other rate here, not the API's own
+        # hitsPer60/blockedShotsPer60 fields.
+        assert dach.hits_per_60 == 5.716
+        assert dach.blocked_shots_per_60 == 3.176
 
     def test_takeaway_giveaway_diff_is_raw_signed_count(self) -> None:
         dach = self._dach()
@@ -86,7 +92,8 @@ class TestMergeSkaterPeers:
         assert peer.blocked_shots is None
         assert peer.giveaways is None
         assert peer.takeaways is None
-        assert peer.hits_blocks_per_60 is None
+        assert peer.hits_per_60 is None
+        assert peer.blocked_shots_per_60 is None
         assert peer.takeaway_giveaway_diff is None
         # But production stats (which come from summary alone) still work.
         assert peer.points_per_60 is not None

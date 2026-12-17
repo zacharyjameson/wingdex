@@ -16,6 +16,7 @@
 /data/nhl/
 /data/pwhl/
 /data/league_capabilities.json
+/data/labels.json
 
 # Node / Astro site build artifacts (Phase 3+)
 node_modules/

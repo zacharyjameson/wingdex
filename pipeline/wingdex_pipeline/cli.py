@@ -22,6 +22,7 @@ from wingdex_pipeline import inspect as inspect_module
 from wingdex_pipeline.contract_canary import run_live_canary
 from wingdex_pipeline.http import RateLimitedSession
 from wingdex_pipeline.ingest import ingest_team_games
+from wingdex_pipeline.labels_config import publish_labels
 from wingdex_pipeline.league_config import publish_league_capabilities
 from wingdex_pipeline.metrics.player_metrics import compute_and_write_player_metrics
 from wingdex_pipeline.peers import refresh_league_peers
@@ -43,6 +44,7 @@ def run(*, team: str, source_name: str) -> int:
 
     print("[wingdex-pipeline] validating + publishing league capabilities config...")
     publish_league_capabilities()
+    publish_labels()
 
     print(f"[wingdex-pipeline] ingesting finished {team} games (source={source_name})...")
     ingest_result = ingest_team_games(source, team=team)
@@ -68,6 +70,16 @@ def run(*, team: str, source_name: str) -> int:
         f"  season {metrics_result.season}: wrote {metrics_result.skater_count} skater "
         f"page(s), {metrics_result.goalie_count} goalie page(s)"
     )
+    if metrics_result.career_fetch_failed_player_ids:
+        print(
+            "[wingdex-pipeline] WARNING: career baseline fetch failed this run for "
+            f"{len(metrics_result.career_fetch_failed_player_ids)} player(s) with no "
+            f"existing baseline (player_ids={metrics_result.career_fetch_failed_player_ids}). "
+            "Their player pages show 'career data temporarily unavailable' for career "
+            "comparisons this run; everything else published normally. This does NOT "
+            "fail the run -- see docs/DATA-SOURCES.md 1.9 and metrics/career.py.",
+            file=sys.stderr,
+        )
 
     print("[wingdex-pipeline] done.")
     return 0

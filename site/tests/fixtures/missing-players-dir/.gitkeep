@@ -1,0 +1,5 @@
+Deliberately empty (no nhl/players/ subdirectory) -- used by
+validation.test.ts to assert loadPlayers() fails closed with a clear
+"does not exist" error when the players directory is missing entirely.
+Git doesn't track empty directories, so this placeholder keeps the
+directory present after a fresh clone.

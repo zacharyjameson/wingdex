@@ -1,0 +1,88 @@
+---
+import type { StatEntry } from "../types/player.js";
+import type { LabelsDoc } from "../types/labels.js";
+import { percentileTierLabel, ordinal } from "../lib/format/percentileTier.js";
+import { resolveTrendText } from "../lib/format/trend.js";
+import { resolveCareerText } from "../lib/format/career.js";
+import { resolveFormChip } from "../lib/format/form.js";
+import FormChip from "./FormChip.astro";
+
+export interface Props {
+  stat: StatEntry;
+  labels: LabelsDoc;
+}
+const { stat, labels } = Astro.props;
+
+const last10Chip = resolveFormChip(stat.form.last10, "last10", labels);
+const seasonChip = resolveFormChip(stat.form.season, "season", labels);
+---
+<section class="stat-row" aria-labelledby={`stat-${stat.key}`}>
+  <h3 id={`stat-${stat.key}`}>{stat.label}</h3>
+
+  <p class="season-value">
+    This season: <strong>{stat.season_value ?? "—"}</strong>
+    {
+      stat.status === "ranked" && stat.percentile !== null && (
+        <span class="rank">
+          · {ordinal(stat.percentile)} percentile among {stat.category === "goaltending" ? "goalies" : "position peers"}
+          {" "}({percentileTierLabel(stat.percentile)})
+        </span>
+      )
+    }
+    {stat.status === "limited_sample" && <span class="rank">· limited sample, not ranked yet</span>}
+    {stat.status === "unranked" && <span class="rank">· shown as a raw count, never ranked</span>}
+    {stat.status === "no_data" && <span class="rank">· no data</span>}
+  </p>
+
+  {
+    (stat.caveat || stat.comparability === "scorer_dependent") && (
+      <details class="caveat">
+        <summary>what this stat does (and doesn't) mean</summary>
+        {stat.caveat && <p>{stat.caveat}</p>}
+        {stat.comparability === "scorer_dependent" && (
+          <p>
+            Scorer-dependent: recorded by an in-arena scorer, and scoring tendencies vary from building to
+            building -- fine to track for one player over time, not reliable to compare across players on
+            different teams.
+          </p>
+        )}
+      </details>
+    )
+  }
+
+  <p class="trend-line"><strong>Last 10 games:</strong> {resolveTrendText(stat.trend)}</p>
+  <p class="trend-line"><strong>Vs. his career:</strong> {resolveCareerText(stat.career)}</p>
+
+  <p class="form-chips">
+    <FormChip chip={last10Chip} scopeLabel="last 10" tag={stat.form.last10.tag} />
+    <FormChip chip={seasonChip} scopeLabel="season" tag={stat.form.season.tag} />
+  </p>
+</section>
+
+<style>
+  .stat-row {
+    padding: 1rem 0;
+    border-top: 1px solid var(--color-border);
+  }
+  .stat-row h3 {
+    margin: 0 0 0.35rem;
+    font-size: 1rem;
+  }
+  .season-value {
+    margin: 0.2rem 0;
+  }
+  .rank {
+    color: var(--color-text-muted);
+  }
+  .trend-line {
+    margin: 0.3rem 0;
+    font-size: 0.9rem;
+  }
+  .form-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin-top: 0.5rem;
+  }
+</style>

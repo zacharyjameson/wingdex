@@ -1,0 +1,44 @@
+---
+import Footer from "./Footer.astro";
+import "../styles/global.css";
+
+export interface Props {
+  title: string;
+  lastUpdated?: string | null;
+}
+const { title, lastUpdated = null } = Astro.props;
+
+// Strict CSP, no inline scripts. GitHub Pages can't set HTTP response
+// headers, so this is a <meta http-equiv> fallback -- weaker than a real
+// header (can't set frame-ancestors reliably as meta, and a header can't
+// be stripped by an intermediary the way meta theoretically could), but
+// it's what's available on this host. The real fix, when it matters, is
+// moving hosting to something that can set headers (Cloudflare Pages
+// _headers file, or S3+CloudFront response headers) -- tracked as a
+// Phase 4+ follow-up, not solved here.
+const csp = [
+  "default-src 'none'",
+  "style-src 'self'",
+  "img-src 'self'",
+  "font-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content={csp} />
+    <title>{title} · wingdex</title>
+    <meta name="description" content="wingdex: an unaffiliated fan analytics site for the Detroit Red Wings." />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <main id="main">
+      <slot />
+    </main>
+    <Footer lastUpdated={lastUpdated} />
+  </body>
+</html>

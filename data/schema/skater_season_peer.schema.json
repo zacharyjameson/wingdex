@@ -4,9 +4,10 @@
   "title": "League-wide skater season peer table",
   "description": "One row per skater league-wide for the season to date, merged from the league's season-summary and realtime (hits/blocks/giveaways/takeaways) reports. This is the raw material Phase 2 ranks players against -- no percentiles or thresholds are applied here, just the season totals and the per-60 arithmetic that only needs the totals already in hand.",
   "type": "object",
-  "required": ["league", "season", "generated_at", "min_sample", "players"],
+  "required": ["schema_version", "league", "season", "generated_at", "min_sample", "players"],
   "additionalProperties": false,
   "properties": {
+    "schema_version": { "type": "integer", "minimum": 1 },
     "league": { "type": "string", "minLength": 1 },
     "season": { "type": "string", "minLength": 1 },
     "generated_at": { "type": "string", "format": "date-time" },
@@ -29,7 +30,7 @@
         "player_id", "name", "team", "position", "position_group", "games_played",
         "toi_seconds", "goals", "assists", "points", "shots", "hits", "blocked_shots",
         "giveaways", "takeaways", "faceoff_win_pct",
-        "points_per_60", "shots_per_60", "hits_blocks_per_60", "takeaway_giveaway_diff"
+        "points_per_60", "shots_per_60", "hits_per_60", "blocked_shots_per_60", "takeaway_giveaway_diff"
       ],
       "additionalProperties": false,
       "properties": {
@@ -51,7 +52,8 @@
         "faceoff_win_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
         "points_per_60": { "type": ["number", "null"], "minimum": 0 },
         "shots_per_60": { "type": ["number", "null"], "minimum": 0 },
-        "hits_blocks_per_60": { "type": ["number", "null"], "minimum": 0 },
+        "hits_per_60": { "type": ["number", "null"], "minimum": 0 },
+        "blocked_shots_per_60": { "type": ["number", "null"], "minimum": 0 },
         "takeaway_giveaway_diff": { "type": ["integer", "null"] }
       }
     }

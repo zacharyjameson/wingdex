@@ -5,12 +5,13 @@
   "description": "One file per player who has appeared in at least one of this team's ingested games this season: season value and percentile rank (or an honest non-rank status) per stat, plus a rolling-last-10-games-vs-season trend. Written by the pipeline at data/<league>/players/<player_id>.json; read-only for the site. Ranking uses full-season all-team totals (matches the league-wide peer table); the rolling trend and its season baseline are scoped to this team only (see multi_team_season).",
   "type": "object",
   "required": [
-    "league", "season", "player_id", "name", "team", "position", "position_group", "role",
-    "multi_team_season", "games_played_season_all_teams", "games_played_with_team",
-    "meets_min_sample", "min_sample", "generated_at", "stats"
+    "schema_version", "league", "season", "player_id", "name", "team", "position", "position_group",
+    "role", "multi_team_season", "games_played_season_all_teams", "games_played_with_team",
+    "meets_min_sample", "min_sample", "generated_at", "stats", "style", "headline_form"
   ],
   "additionalProperties": false,
   "properties": {
+    "schema_version": { "type": "integer", "minimum": 1 },
     "league": { "type": "string", "minLength": 1 },
     "season": { "type": "string", "minLength": 1 },
     "player_id": { "type": "integer" },
@@ -37,14 +38,103 @@
     "stats": {
       "type": "array",
       "items": { "$ref": "#/$defs/stat_entry" }
+    },
+    "style": {
+      "type": "object",
+      "description": "What KIND of game this skater plays (activity/role), never how good he is at it -- see metrics/style.py and config/labels.json. Always present (even for a goalie, where both entries are not_applicable) so the schema doesn't need a role-conditional shape.",
+      "required": ["season", "last10"],
+      "additionalProperties": false,
+      "properties": {
+        "season": { "$ref": "#/$defs/style_entry" },
+        "last10": { "$ref": "#/$defs/style_entry" }
+      }
+    },
+    "headline_form": {
+      "description": "A single player-level form tag per scope (owner-approved 2026-12-17): the form result of whichever stat is this role's designated headline stat (points_per_60 for a skater, save_pct for a goalie -- see each stat_definition's own `headline` flag in config/leagues.json) -- a copy of that stat's own `form` field, not a separate computation, plus stat_key/stat_label so a UI showing just this badge can still say what it's about (e.g. 'Scoring form' / 'Save percentage form' -- see config/labels.json's `headline` section). Null only if no stat_definition for this role is flagged headline (never happens for the current NHL config).",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["stat_key", "stat_label", "last10", "season"],
+          "additionalProperties": false,
+          "properties": {
+            "stat_key": { "type": "string", "minLength": 1 },
+            "stat_label": { "type": "string", "minLength": 1 },
+            "last10": { "$ref": "#/$defs/form_entry" },
+            "season": { "$ref": "#/$defs/form_entry" }
+          }
+        }
+      ]
     }
   },
   "$defs": {
+    "form_entry": {
+      "type": "object",
+      "required": ["status", "tag", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok", "insufficient_games", "insufficient_power", "insufficient_window_toi",
+            "limited_sample", "no_prior_seasons", "not_enough_career_data",
+            "career_baseline_unavailable", "no_data", "not_applicable"
+          ],
+          "description": "last10 scope: ok/insufficient_games/insufficient_power/insufficient_window_toi/no_data/not_applicable (mirrors trend.status, since a last10 form tag can't fire without a cleared trend direction). season scope: ok/limited_sample/no_prior_seasons/not_enough_career_data/career_baseline_unavailable/insufficient_power/no_data/not_applicable (mirrors career.status, since a season form tag can't fire without a cleared career-comparison direction) -- limited_sample means this stat isn't season-ranked yet or the player hasn't cleared the season min-sample floor; the rest pass straight through from the career comparison so a reader is told exactly why no season tag is shown, same as career.status itself."
+        },
+        "tag": { "type": ["string", "null"], "enum": ["on_fire", "ice_cold", null] },
+        "label": { "type": ["string", "null"] }
+      }
+    },
+    "style_entry": {
+      "type": "object",
+      "required": ["status", "archetype", "label", "axes", "toi_percentile", "relative_plus_minus_per_60"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["ok", "limited_sample", "insufficient_games", "insufficient_window_toi", "no_data", "not_applicable"],
+          "description": "ok: an archetype was evaluated (see archetype). limited_sample (season only): below the skater min-sample TOI threshold. insufficient_games (last10 only): fewer than the rolling-window size (10) games with this team. insufficient_window_toi (last10 only): a full window of games, but under the minimum window ice time for a style read to be trusted. no_data: an axis percentile couldn't be computed despite otherwise qualifying. not_applicable: this role (goalie) never gets a style read."
+        },
+        "archetype": {
+          "type": ["string", "null"],
+          "enum": [
+            "offensive_menace", "defense_first", "just_punching_things", "offensive_black_hole",
+            "offensive_minded", "cardio_merchant", "defensive_black_hole", "under_the_radar",
+            "balanced_presence", null
+          ],
+          "description": "defensive_black_hole can only appear under last10 -- there is no season-scope equivalent (see metrics/style.py's module docstring)."
+        },
+        "label": { "type": ["string", "null"] },
+        "axes": {
+          "type": "object",
+          "description": "Four percentiles (0-100) within the player's position pool, exactly what the site draws as bars: offense (points_per_60), shots (shots_per_60), hits (hits_per_60), blocks (blocked_shots_per_60). All already first-class ranked stats elsewhere in this document -- these are a second percentile lookup for last10, not a new rate computation.",
+          "required": ["offense", "shots", "hits", "blocks"],
+          "additionalProperties": false,
+          "properties": {
+            "offense": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+            "shots": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+            "hits": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+            "blocks": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+          }
+        },
+        "toi_percentile": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 100,
+          "description": "This player's TOI-per-game, ranked against his position's TOI-per-game distribution -- not one of the four axis bars above, but exposed for transparency since it decides cardio_merchant/defensive_black_hole vs. under_the_radar (REGULAR_TOI_PERCENTILE_FLOOR)."
+        },
+        "relative_plus_minus_per_60": {
+          "type": ["number", "null"],
+          "description": "LAST10 ONLY (always null at season scope): this player's own plus/minus per 60 over his rolling window, minus his DET teammates' (every other skater who played in the identical games, pooled by ratio-of-sums) plus/minus per 60 over that same set of games. Goals/60, not a percentile -- there is no natural peer pool for a team-relative number. Reflects on-ice goal differential relative to teammates, NOT individual defensive quality on its own, and plus/minus itself is known to include factors outside a player's control (goaltending, teammates, matchups) -- see config/leagues.json-style caveats in config/labels.json's defensive_black_hole/cardio_merchant descriptions."
+        }
+      }
+    },
     "stat_entry": {
       "type": "object",
       "required": [
         "key", "label", "category", "headline", "caveat", "comparability", "higher_is_better",
-        "season_value", "status", "percentile", "trend", "career"
+        "season_value", "status", "percentile", "trend", "form", "career"
       ],
       "additionalProperties": false,
       "properties": {
@@ -78,6 +168,16 @@
             "direction_label": { "type": ["string", "null"] }
           }
         },
+        "form": {
+          "type": "object",
+          "description": "Two INDEPENDENT form evaluators, never reading each other's result (may disagree, e.g. a hot season with a cold last-10 stretch): last10 ('On fire (last 10)'/'Ice cold (last 10)') requires BOTH a top/bottom percentile among position peers AND a trend-noise-cleared gap from this player's own SEASON rate; season ('Hot season'/'Cold season') requires BOTH a top/bottom season percentile AND a career-noise-cleared gap from this player's own CAREER baseline. See metrics/form.py. tag is only ever non-null when status is 'ok'.",
+          "required": ["last10", "season"],
+          "additionalProperties": false,
+          "properties": {
+            "last10": { "$ref": "#/$defs/form_entry" },
+            "season": { "$ref": "#/$defs/form_entry" }
+          }
+        },
         "career": {
           "type": "object",
           "required": [
@@ -88,8 +188,8 @@
           "properties": {
             "status": {
               "type": "string",
-              "enum": ["ok", "no_prior_seasons", "not_enough_career_data", "insufficient_power", "no_data", "not_applicable"],
-              "description": "ok: this season's value was compared against his career baseline (see direction). no_prior_seasons: a true rookie -- zero prior regular-season rows at all. not_enough_career_data: has prior seasons, but below the minimum games/TOI (skaters) or shots-against (goalies) threshold for the baseline to be trusted. insufficient_power: both the current season and the career baseline clear their sample-size floors, but this specific stat's raw event count is still too low on one side for the comparison to have any power (see reason for which side). no_data: missing/degenerate inputs (e.g. a career baseline file was never fetched for this player). not_applicable: this stat's category never gets a career comparison (same stats as trend.status's not_applicable)."
+              "enum": ["ok", "no_prior_seasons", "not_enough_career_data", "insufficient_power", "no_data", "not_applicable", "career_baseline_unavailable"],
+              "description": "ok: this season's value was compared against his career baseline (see direction). no_prior_seasons: a true rookie -- zero prior regular-season rows at all. not_enough_career_data: has prior seasons, but below the minimum games/TOI (skaters) or shots-against (goalies) threshold for the baseline to be trusted. insufficient_power: both the current season and the career baseline clear their sample-size floors, but this specific stat's raw event count is still too low on one side for the comparison to have any power (see reason for which side). no_data: missing/degenerate inputs (e.g. a career baseline file was never fetched for this player, outside of a fetch-failure run -- see career_baseline_unavailable for that case). not_applicable: this stat's category never gets a career comparison (same stats as trend.status's not_applicable). career_baseline_unavailable: this player has no existing baseline on disk AND this run's live fetch for him failed for an operational reason (API/network) -- the run still published; see docs/DATA-SOURCES.md 1.9 and metrics/career.py's non-blocking design. Distinct from not_enough_career_data (which means we successfully fetched and his career is genuinely short)."
             },
             "direction": { "type": ["string", "null"], "enum": ["up", "down", "no_clear_change", null] },
             "direction_label": { "type": ["string", "null"] },

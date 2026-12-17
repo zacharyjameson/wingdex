@@ -1,0 +1,275 @@
+{
+  "schema_version": 4,
+  "league": "nhl",
+  "season": "20262027",
+  "player_id": 8481607,
+  "name": "Albert Johansson",
+  "team": "DET",
+  "position": "D",
+  "position_group": "defense",
+  "role": "skater",
+  "multi_team_season": false,
+  "games_played_season_all_teams": 21,
+  "games_played_with_team": 1,
+  "meets_min_sample": true,
+  "min_sample": {
+    "metric": "skater_toi_seconds",
+    "threshold": 9000,
+    "actual": 21521
+  },
+  "generated_at": "2026-12-17T16:14:01+00:00",
+  "stats": [
+    {
+      "key": "points_per_60",
+      "label": "Points per 60 minutes",
+      "category": "production",
+      "headline": true,
+      "caveat": "Includes power-play time. A player who gets heavy power-play minutes will look better on this stat than his 5-on-5 play alone would suggest -- it measures total offensive output per minute played, not 5v5 skill in isolation.",
+      "comparability": null,
+      "higher_is_better": true,
+      "season_value": 0.836,
+      "status": "ranked",
+      "percentile": 75.0,
+      "trend": {
+        "rolling_value": 6.128,
+        "season_with_team_value": 6.128,
+        "rolling_games_count": 1,
+        "status": "insufficient_games",
+        "direction": null,
+        "direction_label": "not enough games yet"
+      },
+      "form": {
+        "last10": {
+          "status": "insufficient_games",
+          "tag": null,
+          "label": null
+        },
+        "season": {
+          "status": "insufficient_power",
+          "tag": null,
+          "label": null
+        }
+      },
+      "career": {
+        "status": "insufficient_power",
+        "direction": null,
+        "direction_label": "too few events to compare to his career",
+        "reason": "season_thin",
+        "career_value": 0.521,
+        "season_value_for_comparison": 6.128,
+        "prior_seasons_count": 2,
+        "prior_games": 143
+      }
+    },
+    {
+      "key": "shots_per_60",
+      "label": "Shots on goal per 60 minutes",
+      "category": "production",
+      "headline": false,
+      "caveat": null,
+      "comparability": null,
+      "higher_is_better": true,
+      "season_value": 4.517,
+      "status": "ranked",
+      "percentile": 75.0,
+      "trend": {
+        "rolling_value": 0.0,
+        "season_with_team_value": 0.0,
+        "rolling_games_count": 1,
+        "status": "insufficient_games",
+        "direction": null,
+        "direction_label": "not enough games yet"
+      },
+      "form": {
+        "last10": {
+          "status": "insufficient_games",
+          "tag": null,
+          "label": null
+        },
+        "season": {
+          "status": "insufficient_power",
+          "tag": null,
+          "label": null
+        }
+      },
+      "career": {
+        "status": "insufficient_power",
+        "direction": null,
+        "direction_label": "too few events to compare to his career",
+        "reason": "season_thin",
+        "career_value": 2.837,
+        "season_value_for_comparison": 0.0,
+        "prior_seasons_count": 2,
+        "prior_games": 143
+      }
+    },
+    {
+      "key": "hits_per_60",
+      "label": "Hits per 60 minutes",
+      "category": "activity",
+      "headline": false,
+      "caveat": "A style/activity indicator, not a quality ranking. Hit counts are recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building -- fine to track for one player over time, less reliable to compare precisely across players on different teams. A high rate reflects a physical, engaged role, not necessarily a more effective player.",
+      "comparability": null,
+      "higher_is_better": true,
+      "season_value": 1.338,
+      "status": "ranked",
+      "percentile": 25.0,
+      "trend": {
+        "rolling_value": 0.0,
+        "season_with_team_value": 0.0,
+        "rolling_games_count": 1,
+        "status": "insufficient_games",
+        "direction": null,
+        "direction_label": "not enough games yet"
+      },
+      "form": {
+        "last10": {
+          "status": "insufficient_games",
+          "tag": null,
+          "label": null
+        },
+        "season": {
+          "status": "insufficient_power",
+          "tag": null,
+          "label": null
+        }
+      },
+      "career": {
+        "status": "insufficient_power",
+        "direction": null,
+        "direction_label": "too few events to compare to his career",
+        "reason": "season_thin",
+        "career_value": 3.28,
+        "season_value_for_comparison": 0.0,
+        "prior_seasons_count": 2,
+        "prior_games": 143
+      }
+    },
+    {
+      "key": "blocked_shots_per_60",
+      "label": "Blocked shots per 60 minutes",
+      "category": "activity",
+      "headline": false,
+      "caveat": "A style/activity indicator, not a quality ranking. Partly reflects how much a player's own team spends defending (more pucks to block when your team is hemmed in) as well as his own willingness to get in front of shots, so it isn't purely an individual skill number -- a team effect, not just a player one. A high rate is not necessarily better defensive play on its own.",
+      "comparability": null,
+      "higher_is_better": true,
+      "season_value": 2.676,
+      "status": "ranked",
+      "percentile": 25.0,
+      "trend": {
+        "rolling_value": 0.0,
+        "season_with_team_value": 0.0,
+        "rolling_games_count": 1,
+        "status": "insufficient_games",
+        "direction": null,
+        "direction_label": "not enough games yet"
+      },
+      "form": {
+        "last10": {
+          "status": "insufficient_games",
+          "tag": null,
+          "label": null
+        },
+        "season": {
+          "status": "insufficient_power",
+          "tag": null,
+          "label": null
+        }
+      },
+      "career": {
+        "status": "insufficient_power",
+        "direction": null,
+        "direction_label": "too few events to compare to his career",
+        "reason": "season_thin",
+        "career_value": 4.581,
+        "season_value_for_comparison": 0.0,
+        "prior_seasons_count": 2,
+        "prior_games": 143
+      }
+    },
+    {
+      "key": "giveaway_takeaway_diff",
+      "label": "Takeaway-giveaway differential",
+      "category": "puck_management",
+      "headline": false,
+      "caveat": "Shown as a raw count, never a percentile rank. Giveaways and takeaways are recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building. That makes this fine to track for one player over time (same scorers, same rink, most of the time) but not reliable to compare across players on different teams.",
+      "comparability": "scorer_dependent",
+      "higher_is_better": true,
+      "season_value": -12,
+      "status": "unranked",
+      "percentile": null,
+      "trend": {
+        "rolling_value": -1,
+        "season_with_team_value": -1,
+        "rolling_games_count": 1,
+        "status": "not_applicable",
+        "direction": null,
+        "direction_label": null
+      },
+      "form": {
+        "last10": {
+          "status": "not_applicable",
+          "tag": null,
+          "label": null
+        },
+        "season": {
+          "status": "not_applicable",
+          "tag": null,
+          "label": null
+        }
+      },
+      "career": {
+        "status": "not_applicable",
+        "direction": null,
+        "direction_label": null,
+        "reason": null,
+        "career_value": null,
+        "season_value_for_comparison": -1,
+        "prior_seasons_count": 2,
+        "prior_games": 143
+      }
+    }
+  ],
+  "style": {
+    "season": {
+      "status": "ok",
+      "archetype": "offensive_menace",
+      "label": "Offensive menace",
+      "axes": {
+        "offense": 75.0,
+        "shots": 75.0,
+        "hits": 25.0,
+        "blocks": 25.0
+      },
+      "toi_percentile": 25.0,
+      "relative_plus_minus_per_60": null
+    },
+    "last10": {
+      "status": "insufficient_games",
+      "archetype": null,
+      "label": null,
+      "axes": {
+        "offense": 100.0,
+        "shots": 0.0,
+        "hits": 0.0,
+        "blocks": 0.0
+      },
+      "toi_percentile": 50.0,
+      "relative_plus_minus_per_60": null
+    }
+  },
+  "headline_form": {
+    "stat_key": "points_per_60",
+    "stat_label": "Scoring form",
+    "last10": {
+      "status": "insufficient_games",
+      "tag": null,
+      "label": null
+    },
+    "season": {
+      "status": "insufficient_power",
+      "tag": null,
+      "label": null
+    }
+  }
+}

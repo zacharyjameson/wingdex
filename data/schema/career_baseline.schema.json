@@ -5,13 +5,18 @@
   "description": "One file per player: his ratio-of-sums rate across every PRIOR, completed regular season (the season in progress is always excluded -- see current_season_excluded). Written once per player by metrics/career.py and never rewritten afterward (a completed season's totals don't change), so this file is immutable by construction. Written at data/<league>/career/<player_id>.json; read-only for the site and for player_metrics.py's season-vs-career comparison. Carries fetch provenance for the same reason game_player_stats.schema.json does -- each file stands on its own for the planned `data` branch.",
   "type": "object",
   "required": [
-    "league", "player_id", "role", "current_season_excluded",
+    "schema_version", "league", "player_id", "role", "current_season_excluded",
     "prior_seasons_included", "status", "prior_games",
     "prior_toi_seconds", "prior_shots_against", "baselines",
     "sources", "generated_at"
   ],
   "additionalProperties": false,
   "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "metrics/career.ensure_career_baselines treats an on-disk file with a stale schema_version exactly like a missing file -- refetched rather than reused -- because this is the one derived-document type reused across runs within a season instead of always rewritten. See wingdex_pipeline/schema_version.py."
+    },
     "league": { "type": "string", "minLength": 1 },
     "player_id": { "type": "integer" },
     "role": { "type": "string", "enum": ["skater", "goalie"] },
@@ -35,7 +40,7 @@
     "prior_shots_against": { "type": ["integer", "null"], "minimum": 0 },
     "baselines": {
       "type": "object",
-      "description": "One entry per rate stat this role supports (points_per_60/shots_per_60/hits_blocks_per_60 for skaters; save_pct/gaa for goalies). numerator_sum/denominator_sum are kept alongside the already-divided value so a comparison can recompute this baseline's own Poisson/binomial noise estimate later without re-reading every prior season's raw rows.",
+      "description": "One entry per rate stat this role supports (points_per_60/shots_per_60/hits_per_60/blocked_shots_per_60 for skaters; save_pct/gaa for goalies). numerator_sum/denominator_sum are kept alongside the already-divided value so a comparison can recompute this baseline's own Poisson/binomial noise estimate later without re-reading every prior season's raw rows.",
       "additionalProperties": {
         "type": "object",
         "required": ["value", "numerator_sum", "denominator_sum"],

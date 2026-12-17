@@ -46,12 +46,19 @@ def _stat(
     season_value_for_comparison: float | None = 2.0,
     prior_seasons_count: int = 5,
     prior_games: int = 400,
+    headline: bool = False,
+    last10_form_status: str = "ok",
+    last10_form_tag: str | None = None,
+    last10_form_label: str | None = None,
+    season_form_status: str = "ok",
+    season_form_tag: str | None = None,
+    season_form_label: str | None = None,
 ) -> dict[str, Any]:
     return {
         "key": key,
         "label": label,
         "category": category,
-        "headline": False,
+        "headline": headline,
         "caveat": caveat,
         "comparability": comparability,
         "higher_is_better": higher_is_better,
@@ -65,6 +72,18 @@ def _stat(
             "status": trend_status,
             "direction": direction,
             "direction_label": direction_label,
+        },
+        "form": {
+            "last10": {
+                "status": last10_form_status,
+                "tag": last10_form_tag,
+                "label": last10_form_label,
+            },
+            "season": {
+                "status": season_form_status,
+                "tag": season_form_tag,
+                "label": season_form_label,
+            },
         },
         "career": {
             "status": career_status,
@@ -92,8 +111,20 @@ def _player_doc(
     games_played_season_all_teams: int = 10,
     meets_min_sample: bool = True,
     stats: list[dict[str, Any]] | None = None,
+    style: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    not_applicable_style_entry = {
+        "status": "not_applicable",
+        "archetype": None,
+        "label": None,
+        "axes": {"offense": None, "shots": None, "hits": None, "blocks": None},
+        "toi_percentile": None,
+        "relative_plus_minus_per_60": None,
+    }
+    resolved_stats = stats if stats is not None else [_stat("points_per_60", "Points per 60 minutes")]
+    headline_stat = next((s for s in resolved_stats if s["headline"]), None)
     return {
+        "schema_version": 1,
         "league": "nhl",
         "season": "20262027",
         "player_id": player_id,
@@ -108,7 +139,24 @@ def _player_doc(
         "meets_min_sample": meets_min_sample,
         "min_sample": {"metric": "skater_toi_seconds", "threshold": 9000, "actual": 9000},
         "generated_at": "2026-12-01T00:00:00+00:00",
-        "stats": stats if stats is not None else [_stat("points_per_60", "Points per 60 minutes")],
+        "stats": resolved_stats,
+        "style": style
+        if style is not None
+        else {"season": not_applicable_style_entry, "last10": not_applicable_style_entry},
+        "headline_form": (
+            {
+                "stat_key": headline_stat["key"],
+                "stat_label": (
+                    "Scoring form"
+                    if headline_stat["key"] == "points_per_60"
+                    else "Save percentage form"
+                ),
+                "last10": headline_stat["form"]["last10"],
+                "season": headline_stat["form"]["season"],
+            }
+            if headline_stat is not None
+            else None
+        ),
     }
 
 

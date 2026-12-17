@@ -4,9 +4,10 @@
   "title": "League-wide goalie season peer table",
   "description": "One row per goalie league-wide for the season to date. Raw totals only -- Phase 2 applies the shots-against minimum sample and computes percentile ranks.",
   "type": "object",
-  "required": ["league", "season", "generated_at", "min_sample", "players"],
+  "required": ["schema_version", "league", "season", "generated_at", "min_sample", "players"],
   "additionalProperties": false,
   "properties": {
+    "schema_version": { "type": "integer", "minimum": 1 },
     "league": { "type": "string", "minLength": 1 },
     "season": { "type": "string", "minLength": 1 },
     "generated_at": { "type": "string", "format": "date-time" },

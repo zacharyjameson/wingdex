@@ -46,11 +46,17 @@ class TestRatioOfSums:
         # total points = 0 + 2 = 2, total toi = 1200s = 1/3 hour -> 2/(1/3)=6.0
         assert ratio_of_sums(games, spec) == 6.0
 
-    def test_hits_blocks_sums_two_numerator_fields(self) -> None:
+    def test_hits_per_60_and_blocked_shots_per_60_are_separate_rates(self) -> None:
+        # Split into two separately-ranked activity stats (2026-12-17
+        # change) -- each sums its own single numerator field, not a
+        # combined hits+blocks total.
         games = [{"hits": 2, "blocked_shots": 1, "toi_seconds": 1200}]
-        spec = SKATER_RATE_SPECS["hits_blocks_per_60"]
-        # (2+1) / (1200/3600) = 3 / (1/3) = 9.0
-        assert ratio_of_sums(games, spec) == 9.0
+        hits_spec = SKATER_RATE_SPECS["hits_per_60"]
+        blocks_spec = SKATER_RATE_SPECS["blocked_shots_per_60"]
+        # 2 / (1200/3600) = 2 / (1/3) = 6.0
+        assert ratio_of_sums(games, hits_spec) == 6.0
+        # 1 / (1200/3600) = 1 / (1/3) = 3.0
+        assert ratio_of_sums(games, blocks_spec) == 3.0
 
 
 class TestRawSum:

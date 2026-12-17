@@ -14,9 +14,10 @@ league logos or hotlinked images -- text only.
 Total running cost is $0: GitHub Actions (free tier) for the nightly
 pipeline, GitHub Pages for hosting, no paid APIs, no servers, no secrets.
 
-> **Status:** Phase 1 (pipeline) and Phase 2 (per-player metrics) are
-> done. The site (Phase 3) and nightly automation (Phase 4) don't exist
-> yet -- this README documents what's built so far and says clearly
+> **Status:** Phase 1 (pipeline), Phase 2 (per-player metrics), and Phase 3
+> (the site, as a walking skeleton -- see "Run the site locally" below) are
+> done. Nightly automation and GitHub Pages deployment (Phase 4) don't
+> exist yet -- this README documents what's built so far and says clearly
 > where things are "not yet implemented."
 
 *(Screenshot placeholder -- add once the site exists in Phase 3.)*
@@ -42,13 +43,23 @@ A Python pipeline that:
    hygiene" below.
 6. Computes one validated per-player JSON file for every player who has
    appeared in an ingested game: a season value and percentile rank (or
-   an honest "limited sample" status) per stat, plus a rolling
+   an honest "limited sample" status) per stat, a rolling
    last-10-games-vs-season trend with a plain up/down/"no clear change"
-   label. See "Player metrics" below.
+   label, an optional "On fire"/"Ice cold" form tag for a stat that's
+   both ranking well and clearing that trend check, a season-vs-career
+   comparison, and a plain-language "what kind of game he plays" style
+   archetype (season and last-10). See "Player metrics" below.
+
+A static Astro site (`site/`) that renders that output: a home page of
+hand-maintained "projected lines of the night" with a small form-chip
+indicator per player (no analysis on the home page), a page per player
+with ranked stats, trend, career comparison, form tags, and style, and a
+players index. See "Run the site locally" below.
 
 What it does *not* do yet (by design, not oversight):
-- No site (Phase 3).
-- No nightly GitHub Actions schedule (Phase 4).
+- No nightly GitHub Actions schedule or GitHub Pages deployment (Phase 4).
+- No trend line chart on the player page -- the data contract doesn't
+  carry a per-game/per-week series yet (see "Run the site locally").
 - No PWHL/Detroit Clutch ingestion -- only a Phase 0 data probe exists
   (see `docs/DATA-SOURCES.md`); the schema is already league-agnostic so
   this can be added later without restructuring (see "Adding a new
@@ -66,9 +77,16 @@ the time you read this; check before reporting a mismatch as a bug.
   running the pipeline (tested with uv 0.12.3). Plain `pip install -e
   ".[dev]"` into a venv works too if you'd rather not use uv -- there's
   nothing uv-specific in the code, just in the commands below.
-
-Node.js/Astro prerequisites will be added here once Phase 3 (the site)
-exists.
+- **Node.js >= 22.22.0** for the site (`site/`). Verified locally on
+  2026-12-17 against Node 22.23.3 / npm 12.2.0. `site/package.json` pins
+  `astro@7.4.1`, not the latest published Astro (7.5.2) -- 7.5.0+ requires
+  Node >=22.23.4, one patch newer than was available in this environment;
+  7.4.1 is the newest Astro release that still only requires >=22.22.0.
+  If your Node is >=22.23.4, you can bump the `astro` pin in
+  `site/package.json` to pick up that patch (it only fixes two moderate
+  `npm audit` findings in dependencies this site's build doesn't exercise
+  -- see "Run the site locally" below). No other Node-version-specific
+  code exists.
 
 ## One-time setup
 
@@ -167,7 +185,7 @@ All of this is tested in `pipeline/tests/test_http.py` against a fake
 
 ```sh
 cd pipeline
-uv run pytest        # 283 tests, all offline, no network ever
+uv run pytest        # 356 tests, all offline, no network ever
 uv run ruff check .  # lint
 ```
 
@@ -180,9 +198,104 @@ response behind it.
 
 ## Editing `data/lines.yml`
 
-Not yet implemented -- this is a Phase 3 deliverable (the home page's
-hand-maintained "projected lines of the night"). This section will be
-filled in when that file exists.
+The home page's "lines of the night" are **hand-maintained, not pipeline-
+generated** -- see `docs/ROADMAP.md`'s "Lines derived from shift data" item
+for why this is deliberate (actually inferring deployed lines from shift
+data is a materially harder problem, out of scope for v1). Before each
+game, edit `data/lines.yml` by hand:
+
+1. Find the real playerIds for tonight's roster:
+   ```sh
+   cd pipeline && uv run wingdex-pipeline inspect list
+   ```
+2. Fill in `as_of` (today's date), `forward_lines` (as many lines as you
+   want to project -- not fixed at exactly 4; a null slot is fine for an
+   unknown or injured spot), `defense_pairs`, and `goalies.starter`/`backup`
+   by playerId. See `data/schema/lines.schema.json` for the exact shape.
+3. The site's build fails closed if any id here has no matching
+   `data/nhl/players/<id>.json` -- a typo or a stale id from a player who's
+   since been traded away is never silently rendered as a blank card.
+
+The repo ships a seed `data/lines.yml` scoped to the 7 real (but trimmed)
+players in the pipeline's committed test fixtures -- see the comment at the
+top of that file. Replace it with a real projection once you've run the
+pipeline live and have the current roster on disk.
+
+## Run the site locally
+
+`site/` is a static Astro site that **only reads files under `data/`** --
+it never calls a live API, never writes anything, and has no backend. See
+"How the pipeline/site boundary works" below for the contract this relies
+on.
+
+```sh
+cd site
+npm ci          # installs from the committed package-lock.json
+npm run dev     # http://localhost:4321, reads ../data by default
+```
+
+**Pointing at real vs. sample data.** By default the site reads
+`../data` -- whatever the pipeline has actually written to disk locally
+(see "Running the pipeline locally" above; run it at least once with
+`--source fixtures` or `--source live` first, or `npm run dev`/`build`
+will fail closed with a clear "players directory does not exist"
+error). To build or test the site with **no pipeline run at all**, point
+it at the committed sample dataset instead:
+
+```sh
+WINGDEX_DATA_DIR=./sample-data npm run dev    # or: npm run build
+```
+
+`site/sample-data/` is a small, committed snapshot generated from the
+pipeline's own committed test fixtures (the same 7 real-but-trimmed
+players as `pipeline/tests/fixtures/nhl/`) -- regenerate it by running
+`uv run wingdex-pipeline run --source fixtures` from `pipeline/` and
+copying the output, the same way it was built originally. It exists so a
+fresh clone can run `npm ci && WINGDEX_DATA_DIR=./sample-data npm test`
+and get a working build with zero Python setup.
+
+**What fails closed, and why.** Every page read is validated against
+`data/schema/*.schema.json` with [ajv](https://ajv.js.org/) at build time
+(`src/lib/validation/ajv.ts`) -- the exact same schema files the pipeline
+validates against before writing, so the two sides of the contract can
+never silently disagree. A missing file, a file that fails schema
+validation, a player doc whose `schema_version` is older than what the
+site supports (`src/lib/schemaVersion.ts`), or a `data/lines.yml`
+reference to a playerId with no matching player doc all **throw and fail
+the whole build** -- there is no code path that renders a page from
+partial or invalid data. See `site/tests/validation.test.ts` and
+`site/tests/lines.test.ts`.
+
+**Commands:**
+
+```sh
+npm run check    # astro check: TypeScript strict + template typechecking
+npm run build    # astro build -> site/dist/
+npm test         # build, then the vitest suite, then the external-reference scan
+npm run test:unit  # just vitest, without building first (faster local loop)
+```
+
+**What's built vs. deferred (Phase 3 scope).** Home page (projected
+lines + a headline form chip per player, no analysis), a player page per
+player (ranked stats vs. position peers, last-10 trend, season-vs-career,
+form tags, style archetype + axis bars), and a players index grouped by
+position. **Deferred, not an oversight:**
+
+- **No trend line chart.** `data/nhl/players/<id>.json` carries a single
+  rolling-window value and a single season value per stat -- not a
+  per-game or per-week series. Building a real line chart would need the
+  pipeline to additionally emit a time-indexed array (e.g. one rolling
+  value per game date, or a weekly bucket) into the player document, which
+  doesn't exist yet. The player page shows the last-10-vs-season-vs-career
+  comparison as numbers and text instead.
+- **No PWHL/Detroit Clutch, no fights/badges, no GitHub Actions/Pages
+  deployment, no search, no chart library, no backend** -- see the
+  original Phase 3 brief / `docs/ROADMAP.md`.
+- **Percentile tiers ("elite" / "above average" / ...) are a site-only
+  convention** (`src/lib/format/percentileTier.ts`), not part of the data
+  contract -- mirrors `pipeline/wingdex_pipeline/inspect.py`'s own
+  provisional CLI tiers, whose comment explicitly leaves this choice to
+  the site. The schema only ever stores the numeric percentile.
 
 ## Nightly automation and deployment
 
@@ -192,30 +305,68 @@ filled in with the real workflow file once it exists. The **contract**
 that workflow must follow is decided now, though, because the pipeline
 code it will call already has to honor it:
 
-- **Fail closed.** If any pipeline run exits non-zero for any reason
-  (a live fetch failing -- see `docs/DATA-SOURCES.md` 1.9 for a real
-  example that happened during development -- a schema validation
-  failure, anything), the workflow must **not** publish whatever
-  partial output exists. It should stop, surface the failure loudly
-  (a red GitHub Actions run is the right outcome, not a silently
-  swallowed error), and leave the site serving last night's data.
-  Never "publish whatever we got, it's better than nothing" -- stale
-  data that's honestly stale is fine; silently wrong data is not.
+- **Fail closed -- with one deliberate, narrow exception.** If any
+  pipeline run exits non-zero for any reason (a live fetch failing --
+  see `docs/DATA-SOURCES.md` 1.9 for a real example that happened
+  during development -- a schema validation failure, anything), the
+  workflow must **not** publish whatever partial output exists. It
+  should stop, surface the failure loudly (a red GitHub Actions run is
+  the right outcome, not a silently swallowed error), and leave the
+  site serving last night's data. Never "publish whatever we got, it's
+  better than nothing" -- stale data that's honestly stale is fine;
+  silently wrong data is not. **The one exception, by design:** a
+  per-player career-baseline fetch failure (see "Career baseline
+  fetches are non-blocking" below) does NOT exit the run non-zero --
+  it's a handled, honest degraded state (`career_baseline_unavailable`
+  on the affected player's career comparisons), not a run failure.
+  Peer-table, boxscore, and league-wide fetch failures still fail
+  closed exactly as described here -- this exception is scoped to
+  career baselines only.
 - **Never a partial write, by construction, already.** Every writer in
   this pipeline (`peers.py`, `metrics/career.py`,
   `metrics/player_metrics.py`, `ingest.py`) fetches and fully validates
   a document before writing it, and writes only after that validation
   succeeds -- there is no code path that overwrites an existing,
   good file with a half-fetched one. `peers.py`'s two files
-  (skaters/goalies) are written together or not at all; a career
-  baseline that fails for player B doesn't touch player A's
-  already-written file, and doesn't roll it back either (see
-  `test_peers.py::TestRefreshLeaguePeersFailsClosed` and
-  `test_career.py::TestEnsureCareerBaselinesFailsClosed` for the
-  regression tests pinning this down). So "fail closed" at the
-  workflow level is really just "don't publish a commit from a run
-  that exited non-zero" -- the pipeline side of this guarantee already
-  holds.
+  (skaters/goalies) are written together or not at all -- see
+  `test_peers.py::TestRefreshLeaguePeersFailsClosed`. A career baseline
+  works the same way for a successful fetch (never a half-written
+  file), and never touches, rolls back, or invalidates another
+  player's already-written file either way (see
+  `test_career.py::TestEnsureCareerBaselinesNonBlockingFetchFailures`
+  and `TestEnsureCareerBaselinesFailClosedOnBadData` for the regression
+  tests pinning this down). So "fail closed" at the workflow level is
+  really just "don't publish a commit from a run that exited non-zero"
+  -- the pipeline side of this guarantee already holds.
+- **Career baseline fetches are non-blocking against operational
+  failures, never against bad data (owner-approved design, modeled on
+  the real `docs/DATA-SOURCES.md` 1.9.3 incident).** A per-player
+  career fetch can fail for a purely operational reason -- the live API
+  rejecting requests, a connection error, this project's own HTTP
+  client hitting its call budget or circuit breaker. That must not
+  block every OTHER player's page from publishing tonight, or the
+  whole site goes stale over one broken endpoint. So `metrics/career.py`'s
+  `ensure_career_baselines` catches ONLY the fetch call itself: a
+  failure there is recorded (not raised), and the loop moves on to the
+  next player. A player with no existing on-disk baseline whose fetch
+  failed this run gets an explicit `career_baseline_unavailable` status
+  on every career comparison (see "Season vs. career baseline" below)
+  -- distinct from `not_enough_career_data` (we successfully fetched
+  and his career really is short) and from the generic `no_data`. A
+  player who ALREADY has a good baseline from an earlier run this
+  season is never touched by this at all, no matter what happens to
+  other players in the same run -- see `career_doc_path`/
+  `_existing_baseline_if_current`. A **circuit breaker**
+  (`CAREER_FETCH_CIRCUIT_BREAKER_THRESHOLD`, 3 consecutive failures,
+  shared across skaters and goalies) stops spending live calls once
+  it's clear something is systemically broken, not just one unlucky
+  player -- without it, a broken career endpoint would still cost one
+  live call per new player every single run, same as the real incident.
+  Everything AFTER a successful fetch -- parsing the response, building
+  the document, schema validation -- stays OUTSIDE that non-blocking
+  catch and fails closed exactly like every other writer in this
+  pipeline: "couldn't get the data" degrades gracefully, "got bad data"
+  never does.
 - **"Last good data" means the previous commit on the planned `data`
   branch** (see "Provenance and the planned `data` branch" below) --
   once that branch exists, a failed nightly run simply means no new
@@ -281,11 +432,31 @@ code it will call already has to honor it:
     per minute played, not 5-on-5 skill in isolation.
   - **Shots on goal per 60** is a volume/shot-generation stat, not a
     finishing or skill stat on its own.
-  - **Hits + blocked shots per 60 is a style/activity indicator, not a
-    quality ranking.** A high rate reflects a physical, engaged role, not
-    necessarily a more effective player -- some very good players post low
-    numbers here because they play a positional, low-contact game. The
-    eventual player page will label this as "activity," never as "good."
+  - **Hits per 60 and blocked shots per 60 are two separate
+    style/activity indicators, not a quality ranking, and not a combined
+    "physicality" number.** They used to be one combined
+    `hits_blocks_per_60` stat; split (2026-12-17) because "hits a lot"
+    (a physical, engaged forward or d-man) and "blocks a lot" (a
+    positional, shot-suppressing d-man) are different roles that a
+    combined number blurred together -- see `metrics/style.py`'s
+    separate "physical" and "shot-blocking" axes, which read exactly
+    these two stats. Neither is a quality ranking: a high rate reflects
+    an active role, not necessarily a more effective player, and some
+    very good players post low numbers on either because they play a
+    low-contact, positionally disciplined game. Two further honesty
+    caveats, specific to each:
+    - **Hits are recorded by an in-arena scorer**, and scoring
+      tendencies vary noticeably from building to building -- fine to
+      track for one player over time, less reliable to compare
+      precisely across players on different teams (same reasoning as
+      the takeaway/giveaway differential below, though hits are still
+      shown as a percentile rank, unlike that stat).
+    - **Blocked shots partly reflect how much a player's own team
+      spends defending**, not just his own willingness to get in front
+      of pucks -- a player on a team that's hemmed in a lot will have
+      more opportunities to rack up blocks regardless of his individual
+      shot-blocking skill. A team effect layered on top of an
+      individual one, not purely the latter.
   - **Takeaway-giveaway differential is shown as a raw count, never a
     percentile rank**, and is labeled "scorer-dependent, not comparable
     across arenas." Giveaways and takeaways are recorded by an in-arena
@@ -638,11 +809,24 @@ the explanation.
   directory is left on disk (gitignored, regenerable, never deleted by
   the pipeline) rather than cleaned up automatically.
 
+  **A career baseline can also be `"career_baseline_unavailable"` --
+  distinct from both the statuses above.** This is a *run-level*
+  operational state, not a fact about the player's career: his career
+  may well be long enough to qualify, but this run's live fetch for him
+  failed (see "Career baseline fetches are non-blocking" above) and he
+  has no existing baseline from an earlier run to fall back on. It's
+  deliberately a different claim from `"not_enough_career_data"` (we
+  successfully fetched, and his career really is short) and from the
+  generic `"no_data"` -- a reader should be told "we couldn't check this
+  tonight," not something that reads like a fact about the player
+  himself.
+
   **Labels describe the number, not a verdict, same as the rolling
   trend** -- "above/below his career norm" for production and
-  goaltending stats, "more/less active than his career norm" for
-  hits+blocks, "in line with his career norm" when the gap doesn't clear
-  the threshold. These are deliberately different wording from the
+  goaltending stats, "more/less active than his career norm" for hits
+  per 60 and blocked shots per 60, "in line with his career norm" when
+  the gap doesn't clear the threshold. These are deliberately different
+  wording from the
   rolling trend's "trending up/down" (a recent-trajectory phrase that
   would be the wrong framing for "where does this season sit versus his
   whole career"), defined separately in `metrics/career.py`'s
@@ -655,6 +839,194 @@ the explanation.
   player has aged, how NHL scoring rates have drifted over a long
   career, and any role changes along the way -- it is not a
   age-adjusted or era-adjusted number.
+
+- **Form tags ("On fire" / "Ice cold") -- TWO independent evaluators per
+  rankable stat, computed in `metrics/form.py`.** A form tag is a
+  stronger, narrower claim than either comparison this document already
+  makes: percentile alone isn't enough (a player can rank near the top
+  while sitting exactly where he always does), and a noise-cleared move
+  alone isn't enough (a real move off a low base is still a
+  below-average player). Both evaluators require BOTH a percentile bar
+  AND a noise-cleared directional gap from a baseline -- they just use
+  different baselines, and **never read each other's result**:
+  - **`last10` scope**: his last-10 rolling value ranks at/above the
+    80th percentile (hot) or at/below the 20th (cold) of his position
+    pool (`FORM_HOT_PERCENTILE_THRESHOLD`/`FORM_COLD_PERCENTILE_THRESHOLD`),
+    AND the rolling trend above already cleared its own noise threshold
+    in that same direction against his OWN SEASON rate (reuses
+    `trend.direction` exactly, never recomputed). A minimum window ice
+    time (`MIN_FORM_WINDOW_TOI_SECONDS`, 6000s/100 min) applies on top
+    of the trend's own gates.
+  - **`season` scope**: his season percentile ranks at/above 80 or
+    at/below 20, AND the career comparison above already cleared its
+    own combined-noise threshold in that same direction against his OWN
+    CAREER baseline (reuses `career.direction` exactly). The sample
+    floor is the player's existing season min-sample gate
+    (`meets_min_sample` -- proposed rather than inventing a new number:
+    if he isn't even season-ranked, he shouldn't get a season form tag
+    either). **Never shown without a usable career baseline** -- if the
+    career comparison's own status is `no_prior_seasons`,
+    `not_enough_career_data`, `career_baseline_unavailable`, or
+    `insufficient_power`, the season form status passes that exact
+    reason through rather than collapsing it into a generic "no tag."
+    Concretely: a star sitting at the 99th percentile but exactly in
+    line with his own career norm gets **no** season tag -- percentile
+    alone was never enough.
+
+  Because the two scopes are genuinely independent, a player can be
+  `"on_fire"` this season (a career year) while `"ice_cold"` the last 10
+  games (a recent cold stretch off that career year), or the reverse --
+  both are real, honest, simultaneously-true claims, not a contradiction
+  to resolve. Each stat's `form` object is now `{"last10": {...},
+  "season": {...}}`, each with its own `status`/`tag`/`label`. The
+  display text names the scope (`config/labels.json`), **locked as
+  proposed**: **"On fire (last 10)"** / **"Ice cold (last 10)"** vs.
+  **"Hot season"** / **"Cold season"**.
+
+  **Headline form (locked as proposed, one tag per player per scope,
+  not just per stat).** For a home-page badge or similar, a single
+  player-level tag is more useful than scrolling every stat's own form
+  -- `headline_form` at the top of the document is literally a copy of
+  whichever stat is this role's designated headline stat's own `form`
+  field (never a separate computation): `points_per_60` for a skater,
+  `save_pct` for a goalie (both now flagged `"headline": true` in
+  `config/leagues.json` -- `points_per_60` wasn't before this change).
+  Because it's just a copy with no indication of which stat it's about,
+  `headline_form` also carries `stat_key` and a tooltip-style
+  `stat_label` resolved from `config/labels.json`'s new `headline`
+  section -- **"Scoring form"** for a skater's `points_per_60`-based
+  badge, **"Save percentage form"** for a goalie's `save_pct`-based one
+  -- so a UI showing just the badge can still say what it's a badge of.
+
+  **Known simplification (last10 only), same one `style` makes:** the
+  last-10 rolling value is ranked against the SEASON-long position
+  pool, because no separate "last-10 league-wide" pool exists (no other
+  team's last-10 window is in this pipeline's data).
+
+- **Style archetypes -- what KIND of game a skater plays, never how
+  good he is at it, computed in `metrics/style.py`.** Nine
+  plain-language archetypes, in priority order (first match wins).
+  **Locked 2026-12-17** after the real-data check below, with ONE
+  explicit exception called out where it applies:
+  1. `offensive_menace` -- `offense` (points_per_60 percentile) >=
+     `STYLE_HIGH_PERCENTILE_THRESHOLD` (70).
+  2. `defense_first` -- `blocks` (blocked_shots_per_60 percentile) >= 70.
+  3. `just_punching_things` -- `hits` (hits_per_60 percentile) >= 70.
+  4. `offensive_black_hole` -- `shots` (shots_per_60 percentile) >= 70
+     AND `offense` <= `STYLE_UNDER_THE_RADAR_CEILING` (40) -- shoots a
+     lot, it isn't translating into points.
+  5. `offensive_minded` -- `offense` >=
+     `STYLE_MODERATE_PERCENTILE_THRESHOLD` (55) -- leans offensive
+     without clearing the full "menace" bar.
+  6. Low-activity branch -- `offense`, `shots`, `hits`, AND `blocks` all
+     <= 40:
+     - `defensive_black_hole` (**last10 only**) -- regular ice time
+       (`toi_percentile` >= `REGULAR_TOI_PERCENTILE_FLOOR`, 40) AND his
+       on-ice goal differential relative to his own teammates over the
+       identical games (`relative_plus_minus_per_60`) is at/below
+       `DEFENSIVE_BLACK_HOLE_RELATIVE_PLUS_MINUS_CEILING` (-1.0 goals/60
+       -- **PROVISIONAL, the one constant in this whole rule that is
+       NOT locked**; see the real-data check below for why). The SAME
+       quiet profile with a neutral/positive relative +/- is
+       `cardio_merchant` instead -- a milder read, not a black hole.
+     - `cardio_merchant` -- regular ice time, otherwise (always this one
+       at `season` scope -- there's no season-scope black hole check).
+     - `under_the_radar` -- NOT regular ice time (a limited/part-time
+       role, not just a quiet one).
+  7. `balanced_presence` -- everything else.
+
+  `offense`/`shots`/`hits`/`blocks` are four separate percentiles now
+  (changed from three, where `offense` used to average points and
+  shots together) -- splitting them out is what makes
+  `offensive_black_hole` visible at all: a high-shots/low-points player
+  used to get averaged into an unremarkable middling "offense" number.
+  All four read stats that are already first-class ranked stats
+  elsewhere in the document. **`relative_plus_minus_per_60`** (last10
+  only, always `null` at season scope) is this player's own plus/minus
+  per 60 over his rolling window, minus his teammates' (every other DET
+  skater who played in the identical games, pooled by ratio-of-sums,
+  excluding the player himself) plus/minus per 60 over that same exact
+  set of games -- comparing against teammates over the SAME games
+  controls for how the team as a whole did over that stretch. It is a
+  raw rate (goals/60), not a percentile -- there's no natural pool for a
+  team-relative number. **Plus/minus itself is known to reflect
+  goaltending, teammates, and matchups, not just this player** -- see
+  `config/labels.json`'s `defensive_black_hole`/`cardio_merchant`
+  descriptions, which say this explicitly. `toi_percentile` (this
+  player's TOI-per-game, ranked against his position's TOI-per-game
+  distribution) decides `cardio_merchant`/`defensive_black_hole` vs.
+  `under_the_radar` but isn't itself one of the four axis bars.
+  `"Defense first"` is the one label for a shot-blocking-heavy profile
+  (a near-synonym "Defensive minded" was considered and rejected, to
+  avoid two labels for the same thing). **`"Defensive pylon"`** (a
+  genuinely weak defensive player, not just a quiet one) is **not
+  implemented** -- it needs on-ice/shift data this pipeline doesn't
+  have; see `docs/ROADMAP.md`.
+
+  **Two separate reads, not one: `season` and `last10`**, same reasoning
+  as form above.
+
+  **Real-data check the lock-in decision was based on.** The committed
+  fixtures only have 5 skaters -- nowhere near enough -- so this was
+  checked against one real live pull (within an owner-given 60-call
+  budget): the full real league-wide skater peer table (828 skaters)
+  and all 33 of DET's real finished games this season. Season-scope,
+  across the REAL league-wide pool (the statistically meaningful number
+  -- 547 qualifying forwards, 281 defense): every archetype stayed
+  comfortably under the ~40% target (`offensive_menace` highest at
+  23-25%; `under_the_radar`/`cardio_merchant` each under 2.5%). On the
+  strength of that, **`STYLE_HIGH_PERCENTILE_THRESHOLD` (70),
+  `STYLE_UNDER_THE_RADAR_CEILING` (40), `STYLE_MODERATE_PERCENTILE_THRESHOLD`
+  (55), and `REGULAR_TOI_PERCENTILE_FLOOR` (40) are locked** (owner
+  decision, 2026-12-17). `defensive_black_hole` did fire on real data (a
+  real DET forward hit it in 2 of his 24 real last-10 windows this
+  season), so the mechanism isn't dead on arrival, but DET alone is too
+  small a sample (1 team, 27 skaters) to calibrate
+  `DEFENSIVE_BLACK_HOLE_RELATIVE_PLUS_MINUS_CEILING` with confidence --
+  **that one constant stays explicitly PROVISIONAL, not locked, pending
+  a check against other teams' real data before public launch; no
+  further live pulls are planned until then.** A real game-by-game
+  flicker check (sliding the last-10 window across each DET regular's
+  actual 20-33 game log) found a 20.2% overall flip rate across 17 real
+  players/332 real transitions, ranging from 0% (a few players whose
+  profile never left one bucket all season) to ~44-50% for players who
+  sit near a threshold most of the time -- the same "flickers more near
+  an edge" pattern any threshold read has, not a sign of a broken rule
+  on its own.
+
+  **Goalies never get a style read** -- these axes are skater-specific
+  by construction (`not_applicable` for both windows).
+
+  Every player document's top-level `style` object carries `season` and
+  `last10`, each with `status`, `archetype`, `label`, `axes`
+  (`offense`/`shots`/`hits`/`blocks`, each a percentile or `null`),
+  `toi_percentile`, and `relative_plus_minus_per_60`.
+
+- **Form/style display text lives in `config/labels.json`, not in
+  Python, on purpose.** Unlike the rolling trend's and career
+  baseline's up/down wording (hardcoded in `metrics/trend.py`/
+  `metrics/career.py` -- a stable, small vocabulary that's part of the
+  statistical design), form tags and style archetypes are closer to a
+  product/copy decision -- their wording should be tunable without
+  touching classification logic. `config/labels.json` is hand-maintained
+  (same pattern as `config/leagues.json`), validated against
+  `data/schema/labels.schema.json`, and republished verbatim to
+  `data/labels.json` by `wingdex-pipeline run`. `metrics/form.py` and
+  `metrics/style.py` never read it themselves -- they return a plain
+  tag/archetype key (and, for form, a scope), and
+  `metrics/player_metrics.py` resolves the display text via
+  `labels_config.py` before writing it into the player document (the
+  same place `config/leagues.json`'s per-stat `label`/`caveat` text
+  already gets embedded). `headline_form`'s `stat_label` tooltip is
+  resolved the same way, from `config/labels.json`'s separate
+  `headline` section (keyed by stat_key rather than tag/archetype) --
+  see "Headline form" above. **These labels describe activity, style, and
+  on-ice results relative to teammates only, never defensive quality or
+  overall player quality** -- see each description in
+  `config/labels.json` for the exact wording (including, for the two
+  black-hole archetypes, an explicit note that plus/minus reflects
+  factors outside a player's control), and the hits/blocked-shots
+  caveats above for why a high rate isn't automatically "good."
 
 - **Regression to the mean, informally.** This is *why* small-sample
   numbers bounce around and shouldn't be over-read: an unusually hot or
@@ -698,8 +1070,11 @@ the explanation.
   don't change. A player who already has a career file *for the
   current season* is never refetched on a later run (see
   `metrics/career.ensure_career_baselines`); only a player's first-ever
-  game with this team, a true rookie's first-ever NHL game, or the
-  season itself rolling over costs a fetch.
+  game with this team, a true rookie's first-ever NHL game, the season
+  itself rolling over, or a `schema_version` bump (an existing file
+  from before a breaking shape change, e.g. the hits/blocked-shots
+  split -- see `wingdex_pipeline/schema_version.py` -- is treated
+  exactly like a missing file) costs a fetch.
 
 ## Exploring the data locally
 
@@ -747,8 +1122,9 @@ real data with `--source live` first instead.
 These are read-only and intentionally thin -- see
 `pipeline/wingdex_pipeline/inspect.py` and `pipeline/tests/test_inspect.py`.
 **If a local server for this is ever added later, it must bind to
-127.0.0.1 only and be read-only** -- not planned right now; Phase 3's
-Astro dev server will be the actual local frontend once the site exists.
+127.0.0.1 only and be read-only** -- not planned right now; the Astro dev
+server (`cd site && npm run dev`, see "Run the site locally" above) is
+the actual local frontend.
 
 ### 2. DuckDB and `jq` directly on the files
 
@@ -835,15 +1211,18 @@ on disk -- they just won't show up in `git status` as something to commit.
 wingdex/
   config/
     leagues.json              # hand-maintained: per-league capabilities + stat menu (COMMITTED)
+    labels.json               # hand-maintained: form tag / style archetype display text (COMMITTED)
   data/
     schema/                   # JSON Schema files -- the pipeline/site contract (COMMITTED)
+    lines.yml                 # hand-maintained: tonight's projected lines, by playerId (COMMITTED -- see "Editing data/lines.yml")
     league_capabilities.json  # published copy of config/leagues.json (gitignored -- regenerate locally)
+    labels.json               # published copy of config/labels.json (gitignored -- regenerate locally; read by the site)
     nhl/
       det/games/<game_id>.json       # one file per finished DET game (gitignored -- regenerate locally)
       peers/skaters-<season>.json    # league-wide skater peer table (gitignored -- regenerate locally)
       peers/goalies-<season>.json    # league-wide goalie peer table (gitignored -- regenerate locally)
-      players/<player_id>.json       # one file per player: season rank + rolling trend + career comparison (gitignored -- regenerate locally)
-      career/<as_of_season>/<player_id>.json  # one file per player per season: ratio-of-sums baseline across prior seasons (gitignored -- regenerate locally; immutable within a season, rebuilt at rollover)
+      players/<player_id>.json       # one file per player: season rank + rolling trend + form tag + career comparison + style archetype (gitignored -- regenerate locally)
+      career/<as_of_season>/<player_id>.json  # one file per player per season: ratio-of-sums baseline across prior seasons (gitignored -- regenerate locally; immutable within a season, rebuilt at rollover or on a schema_version bump)
   docs/
     DATA-SOURCES.md           # observed API schemas, endpoints, quirks -- source of truth
     ROADMAP.md                # deferred work, and the $0/static/secret-free constraint it must fit
@@ -855,6 +1234,8 @@ wingdex/
       http.py                  # rate-limited, polite HTTP client
       io_paths.py               # single place defining where files live under data/
       league_config.py          # loads/validates config/leagues.json, publishes it
+      labels_config.py          # loads/validates config/labels.json, resolves tag->display text, publishes it
+      schema_version.py         # CURRENT_SCHEMA_VERSION -- shared staleness guard for reused-across-runs files (career baselines)
       models.py                 # typed records + TOI parsing + per-60 math
       schema_validate.py        # jsonschema wrapper used by every writer
       ingest.py                 # per-game ingestion (idempotent)
@@ -864,31 +1245,54 @@ wingdex/
         rates.py                 # ratio-of-sums rate math (season-with-team + rolling window)
         percentiles.py           # mean-rank percentile within a qualifying position pool
         trend.py                 # rolling-vs-season noise threshold (within-player SE) + category-based wording
-        career.py                 # season-vs-career-baseline noise threshold (combined SE) + fetch/write
+        form.py                  # "On fire"/"Ice cold" -- percentile extreme + cleared trend direction, together
+        style.py                 # "Offensive menace"/"Defense first"/etc. -- three-axis rule cascade, season + last10
+        career.py                 # season-vs-career-baseline noise threshold (combined SE) + non-blocking fetch/write
         player_metrics.py        # orchestration: builds + writes one file per player
     tests/
       fixtures/nhl/             # small, real, trimmed API response subsets (COMMITTED)
       test_label_stability.py  # simulated label-flip-rate regression check for metrics/trend.py
-      test_career.py            # metrics/career.py: baseline building, status gates, combined-SE direction
+      test_career.py            # metrics/career.py: baseline building, status gates, non-blocking fetch design
+      test_form.py               # metrics/form.py: percentile + trend-direction gating, tag thresholds
+      test_style.py              # metrics/style.py: archetype rule cascade, season/last10 status gating
       test_inspect.py           # `inspect.py`'s formatting/lookup logic
       test_contract_canary.py   # contract_canary.py: fixture-shape checks + live-canary plumbing
       test_nhl_query_builder.py # golden test: query builder matches the confirmed-working request
-      test_*.py                 # 283 tests, no network
+      test_*.py                 # 356 tests, no network
   .cache/                      # gitignored; local-only raw API responses for debugging
+  site/                        # TypeScript: Astro, static site build -- the only thing that READS data/
+    sample-data/                # committed snapshot of fixture-based output (COMMITTED) -- see "Run the site locally"
+    src/
+      lib/
+        data/                    # loadPlayers.ts / loadLabels.ts / loadLines.ts -- validate-then-cache loaders
+        validation/              # ajv wrapper + DataContractError (every failure fails the whole build)
+        format/                  # pure text/tier helpers (trend/career/form/style/percentile) -- unit tested
+      types/                     # TS types mirroring data/schema/*.schema.json
+      pages/                     # index.astro (home), players/index.astro, players/[id].astro
+      components/                # Layout, Footer, PlayerCard, StatRow, StyleBars, FormChip
+    scripts/check-external-refs.mjs  # the external-resource build-output scan (also a vitest-imported module)
+    tests/                       # vitest: validation, lines cross-refs, career/trend/form status text, the scan
 ```
-
-The site (`site/`, Astro) doesn't exist yet -- Phase 3.
 
 ### How the pipeline/site boundary works
 
 The pipeline is the only thing that writes under `data/`. Every file it
 writes is validated against a schema in `data/schema/` before being
-written; the site (once it exists) will validate against the exact same
-schema files when it reads them, so a pipeline bug and a site bug would
-both be caught by the same contract instead of silently disagreeing with
-each other. The site never reads `config/` directly -- anything it needs
+written; the site validates against the exact same schema files when it
+reads them (`site/src/lib/validation/ajv.ts`), so a pipeline bug and a
+site bug are caught by the same contract instead of silently disagreeing
+with each other -- see "Run the site locally" above for what fails
+closed. The site never reads `config/` directly -- anything it needs
 from `config/leagues.json` (stat labels, categories, caveats) is
-republished to `data/league_capabilities.json` by the pipeline first.
+republished to `data/league_capabilities.json` by the pipeline first (the
+site doesn't currently read this file at all -- every stat's label/
+caveat/category is already embedded per-player in
+`data/nhl/players/<id>.json`), and the same goes for `config/labels.json`
+(the longer "why this label" text for form tags and style archetypes,
+which the player doc deliberately only carries a short label for) via
+`data/labels.json`, which the site DOES read. `data/lines.yml` is the one
+piece of site-facing data the pipeline never touches at all -- it's
+hand-maintained, same spirit as `config/`, just scoped to the site.
 This contract is unaffected by what's committed to this branch's git
 history (see "Provenance and the planned `data` branch" above) -- it's
 about what's on disk under `data/` when the site builds, whether that

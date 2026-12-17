@@ -72,6 +72,16 @@ secret to make it work.
   language philosophy of this project is cautious about introducing
   without a clear plan for explaining it honestly.
 
+- **"Defensive pylon" style archetype.** Considered alongside the other
+  style archetypes (`metrics/style.py`) and explicitly NOT built: a
+  genuinely weak defensive player (not just a quiet one -- that's
+  `under_the_radar`/`cardio_merchant`, and a bad-on-ice-results quiet
+  player over a last-10 window is `defensive_black_hole`) is a claim
+  this pipeline can't honestly support with box-score stats alone -- it
+  would need on-ice/shift data (who's on the ice for shot attempts
+  against, zone starts, etc.) this pipeline doesn't have. Revisit only
+  if/when real on-ice data becomes available.
+
 - **A separate Databricks lab project.** Explicitly noted here because
   it has come up in conversation: **this is a different project**, not
   part of wingdex, and not something wingdex's $0/static/secret-free

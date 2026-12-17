@@ -105,8 +105,17 @@ def giveaway_takeaway_diff_sum(games: Sequence[dict[str, Any]]) -> int | None:
 SKATER_RATE_SPECS: dict[str, RatioStatSpec] = {
     "points_per_60": RatioStatSpec("points_per_60", ("points",), "toi_seconds", SECONDS_PER_HOUR),
     "shots_per_60": RatioStatSpec("shots_per_60", ("shots_on_goal",), "toi_seconds", SECONDS_PER_HOUR),
-    "hits_blocks_per_60": RatioStatSpec(
-        "hits_blocks_per_60", ("hits", "blocked_shots"), "toi_seconds", SECONDS_PER_HOUR
+    # Two separately-ranked activity stats (owner-approved 2026-12-17
+    # change), not one combined hits+blocks number -- "hits a lot" and
+    # "blocks a lot" are different roles (a physical forward vs. a
+    # shot-blocking defenseman) that a combined stat blurs together. See
+    # config/leagues.json's caveats for each: hit counts are recorded by
+    # an in-arena scorer and vary building to building; blocked-shot
+    # counts partly reflect how much a player's own team spends
+    # defending, not just his own willingness to block pucks.
+    "hits_per_60": RatioStatSpec("hits_per_60", ("hits",), "toi_seconds", SECONDS_PER_HOUR),
+    "blocked_shots_per_60": RatioStatSpec(
+        "blocked_shots_per_60", ("blocked_shots",), "toi_seconds", SECONDS_PER_HOUR
     ),
 }
 

@@ -134,7 +134,8 @@ class SkaterSeasonPeer:
     faceoff_win_pct: float | None
     points_per_60: float | None
     shots_per_60: float | None
-    hits_blocks_per_60: float | None
+    hits_per_60: float | None
+    blocked_shots_per_60: float | None
     takeaway_giveaway_diff: int | None
 
     def to_dict(self) -> dict[str, Any]:

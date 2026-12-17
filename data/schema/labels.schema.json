@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/labels.schema.json",
+  "title": "Form/style tag display text",
+  "description": "Hand-maintained display text for the form (on_fire/ice_cold) and style (archetype) overlay tags computed in pipeline/wingdex_pipeline/metrics/form.py and metrics/style.py. Kept as data, not code, so copy can be tuned without touching classification logic. The pipeline validates this against this schema and republishes it verbatim to data/labels.json (same pattern as config/leagues.json -> data/league_capabilities.json) so the site never hardcodes this English text.",
+  "type": "object",
+  "required": ["headline", "form", "style"],
+  "additionalProperties": false,
+  "properties": {
+    "$comment": { "type": "string" },
+    "headline": {
+      "type": "object",
+      "description": "Tooltip-style display text for the top-level headline_form field, keyed by the stat_key of whichever stat_definition is flagged headline:true for a role (points_per_60 for skaters, save_pct for goalies -- see config/leagues.json).",
+      "required": ["points_per_60", "save_pct"],
+      "additionalProperties": false,
+      "properties": {
+        "points_per_60": { "$ref": "#/$defs/tag_text" },
+        "save_pct": { "$ref": "#/$defs/tag_text" }
+      }
+    },
+    "form": {
+      "type": "object",
+      "description": "Two independent scopes, each with its own wording naming the window it's about (e.g. 'On fire (last 10)' vs. 'Hot season') -- see metrics/form.py's SCOPE_LAST10/SCOPE_SEASON.",
+      "required": ["last10", "season"],
+      "additionalProperties": false,
+      "properties": {
+        "last10": { "$ref": "#/$defs/form_scope" },
+        "season": { "$ref": "#/$defs/form_scope" }
+      }
+    },
+    "style": {
+      "type": "object",
+      "required": [
+        "offensive_menace",
+        "defense_first",
+        "just_punching_things",
+        "offensive_black_hole",
+        "offensive_minded",
+        "cardio_merchant",
+        "defensive_black_hole",
+        "under_the_radar",
+        "balanced_presence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "offensive_menace": { "$ref": "#/$defs/tag_text" },
+        "defense_first": { "$ref": "#/$defs/tag_text" },
+        "just_punching_things": { "$ref": "#/$defs/tag_text" },
+        "offensive_black_hole": { "$ref": "#/$defs/tag_text" },
+        "offensive_minded": { "$ref": "#/$defs/tag_text" },
+        "cardio_merchant": { "$ref": "#/$defs/tag_text" },
+        "defensive_black_hole": { "$ref": "#/$defs/tag_text" },
+        "under_the_radar": { "$ref": "#/$defs/tag_text" },
+        "balanced_presence": { "$ref": "#/$defs/tag_text" }
+      }
+    }
+  },
+  "$defs": {
+    "form_scope": {
+      "type": "object",
+      "required": ["on_fire", "ice_cold"],
+      "additionalProperties": false,
+      "properties": {
+        "on_fire": { "$ref": "#/$defs/tag_text" },
+        "ice_cold": { "$ref": "#/$defs/tag_text" }
+      }
+    },
+    "tag_text": {
+      "type": "object",
+      "required": ["label", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

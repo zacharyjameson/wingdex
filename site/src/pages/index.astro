@@ -1,0 +1,118 @@
+---
+import Layout from "../components/Layout.astro";
+import PlayerCard from "../components/PlayerCard.astro";
+import { loadLines } from "../lib/data/loadLines.js";
+import { loadPlayers, findPlayer } from "../lib/data/loadPlayers.js";
+import { loadLabels } from "../lib/data/loadLabels.js";
+import { latestGeneratedAt } from "../lib/format/lastUpdated.js";
+
+const lines = loadLines();
+const players = loadPlayers();
+const labels = loadLabels();
+const lastUpdated = latestGeneratedAt(players);
+---
+<Layout title="Lines of the night" lastUpdated={lastUpdated}>
+  <h1>Lines of the night</h1>
+  <p class="projected-notice">
+    <strong>Projected lines, hand-maintained, may not match tonight's lineup.</strong>
+    As of <time datetime={lines.as_of}>{lines.as_of}</time>.
+  </p>
+
+  <h2>Forward lines</h2>
+  {
+    lines.forward_lines.map((fl) => (
+      <div class="line-group">
+        <h3 class="line-number">Line {fl.line}</h3>
+        <ul class="line">
+          {(["lw", "c", "rw"] as const).map((slot) => {
+            const id = fl[slot];
+            const player = id !== null ? findPlayer(id) : undefined;
+            return player ? (
+              <PlayerCard player={player} slotLabel={slot.toUpperCase()} labels={labels} />
+            ) : (
+              <li class="empty-slot">
+                <span class="slot">{slot.toUpperCase()}</span> <span>—</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    ))
+  }
+
+  <h2>Defense pairs</h2>
+  {
+    lines.defense_pairs.map((dp) => (
+      <div class="line-group">
+        <h3 class="line-number">Pair {dp.pair}</h3>
+        <ul class="line">
+          {(["ld", "rd"] as const).map((slot) => {
+            const id = dp[slot];
+            const player = id !== null ? findPlayer(id) : undefined;
+            return player ? (
+              <PlayerCard player={player} slotLabel={slot.toUpperCase()} labels={labels} />
+            ) : (
+              <li class="empty-slot">
+                <span class="slot">{slot.toUpperCase()}</span> <span>—</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    ))
+  }
+
+  <h2>Goalies</h2>
+  <ul class="line">
+    {
+      (["starter", "backup"] as const).map((slot) => {
+        const id = lines.goalies[slot];
+        const player = id !== null ? findPlayer(id) : undefined;
+        return player ? (
+          <PlayerCard player={player} slotLabel={slot === "starter" ? "Starter" : "Backup"} labels={labels} />
+        ) : (
+          <li class="empty-slot">
+            <span class="slot">{slot}</span> <span>—</span>
+          </li>
+        );
+      })
+    }
+  </ul>
+</Layout>
+
+<style>
+  .projected-notice {
+    font-size: 0.95rem;
+    color: var(--color-text-muted);
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+  }
+  .line-group {
+    margin-bottom: 1.25rem;
+  }
+  .line-number {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+    margin: 0 0 0.25rem;
+  }
+  .line {
+    margin: 0;
+    padding: 0;
+  }
+  .empty-slot {
+    list-style: none;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    display: flex;
+    gap: 0.5rem;
+  }
+  .empty-slot .slot {
+    font-size: 0.75rem;
+    font-weight: 700;
+    min-width: 2.2rem;
+  }
+</style>

@@ -1,0 +1,40 @@
+---
+export interface Props {
+  lastUpdated: string | null;
+}
+const { lastUpdated } = Astro.props;
+---
+<footer>
+  <p class="notice">
+    <strong>wingdex is an unaffiliated fan project.</strong> It has no
+    connection to the NHL, the Detroit Red Wings, the PWHL, the Detroit
+    Clutch, or any of their rights holders.
+  </p>
+  <p>
+    Data comes from the NHL's unofficial, undocumented public API
+    (<code>api-web.nhle.com</code> / <code>api.nhle.com</code>), not an
+    official league or team source. No team or league logos are used or
+    hotlinked.
+  </p>
+  {
+    lastUpdated && (
+      <p class="last-updated">
+        Data last updated: <time datetime={lastUpdated}>{lastUpdated}</time>
+      </p>
+    )
+  }
+</footer>
+
+<style>
+  footer {
+    margin-top: 3rem;
+    padding: 1.5rem 1rem;
+    border-top: 1px solid var(--color-border);
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+    line-height: 1.5;
+  }
+  .notice {
+    color: var(--color-text);
+  }
+</style>

@@ -1,0 +1,125 @@
+---
+import Layout from "../../components/Layout.astro";
+import StatRow from "../../components/StatRow.astro";
+import StyleBars from "../../components/StyleBars.astro";
+import FormChip from "../../components/FormChip.astro";
+import { loadPlayers } from "../../lib/data/loadPlayers.js";
+import { loadLabels } from "../../lib/data/loadLabels.js";
+import { describeMinSample } from "../../lib/format/minSample.js";
+import { resolveFormChip } from "../../lib/format/form.js";
+import { resolveStyle } from "../../lib/format/style.js";
+
+export function getStaticPaths() {
+  const players = loadPlayers();
+  return players.map((player) => ({
+    params: { id: String(player.player_id) },
+    props: { player },
+  }));
+}
+
+const { player } = Astro.props;
+const labels = loadLabels();
+
+const hf = player.headline_form;
+const hfLast10 = hf ? resolveFormChip(hf.last10, "last10", labels) : null;
+const hfSeason = hf ? resolveFormChip(hf.season, "season", labels) : null;
+
+const seasonStyle = resolveStyle(player.style.season, labels);
+const last10Style = resolveStyle(player.style.last10, labels);
+
+const teamNote = player.multi_team_season
+  ? `Traded this season -- ranking uses his full-season, all-teams total; the trend and career views below are scoped to games with ${player.team.split(",").pop()} only.`
+  : null;
+---
+<Layout title={player.name} lastUpdated={player.generated_at}>
+  <p class="back"><a href="../">← All players</a></p>
+  <h1>{player.name}</h1>
+  <p class="meta">
+    {player.position} · {player.team}
+    {player.multi_team_season && <span class="badge">traded this season</span>}
+  </p>
+  {teamNote && <p class="team-note">{teamNote}</p>}
+
+  {
+    !player.meets_min_sample && (
+      <p class="insufficient-data">
+        <strong>Limited sample:</strong> {describeMinSample(player.min_sample)} Rankable stats below show
+        "limited sample" instead of a percentile until he clears that bar.
+      </p>
+    )
+  }
+
+  {
+    hf && hfLast10 && hfSeason && (
+      <p class="headline-chips">
+        <span class="headline-label">{hf.stat_label}:</span>
+        <FormChip chip={hfLast10} scopeLabel="last 10" tag={hf.last10.tag} />
+        <FormChip chip={hfSeason} scopeLabel="season" tag={hf.season.tag} />
+      </p>
+    )
+  }
+
+  <h2>Stats vs. position peers</h2>
+  <p class="teach">
+    Percentile says WHERE a player sits among his position peers this season (70th percentile = at or above
+    about 70% of peers) -- it says nothing about how big the gap is. "Last 10 games" and "vs. his career" are
+    two separate comparisons against two different baselines, and are allowed to disagree.
+  </p>
+  <div class="stats">
+    {player.stats.map((stat) => <StatRow stat={stat} labels={labels} />)}
+  </div>
+
+  {
+    player.role === "skater" && (
+      <>
+        <h2>Style</h2>
+        <p class="teach">
+          What KIND of game he plays, never how good he is at it -- a quiet box score and an active one can
+          both belong to good players in different roles.
+        </p>
+        <StyleBars style={player.style.season} resolved={seasonStyle} scopeLabel="season" />
+        <StyleBars style={player.style.last10} resolved={last10Style} scopeLabel="last 10" />
+      </>
+    )
+  }
+</Layout>
+
+<style>
+  .back {
+    margin-bottom: 0.5rem;
+  }
+  .meta {
+    color: var(--color-text-muted);
+  }
+  .badge {
+    margin-left: 0.5rem;
+    font-size: 0.75rem;
+    background: var(--color-chip-bg);
+    border-radius: 999px;
+    padding: 0.1rem 0.5rem;
+  }
+  .team-note,
+  .insufficient-data {
+    font-size: 0.9rem;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    margin: 0.5rem 0;
+  }
+  .headline-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 0.75rem 0;
+  }
+  .headline-label {
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+  .teach {
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+    max-width: 38rem;
+  }
+</style>

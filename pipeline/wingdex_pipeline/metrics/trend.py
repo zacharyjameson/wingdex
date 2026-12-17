@@ -99,8 +99,8 @@ percentage) in the rolling window, `classify_direction` returns the
 `insufficient_power` status instead of ever computing a direction. This
 most often shows up for `points_per_60` on lower-ice-time players --
 exactly the case the owner's review called out -- and rarely for
-`shots_per_60`/`hits_blocks_per_60`/`gaa`/`save_pct`, which accumulate
-much larger counts over a 10-game window.
+`shots_per_60`/`hits_per_60`/`blocked_shots_per_60`/`gaa`/`save_pct`,
+which accumulate much larger counts over a 10-game window.
 """
 
 from __future__ import annotations

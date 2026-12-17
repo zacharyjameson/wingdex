@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/lines.schema.json",
+  "title": "Projected lines of the night",
+  "description": "Hand-maintained (not pipeline-generated) home-page content: the owner's best guess at tonight's forward lines, defense pairs, and goalie rotation, by playerId. Lives at data/lines.yml (repo root), edited by hand before each game, validated by the site at build time the same way every pipeline-written file is. Unlike every other file under data/schema/, nothing writes this automatically -- it is config, same spirit as config/leagues.json and config/labels.json, just scoped to the site instead of the pipeline. Line/pair counts are intentionally NOT fixed at exactly 4 forward lines or 3 defense pairs (real nights have call-ups, injuries, and lineup shuffles) -- at least one of each is required, and the site must separately confirm every non-null playerId referenced here has a matching data/<league>/players/<id>.json file (a schema can't express a cross-file reference, so that check lives in site code, not here).",
+  "type": "object",
+  "required": ["as_of", "forward_lines", "defense_pairs", "goalies"],
+  "additionalProperties": false,
+  "properties": {
+    "$comment": { "type": "string" },
+    "as_of": {
+      "type": "string",
+      "format": "date",
+      "description": "The date this projection was last hand-edited, shown on the home page next to the 'projected, may not match tonight's lineup' notice."
+    },
+    "forward_lines": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/forward_line" }
+    },
+    "defense_pairs": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/defense_pair" }
+    },
+    "goalies": {
+      "type": "object",
+      "required": ["starter", "backup"],
+      "additionalProperties": false,
+      "properties": {
+        "starter": { "type": ["integer", "null"] },
+        "backup": { "type": ["integer", "null"] }
+      }
+    }
+  },
+  "$defs": {
+    "forward_line": {
+      "type": "object",
+      "required": ["line", "lw", "c", "rw"],
+      "additionalProperties": false,
+      "properties": {
+        "line": { "type": "integer", "minimum": 1 },
+        "lw": { "type": ["integer", "null"] },
+        "c": { "type": ["integer", "null"] },
+        "rw": { "type": ["integer", "null"] }
+      }
+    },
+    "defense_pair": {
+      "type": "object",
+      "required": ["pair", "ld", "rd"],
+      "additionalProperties": false,
+      "properties": {
+        "pair": { "type": "integer", "minimum": 1 },
+        "ld": { "type": ["integer", "null"] },
+        "rd": { "type": ["integer", "null"] }
+      }
+    }
+  }
+}

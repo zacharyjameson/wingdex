@@ -35,6 +35,7 @@ from wingdex_pipeline.io_paths import goalie_peers_path, skater_peers_path
 from wingdex_pipeline.league_config import min_sample, position_group_for
 from wingdex_pipeline.models import GoalieSeasonPeer, SkaterSeasonPeer, per_60
 from wingdex_pipeline.schema_validate import validate_document
+from wingdex_pipeline.schema_version import CURRENT_SCHEMA_VERSION
 from wingdex_pipeline.sources.nhl import NHLSource
 
 
@@ -66,9 +67,6 @@ def merge_skater_peers(
         giveaways = realtime.get("giveaways")
         takeaways = realtime.get("takeaways")
 
-        hits_and_blocks = (
-            hits + blocked_shots if hits is not None and blocked_shots is not None else None
-        )
         takeaway_giveaway_diff = (
             takeaways - giveaways
             if takeaways is not None and giveaways is not None
@@ -96,7 +94,20 @@ def merge_skater_peers(
                 faceoff_win_pct=summary.get("faceoffWinPct"),
                 points_per_60=per_60(points, toi_seconds),
                 shots_per_60=per_60(shots, toi_seconds),
-                hits_blocks_per_60=per_60(hits_and_blocks, toi_seconds),
+                # Split into two separately-ranked activity stats on
+                # purpose (owner-approved 2026-12-17 change) rather than
+                # one combined hits+blocks number -- "hits a lot" and
+                # "blocks a lot" are different roles (physical forward
+                # vs. shot-blocking defenseman) that a combined stat
+                # blurs together. Computed via the same per_60() helper
+                # and the same toi_seconds denominator as every other
+                # rate here, NOT the API's own hitsPer60/blockedShotsPer60
+                # fields (skater/realtime provides those -- see
+                # docs/DATA-SOURCES.md 1.5 -- but using them would mix a
+                # different TOI source into one rate and our own into the
+                # others; consistency wins over a free field).
+                hits_per_60=per_60(hits, toi_seconds),
+                blocked_shots_per_60=per_60(blocked_shots, toi_seconds),
                 takeaway_giveaway_diff=takeaway_giveaway_diff,
             )
         )
@@ -137,6 +148,7 @@ def build_skater_peer_document(
     generated_at: str | None = None,
 ) -> dict[str, Any]:
     return {
+        "schema_version": CURRENT_SCHEMA_VERSION,
         "league": league,
         "season": season,
         "generated_at": generated_at or now_iso(),
@@ -154,6 +166,7 @@ def build_goalie_peer_document(
     generated_at: str | None = None,
 ) -> dict[str, Any]:
     return {
+        "schema_version": CURRENT_SCHEMA_VERSION,
         "league": league,
         "season": season,
         "generated_at": generated_at or now_iso(),

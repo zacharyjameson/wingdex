@@ -75,6 +75,7 @@ from wingdex_pipeline.metrics.trend import (
     noise_estimate_from_sums,
 )
 from wingdex_pipeline.schema_validate import validate_document
+from wingdex_pipeline.schema_version import CURRENT_SCHEMA_VERSION
 from wingdex_pipeline.sources.nhl import FetchedStatsRows, NHLSource
 
 # Owner-approved (see Phase 2b/2c plan decisions): skaters need BOTH a
@@ -85,14 +86,36 @@ CAREER_MIN_PRIOR_GAMES = 82
 CAREER_MIN_PRIOR_TOI_SECONDS = 60_000
 CAREER_MIN_PRIOR_SHOTS_AGAINST = 1_000
 
+# How many consecutive per-player career fetches may fail in a row
+# before ensure_career_baselines stops attempting any further NEW
+# fetches for the rest of this call (see its docstring for the full
+# non-blocking/fail-closed design and the real incident, docs/
+# DATA-SOURCES.md 1.9.3, it's modeled on). Separate from, and in
+# addition to, http.RateLimitedSession's own lower-level circuit
+# breaker (DEFAULT_MAX_CONSECUTIVE_FAILURES): that one only trips on
+# retryable 429/5xx/connection failures, while the real 2026-12-17
+# failure (a non-retryable 400) raises immediately without ever
+# touching it -- so without a breaker at THIS level, a systemically
+# broken career endpoint would still cost one live call per new player
+# every single run.
+CAREER_FETCH_CIRCUIT_BREAKER_THRESHOLD = 3
+
 CareerStatus = str  # "ok" | "no_prior_seasons" | "not_enough_career_data"
 CareerComparisonStatus = str
 # "ok" | "no_prior_seasons" | "not_enough_career_data" | "insufficient_power"
-# | "no_data" | "not_applicable"
+# | "no_data" | "not_applicable" | "career_baseline_unavailable"
 
 NO_PRIOR_SEASONS_LABEL = "no prior NHL seasons"
 NOT_ENOUGH_CAREER_DATA_LABEL = "not enough career data yet"
 CAREER_TOO_FEW_EVENTS_LABEL = "too few events to compare to his career"
+# Distinct from NOT_ENOUGH_CAREER_DATA_LABEL: this means a baseline MAY
+# exist, but this run's fetch for a player with no existing on-disk
+# baseline failed (an operational API/network failure, not bad data --
+# see ensure_career_baselines) -- a different, more honest claim than
+# "not enough career data yet" (which says we looked and his career is
+# genuinely short) or the generic "no_data" (which doesn't distinguish
+# "never attempted" from "tried and failed this run").
+CAREER_BASELINE_UNAVAILABLE_LABEL = "career data temporarily unavailable"
 
 # Deliberately separate from trend.py's DIRECTION_LABELS: "trending
 # up/down" describes a recent trajectory, which is the wrong framing for
@@ -125,12 +148,15 @@ CAREER_DIRECTION_LABELS: dict[str, dict[str, str]] = {
 class CareerResult:
     """What classify_career_direction decided, and why a direction might
     be absent -- mirrors trend.py's TrendResult. `not_applicable` (never
-    evaluated for this category), `no_data` (missing/degenerate inputs),
-    `no_prior_seasons` / `not_enough_career_data` (the baseline itself
-    isn't usable yet -- see the module docstring), `insufficient_power`
-    (enough prior seasons and enough current-season games, but too few
-    raw events on one side to say anything -- see `reason`), or `ok`
-    (direction is one of "up"/"down"/"no_clear_change").
+    evaluated for this category), `career_baseline_unavailable` (this
+    player has no existing baseline AND this run's fetch for him failed
+    -- an operational failure, not bad data; see ensure_career_baselines),
+    `no_data` (missing/degenerate inputs despite a baseline being
+    available), `no_prior_seasons` / `not_enough_career_data` (a baseline
+    exists but isn't usable yet -- see the module docstring),
+    `insufficient_power` (enough prior seasons and enough current-season
+    games, but too few raw events on one side to say anything -- see
+    `reason`), or `ok` (direction is one of "up"/"down"/"no_clear_change").
 
     `reason` is only set when `status == "insufficient_power"`: which
     side of the comparison was too thin to have any power --
@@ -153,6 +179,7 @@ def classify_career_direction(
     season_value: float | None,
     season_noise: NoiseEstimate | None,
     career_doc: dict[str, Any] | None,
+    fetch_failed: bool = False,
 ) -> CareerResult:
     """Decide this stat's career-comparison status/direction/label.
 
@@ -167,9 +194,26 @@ def classify_career_direction(
     `career_doc` is the player's stored data/<league>/career/{id}.json
     document (or None if one was never fetched -- treated as `no_data`,
     distinct from a fetched document that says `no_prior_seasons`).
+
+    `fetch_failed` is True only when this specific player has NO usable
+    baseline (no existing on-disk file, old or current season) AND this
+    run's attempt to fetch one failed for an operational reason -- see
+    ensure_career_baselines' CareerBaselinesResult.failed_player_ids.
+    When True, every category-applicable stat gets
+    `career_baseline_unavailable` regardless of `career_doc` (which will
+    be None in this case anyway, since a failed fetch never produces a
+    document). This check comes before the `career_doc is None` check
+    below on purpose, so the two "no data" cases stay distinguishable in
+    the output: "never had a baseline to begin with this run" is not the
+    same claim as "tried and failed this run."
     """
     if category not in CAREER_DIRECTION_LABELS:
         return CareerResult("not_applicable", None, None)
+
+    if fetch_failed:
+        return CareerResult(
+            "career_baseline_unavailable", None, CAREER_BASELINE_UNAVAILABLE_LABEL
+        )
 
     if career_doc is None:
         return CareerResult("no_data", None, None)
@@ -319,6 +363,7 @@ def build_skater_career_document(
         status = "ok"
 
     return {
+        "schema_version": CURRENT_SCHEMA_VERSION,
         "league": league,
         "player_id": player_id,
         "role": "skater",
@@ -370,6 +415,7 @@ def build_goalie_career_document(
         status = "ok"
 
     return {
+        "schema_version": CURRENT_SCHEMA_VERSION,
         "league": league,
         "player_id": player_id,
         "role": "goalie",
@@ -404,6 +450,40 @@ def _write_json(path: Path, document: dict[str, Any]) -> None:
         f.write("\n")
 
 
+@dataclass(frozen=True)
+class CareerBaselinesResult:
+    """`docs`: {player_id: career_document} for every player who has a
+    usable baseline -- freshly fetched this run, or already on disk
+    (current season, current schema_version) from an earlier run this
+    season. `failed_player_ids`: every player who has NO usable baseline
+    at all (no existing file) AND whose fetch failed this run for an
+    operational reason -- see ensure_career_baselines' docstring. A
+    player who already has a good file is NEVER in this list, even if
+    this run's fetch attempt for some OTHER player failed -- an
+    already-written baseline is never touched, let alone invalidated, by
+    a different player's failure.
+    """
+
+    docs: dict[int, dict[str, Any]]
+    failed_player_ids: list[int]
+
+
+def _existing_baseline_if_current(path: Path) -> dict[str, Any] | None:
+    """The file at `path` if it exists AND matches
+    CURRENT_SCHEMA_VERSION, else None. A stale-version file (written
+    before a breaking shape change -- see wingdex_pipeline/schema_version.py)
+    is treated exactly like a missing file: refetched below, not reused.
+    This is the one place in the pipeline where an on-disk file's own
+    content, not just its path, decides whether a fetch is skipped.
+    """
+    if not path.exists():
+        return None
+    existing = _read_json(path)
+    if existing.get("schema_version") != CURRENT_SCHEMA_VERSION:
+        return None
+    return existing
+
+
 def ensure_career_baselines(
     source: NHLSource,
     *,
@@ -412,31 +492,79 @@ def ensure_career_baselines(
     league: str = "nhl",
     current_season: str,
     fetched_at: str,
-) -> dict[int, dict[str, Any]]:
-    """{player_id: career_document} for every given player.
+) -> CareerBaselinesResult:
+    """Fetch (or reuse) a career baseline for every given player.
 
     Idempotent and cheap to call every run, same as ingest.py's
-    per-game idempotency: a player who already has a
+    per-game idempotency: a player who already has a current-schema
     data/<league>/career/{current_season}/{id}.json file is loaded from
     disk and NEVER refetched -- a career baseline is immutable WITHIN a
     season (prior, already-completed seasons don't change while
     `current_season` is still in progress), so there is no "stale career
-    file" the way there can be a stale peer table. New players (first
+    file" the way there can be a stale peer table, other than a shape
+    change (see `_existing_baseline_if_current`). New players (first
     game with this team, or a first-ever NHL callup) cost exactly one
     fetch per season. When `current_season` itself rolls over (last
     season's games are done, a new season id shows up), the directory
     for the new season simply doesn't exist yet, so every player is
     rebuilt from scratch under it -- see career_dir's docstring.
+
+    **Non-blocking against fetch failures, fail-closed against bad data
+    (owner-approved design, modeled on the real 2026-12-17 incident --
+    see docs/DATA-SOURCES.md 1.9.3).** A per-player fetch
+    (`source.get_*_rows_for_player`) can fail for a purely operational
+    reason -- the live API rejecting requests, a connection error,
+    http.py's own circuit breaker or call budget tripping, or (in
+    tests/dev against `--source fixtures`) a missing fixture file. That
+    must not block every OTHER player's data from publishing, or the
+    whole site goes stale over one broken endpoint. So ONLY the fetch
+    call itself is caught; the failure is recorded in
+    `failed_player_ids` and the loop moves on to the next player.
+
+    Everything AFTER a successful fetch -- building the document
+    (`build_*_career_document`, which can itself raise, e.g. if two
+    reports disagree about which seasons a player has) and validating it
+    against the schema -- is deliberately left OUTSIDE that catch. That
+    is "we got a response, but it's wrong/changed/corrupt," a different
+    class of problem that must still fail closed (propagate, abort the
+    run). Only "couldn't get the data" degrades gracefully; "got bad
+    data" never does.
+
+    A circuit breaker (`CAREER_FETCH_CIRCUIT_BREAKER_THRESHOLD`
+    consecutive fetch failures, shared across skaters and goalies since
+    they usually share a root cause -- the same host/report family) stops
+    this function from attempting any further NEW fetches for the rest of
+    this call once it's clear something is systematically broken, not
+    just one unlucky player -- every remaining player without an
+    existing file is marked failed without spending a live call on them.
     """
     docs: dict[int, dict[str, Any]] = {}
+    failed: list[int] = []
+    consecutive_failures = 0
+    circuit_open = False
 
     for player_id in skater_player_ids:
         path = career_doc_path(league, current_season, player_id)
-        if path.exists():
-            docs[player_id] = _read_json(path)
+        existing = _existing_baseline_if_current(path)
+        if existing is not None:
+            docs[player_id] = existing
             continue
-        summary_fetched = source.get_skater_summary_rows_for_player(player_id)
-        realtime_fetched = source.get_skater_realtime_rows_for_player(player_id)
+        if circuit_open:
+            failed.append(player_id)
+            continue
+        try:
+            summary_fetched = source.get_skater_summary_rows_for_player(player_id)
+            realtime_fetched = source.get_skater_realtime_rows_for_player(player_id)
+        except Exception:
+            # Deliberately broad, but deliberately scoped to ONLY this
+            # fetch call -- see the "non-blocking vs. fail-closed"
+            # section of the docstring above. Anything from here down
+            # (build/validate/write) is NOT inside this except clause.
+            consecutive_failures += 1
+            failed.append(player_id)
+            if consecutive_failures >= CAREER_FETCH_CIRCUIT_BREAKER_THRESHOLD:
+                circuit_open = True
+            continue
         doc = build_skater_career_document(
             summary_fetched,
             realtime_fetched,
@@ -448,13 +576,25 @@ def ensure_career_baselines(
         validate_document(doc, "career_baseline.schema.json")
         _write_json(path, doc)
         docs[player_id] = doc
+        consecutive_failures = 0
 
     for player_id in goalie_player_ids:
         path = career_doc_path(league, current_season, player_id)
-        if path.exists():
-            docs[player_id] = _read_json(path)
+        existing = _existing_baseline_if_current(path)
+        if existing is not None:
+            docs[player_id] = existing
             continue
-        summary_fetched = source.get_goalie_summary_rows_for_player(player_id)
+        if circuit_open:
+            failed.append(player_id)
+            continue
+        try:
+            summary_fetched = source.get_goalie_summary_rows_for_player(player_id)
+        except Exception:
+            consecutive_failures += 1
+            failed.append(player_id)
+            if consecutive_failures >= CAREER_FETCH_CIRCUIT_BREAKER_THRESHOLD:
+                circuit_open = True
+            continue
         doc = build_goalie_career_document(
             summary_fetched,
             league=league,
@@ -465,8 +605,9 @@ def ensure_career_baselines(
         validate_document(doc, "career_baseline.schema.json")
         _write_json(path, doc)
         docs[player_id] = doc
+        consecutive_failures = 0
 
-    return docs
+    return CareerBaselinesResult(docs=docs, failed_player_ids=failed)
 
 
 def load_existing_career_baselines(

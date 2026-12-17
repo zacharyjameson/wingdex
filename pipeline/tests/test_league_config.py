@@ -66,11 +66,19 @@ def test_giveaway_takeaway_stat_is_not_rankable_and_flagged_scorer_dependent() -
     assert gt["comparability"] == "scorer_dependent"
 
 
-def test_hits_blocks_stat_is_flagged_activity_not_production() -> None:
+def test_hits_and_blocked_shots_stats_are_flagged_activity_not_production() -> None:
+    # Split into two separately-ranked stats (2026-12-17 change) rather
+    # than one combined hits_blocks_per_60 -- "hits a lot" and "blocks a
+    # lot" are different roles a combined number blurred together.
     defs = {d["key"]: d for d in stat_definitions("nhl")}
-    hb = defs["hits_blocks_per_60"]
-    assert hb["category"] == "activity"
-    assert hb["rankable"] is True  # rankable as activity, not as "quality"
+    hits = defs["hits_per_60"]
+    blocks = defs["blocked_shots_per_60"]
+    assert hits["category"] == "activity"
+    assert hits["rankable"] is True  # rankable as activity, not as "quality"
+    assert "scorer" in hits["caveat"]
+    assert blocks["category"] == "activity"
+    assert blocks["rankable"] is True
+    assert "team" in blocks["caveat"]
 
 
 def test_save_pct_is_headline_and_gaa_is_secondary() -> None:

@@ -7,6 +7,7 @@ import pytest
 
 from wingdex_pipeline.io_paths import career_doc_path
 from wingdex_pipeline.metrics.career import (
+    CAREER_FETCH_CIRCUIT_BREAKER_THRESHOLD,
     CAREER_MIN_PRIOR_GAMES,
     CAREER_MIN_PRIOR_SHOTS_AGAINST,
     CAREER_MIN_PRIOR_TOI_SECONDS,
@@ -21,6 +22,8 @@ from wingdex_pipeline.metrics.career import (
 )
 from wingdex_pipeline.metrics.rates import GOALIE_RATE_SPECS, SKATER_RATE_SPECS
 from wingdex_pipeline.metrics.trend import NoiseEstimate
+from wingdex_pipeline.schema_validate import SchemaValidationError
+from wingdex_pipeline.schema_version import CURRENT_SCHEMA_VERSION
 from wingdex_pipeline.sources.nhl import FetchedStatsRows
 
 CURRENT_SEASON = "20262027"
@@ -427,8 +430,8 @@ class TestClassifyCareerDirection:
     def test_baseline_missing_for_this_stat_key_is_no_data(self) -> None:
         result = classify_career_direction(
             category="activity",
-            stat_key="hits_blocks_per_60",  # not in _OK_CAREER_SKATER's baselines
-            spec=SKATER_RATE_SPECS["hits_blocks_per_60"],
+            stat_key="hits_per_60",  # not in _OK_CAREER_SKATER's baselines
+            spec=SKATER_RATE_SPECS["hits_per_60"],
             season_value=5.0,
             season_noise=self._POWERED_SEASON_NOISE,
             career_doc=self._OK_CAREER_SKATER,
@@ -589,13 +592,13 @@ class TestClassifyCareerDirection:
             "prior_seasons_included": [20252026],
             "prior_games": 200,
             "baselines": {
-                "hits_blocks_per_60": {"value": 3.0, "numerator_sum": 1000.0, "denominator_sum": 720000.0},
+                "hits_per_60": {"value": 3.0, "numerator_sum": 1000.0, "denominator_sum": 720000.0},
             },
         }
         result = classify_career_direction(
             category="activity",
-            stat_key="hits_blocks_per_60",
-            spec=SKATER_RATE_SPECS["hits_blocks_per_60"],
+            stat_key="hits_per_60",
+            spec=SKATER_RATE_SPECS["hits_per_60"],
             season_value=10.0,
             season_noise=self._POWERED_SEASON_NOISE,
             career_doc=career_doc,
@@ -652,20 +655,22 @@ class TestEnsureCareerBaselines:
             def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
                 raise AssertionError("not a goalie")
 
-        docs = ensure_career_baselines(
+        result = ensure_career_baselines(
             StubSource(),
             skater_player_ids=[100],
             goalie_player_ids=[],
             current_season=CURRENT_SEASON,
             fetched_at="2026-12-16T00:00:00+00:00",
         )
-        assert docs[100]["status"] == "ok"
+        assert result.docs[100]["status"] == "ok"
+        assert result.failed_player_ids == []
         assert career_doc_path("nhl", CURRENT_SEASON, 100).exists()
 
     def test_existing_file_is_never_refetched(self, tmp_data_dir: Path) -> None:
         path = career_doc_path("nhl", CURRENT_SEASON, 200)
         path.parent.mkdir(parents=True, exist_ok=True)
         existing = {
+            "schema_version": CURRENT_SCHEMA_VERSION,
             "league": "nhl",
             "player_id": 200,
             "role": "skater",
@@ -701,14 +706,81 @@ class TestEnsureCareerBaselines:
             def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
                 raise AssertionError("should never be called for an already-fetched player")
 
-        docs = ensure_career_baselines(
+        result = ensure_career_baselines(
             ExplodingSource(),
             skater_player_ids=[200],
             goalie_player_ids=[],
             current_season=CURRENT_SEASON,
             fetched_at="2026-12-16T00:00:00+00:00",
         )
-        assert docs[200]["generated_at"] == "2026-01-01T00:00:00+00:00"
+        assert result.docs[200]["generated_at"] == "2026-01-01T00:00:00+00:00"
+        assert result.failed_player_ids == []
+
+    def test_existing_file_with_stale_schema_version_is_refetched(
+        self, tmp_data_dir: Path
+    ) -> None:
+        # The flip side of "never refetch an existing file": a file
+        # written under an OLDER schema_version (e.g. from before the
+        # hits_blocks_per_60 split -- see wingdex_pipeline/schema_version.py)
+        # must be treated exactly like a missing file, not silently
+        # reused with stale baseline keys.
+        path = career_doc_path("nhl", CURRENT_SEASON, 250)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stale = {
+            "schema_version": CURRENT_SCHEMA_VERSION - 1,
+            "league": "nhl",
+            "player_id": 250,
+            "role": "skater",
+            "current_season_excluded": CURRENT_SEASON,
+            "prior_seasons_included": [20252026],
+            "status": "ok",
+            "prior_games": 82,
+            "prior_toi_seconds": 70000,
+            "prior_shots_against": None,
+            "baselines": {
+                "points_per_60": {"value": 2.0, "numerator_sum": 100.0, "denominator_sum": 180000.0}
+            },
+            "sources": [
+                {
+                    "report": "skater_summary",
+                    "source_endpoint": "https://api.nhle.com/stats/rest/en/skater/summary",
+                    "fetched_at": "2026-01-01T00:00:00+00:00",
+                    "raw_response_hash": "0" * 64,
+                }
+            ],
+            "generated_at": "2026-01-01T00:00:00+00:00",
+        }
+        with path.open("w", encoding="utf-8") as f:
+            json.dump(stale, f)
+
+        class StubSource:
+            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                return _fetched(
+                    [
+                        _skater_summary_row(
+                            20252026, games_played=82, toi_per_game=1000.0, points=60, shots=150
+                        )
+                    ]
+                )
+
+            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                return _fetched(
+                    [_skater_realtime_row(20252026, hits=40, blocked_shots=20)],
+                    endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
+                )
+
+            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                raise AssertionError("not a goalie")
+
+        result = ensure_career_baselines(
+            StubSource(),
+            skater_player_ids=[250],
+            goalie_player_ids=[],
+            current_season=CURRENT_SEASON,
+            fetched_at="2026-12-17T00:00:00+00:00",
+        )
+        assert result.docs[250]["schema_version"] == CURRENT_SCHEMA_VERSION
+        assert result.docs[250]["generated_at"] == "2026-12-17T00:00:00+00:00"  # refetched, not reused
 
     def test_baseline_as_of_one_season_is_rebuilt_when_season_rolls_over(
         self, tmp_data_dir: Path
@@ -757,7 +829,7 @@ class TestEnsureCareerBaselines:
             json.loads(career_doc_path("nhl", "20262027", 400).read_text())["prior_seasons_included"]
         )
 
-        docs = ensure_career_baselines(
+        result = ensure_career_baselines(
             source,
             skater_player_ids=[400],
             goalie_player_ids=[],
@@ -766,67 +838,289 @@ class TestEnsureCareerBaselines:
         )
         assert source.calls == 2  # fetched again -- not reused from the old season's file
         assert career_doc_path("nhl", "20272028", 400).exists()
-        assert docs[400]["generated_at"] == "2027-10-08T00:00:00+00:00"
+        assert result.docs[400]["generated_at"] == "2027-10-08T00:00:00+00:00"
         # Last season's snapshot is left alone, not deleted (regenerable,
         # gitignored, never committed -- see career_dir's docstring).
         assert career_doc_path("nhl", "20262027", 400).exists()
 
 
-class TestEnsureCareerBaselinesFailsClosed:
-    """Same "fail closed, keep last good data" property as peers.py (see
-    test_peers.py's TestRefreshLeaguePeersFailsClosed and README
-    "Nightly automation and deployment"): a career baseline is written
-    per-player, inside a loop, and `ensure_career_baselines` validates
-    before writing each one -- so if player B's fetch fails after player
-    A's already succeeded, player A's file is still a fully valid,
-    already-written document (never rolled back or half-written), and
-    the exception simply propagates up to whoever called this, which
-    (in compute_and_write_player_metrics) happens BEFORE any player doc
-    is written at all this run.
+def _ok_skater_fetch(player_id: int) -> tuple[FetchedStatsRows, FetchedStatsRows]:
+    return (
+        _fetched(
+            [_skater_summary_row(20252026, games_played=82, toi_per_game=1000.0, points=60, shots=150)]
+        ),
+        _fetched(
+            [_skater_realtime_row(20252026, hits=40, blocked_shots=20)],
+            endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
+        ),
+    )
+
+
+class TestEnsureCareerBaselinesNonBlockingFetchFailures:
+    """Owner-approved design (2026-12-17 review, modeled on the real
+    docs/DATA-SOURCES.md 1.9.3 incident): a per-player FETCH failure
+    (network/API) is non-blocking -- it's recorded in
+    CareerBaselinesResult.failed_player_ids and the run continues to the
+    NEXT player, never raising. Only "couldn't get the data" degrades
+    like this; see TestEnsureCareerBaselinesFailClosedOnBadData below for
+    the other half (a response we DID get, but that's wrong/corrupt,
+    still fails closed).
     """
 
-    def test_earlier_players_successful_write_survives_a_later_players_failure(
+    def test_a_single_players_fetch_failure_does_not_block_the_others(
         self, tmp_data_dir: Path
     ) -> None:
-        class FailsOnSecondPlayerSource:
+        class FailsOnOnePlayerSource:
             def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
                 if player_id == 501:
                     raise RuntimeError("simulated upstream failure for player 501")
+                return _ok_skater_fetch(player_id)[0]
+
+            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                return _ok_skater_fetch(player_id)[1]
+
+            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                raise AssertionError("not a goalie")
+
+        result = ensure_career_baselines(
+            FailsOnOnePlayerSource(),
+            skater_player_ids=[500, 501, 502],
+            goalie_player_ids=[],
+            current_season=CURRENT_SEASON,
+            fetched_at="2026-12-16T00:00:00+00:00",
+        )
+
+        # No exception -- the run completes and publishes everyone it can.
+        assert result.failed_player_ids == [501]
+        assert set(result.docs) == {500, 502}
+        # 500 and 502 (the loop does NOT stop at the first failure) both
+        # got real, valid, written files.
+        for player_id in (500, 502):
+            assert career_doc_path("nhl", CURRENT_SEASON, player_id).exists()
+            written = json.loads(career_doc_path("nhl", CURRENT_SEASON, player_id).read_text())
+            assert written["status"] == "ok"
+        # 501 (the failure) has no file at all -- not a corrupt partial one.
+        assert not career_doc_path("nhl", CURRENT_SEASON, 501).exists()
+
+    def test_circuit_breaker_stops_spending_live_calls_once_something_is_systemically_broken(
+        self, tmp_data_dir: Path
+    ) -> None:
+        # Models the real 2026-12-17 incident: EVERY player's career
+        # fetch fails the same way (a non-retryable 400, here simulated
+        # as a plain exception). Without a breaker, this would cost one
+        # live call per new player, every run, for no benefit. With it,
+        # calls stop after CAREER_FETCH_CIRCUIT_BREAKER_THRESHOLD
+        # consecutive failures.
+        class AlwaysFailsSource:
+            def __init__(self) -> None:
+                self.call_count = 0
+
+            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                self.call_count += 1
+                raise RuntimeError("simulated systemic failure (e.g. a 400 from stats/rest)")
+
+            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                raise AssertionError("summary fails first; realtime should never be reached")
+
+            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                raise AssertionError("not a goalie")
+
+        source = AlwaysFailsSource()
+        player_ids = list(range(600, 610))  # 10 players, well past the threshold
+        result = ensure_career_baselines(
+            source,
+            skater_player_ids=player_ids,
+            goalie_player_ids=[],
+            current_season=CURRENT_SEASON,
+            fetched_at="2026-12-16T00:00:00+00:00",
+        )
+
+        # Every player ends up marked failed (none has a baseline)...
+        assert result.failed_player_ids == player_ids
+        assert result.docs == {}
+        # ...but the source was only actually CALLED up through the
+        # breaker threshold, not once per player.
+        assert source.call_count == CAREER_FETCH_CIRCUIT_BREAKER_THRESHOLD
+
+    def test_circuit_breaker_is_shared_across_skaters_and_goalies(self, tmp_data_dir: Path) -> None:
+        # The breaker trips on the skaters and must carry over into the
+        # goalie loop too -- a systemically broken host doesn't care
+        # which report family it's asked for.
+        class AlwaysFailsSource:
+            def __init__(self) -> None:
+                self.goalie_call_count = 0
+
+            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                raise RuntimeError("simulated systemic failure")
+
+            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                raise AssertionError("summary fails first")
+
+            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                self.goalie_call_count += 1
+                raise RuntimeError("should not even be reached once breaker is open")
+
+        source = AlwaysFailsSource()
+        result = ensure_career_baselines(
+            source,
+            skater_player_ids=[700, 701, 702],
+            goalie_player_ids=[800, 801],
+            current_season=CURRENT_SEASON,
+            fetched_at="2026-12-16T00:00:00+00:00",
+        )
+        assert set(result.failed_player_ids) == {700, 701, 702, 800, 801}
+        # The breaker already opened during the skaters (3 consecutive
+        # failures, matching CAREER_FETCH_CIRCUIT_BREAKER_THRESHOLD), so
+        # neither goalie ever reaches the source at all.
+        assert source.goalie_call_count == 0
+
+    def test_player_with_existing_baseline_is_unaffected_by_another_players_failure(
+        self, tmp_data_dir: Path
+    ) -> None:
+        # The "keep existing good data" guarantee: player 900 already
+        # has a valid, current-schema baseline on disk. Player 901's
+        # fetch fails this run. 900 must come back exactly as it was --
+        # never refetched, never marked failed, never touched -- and the
+        # run still succeeds for everyone else.
+        existing_path = career_doc_path("nhl", CURRENT_SEASON, 900)
+        existing_path.parent.mkdir(parents=True, exist_ok=True)
+        existing_doc = {
+            "schema_version": CURRENT_SCHEMA_VERSION,
+            "league": "nhl",
+            "player_id": 900,
+            "role": "skater",
+            "current_season_excluded": CURRENT_SEASON,
+            "prior_seasons_included": [20252026],
+            "status": "ok",
+            "prior_games": 82,
+            "prior_toi_seconds": 70000,
+            "prior_shots_against": None,
+            "baselines": {
+                "points_per_60": {"value": 2.0, "numerator_sum": 100.0, "denominator_sum": 180000.0}
+            },
+            "sources": [
+                {
+                    "report": "skater_summary",
+                    "source_endpoint": "https://api.nhle.com/stats/rest/en/skater/summary",
+                    "fetched_at": "2026-01-01T00:00:00+00:00",
+                    "raw_response_hash": "0" * 64,
+                }
+            ],
+            "generated_at": "2026-01-01T00:00:00+00:00",
+        }
+        with existing_path.open("w", encoding="utf-8") as f:
+            json.dump(existing_doc, f)
+
+        class FailsOnNewPlayerSource:
+            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                if player_id == 900:
+                    raise AssertionError("900 already has a file -- must never be fetched")
+                raise RuntimeError("simulated upstream failure for player 901")
+
+            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                raise AssertionError("900 already has a file -- must never be fetched")
+
+            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                raise AssertionError("not a goalie")
+
+        result = ensure_career_baselines(
+            FailsOnNewPlayerSource(),
+            skater_player_ids=[900, 901],
+            goalie_player_ids=[],
+            current_season=CURRENT_SEASON,
+            fetched_at="2026-12-16T00:00:00+00:00",
+        )
+
+        assert result.docs[900] == existing_doc
+        assert 900 not in result.failed_player_ids
+        assert result.failed_player_ids == [901]
+
+
+class TestEnsureCareerBaselinesFailClosedOnBadData:
+    """The other half of the design: once a fetch SUCCEEDS, anything
+    that goes wrong afterward -- the two reports disagreeing about which
+    seasons a player has (build_skater_career_document's own ValueError),
+    or a document that fails schema validation -- means we GOT a
+    response but it's wrong, changed, or corrupt. That must still fail
+    closed (propagate, abort the run), never be swallowed as if it were
+    a transient network blip.
+    """
+
+    def test_mismatched_summary_and_realtime_seasons_still_raises(self, tmp_data_dir: Path) -> None:
+        class MismatchedReportsSource:
+            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
                 return _fetched(
-                    [
-                        _skater_summary_row(
-                            20252026, games_played=82, toi_per_game=1000.0, points=60, shots=150
-                        )
-                    ]
+                    [_skater_summary_row(20252026, games_played=82, toi_per_game=800.0, points=40, shots=120)]
+                )
+
+            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                # Deliberately empty -- the season present in summary is
+                # missing from realtime, the real shape mismatch
+                # build_skater_career_document guards against.
+                return _fetched([], endpoint="https://api.nhle.com/stats/rest/en/skater/realtime")
+
+            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                raise AssertionError("not a goalie")
+
+        with pytest.raises(ValueError, match="skater/realtime"):
+            ensure_career_baselines(
+                MismatchedReportsSource(),
+                skater_player_ids=[1000],
+                goalie_player_ids=[],
+                current_season=CURRENT_SEASON,
+                fetched_at="2026-12-16T00:00:00+00:00",
+            )
+        # Fails closed: no file written for the bad response, and this
+        # exception type (ValueError, not caught by the fetch-only
+        # except block) propagates all the way out rather than being
+        # recorded as a mere "failed_player_ids" entry.
+        assert not career_doc_path("nhl", CURRENT_SEASON, 1000).exists()
+
+    def test_a_document_that_fails_schema_validation_still_raises(self, tmp_data_dir: Path) -> None:
+        # A successful fetch that somehow produces a document violating
+        # its own schema (e.g. a future bug, or a shape change this
+        # pipeline's parsing hasn't caught up with) must not be silently
+        # treated as "fetch failed" -- it's "got data, but it's wrong."
+        class ShapeChangedSource:
+            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+                # Missing "shots" -- build_skater_career_document itself
+                # tolerates this (defaults to 0 via `.get(...) or 0`),
+                # so instead we directly corrupt what's on the far side
+                # of the fetch boundary: monkeypatch validate_document to
+                # simulate a real schema mismatch without having to
+                # construct one from this module's own builder.
+                return _fetched(
+                    [_skater_summary_row(20252026, games_played=82, toi_per_game=800.0, points=40, shots=120)]
                 )
 
             def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
                 return _fetched(
-                    [_skater_realtime_row(20252026, hits=40, blocked_shots=20)],
+                    [_skater_realtime_row(20252026, hits=20, blocked_shots=10)],
                     endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
                 )
 
             def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
                 raise AssertionError("not a goalie")
 
-        with pytest.raises(RuntimeError, match="simulated upstream failure for player 501"):
-            ensure_career_baselines(
-                FailsOnSecondPlayerSource(),
-                skater_player_ids=[500, 501, 502],
-                goalie_player_ids=[],
-                current_season=CURRENT_SEASON,
-                fetched_at="2026-12-16T00:00:00+00:00",
-            )
+        import wingdex_pipeline.metrics.career as career_module
 
-        # Player 500 was fetched and written before 501 blew up --
-        # that file is real, valid data, not something to roll back.
-        assert career_doc_path("nhl", CURRENT_SEASON, 500).exists()
-        written = json.loads(career_doc_path("nhl", CURRENT_SEASON, 500).read_text())
-        assert written["status"] == "ok"
-        # 501 (the failure) and 502 (never reached) have no file at all --
-        # not a corrupt partial one.
-        assert not career_doc_path("nhl", CURRENT_SEASON, 501).exists()
-        assert not career_doc_path("nhl", CURRENT_SEASON, 502).exists()
+        def _always_fails_validation(instance: dict, schema_filename: str) -> None:
+            raise SchemaValidationError(f"{schema_filename}: simulated validation failure")
+
+        original = career_module.validate_document
+        career_module.validate_document = _always_fails_validation
+        try:
+            with pytest.raises(SchemaValidationError):
+                ensure_career_baselines(
+                    ShapeChangedSource(),
+                    skater_player_ids=[1001],
+                    goalie_player_ids=[],
+                    current_season=CURRENT_SEASON,
+                    fetched_at="2026-12-16T00:00:00+00:00",
+                )
+        finally:
+            career_module.validate_document = original
+        assert not career_doc_path("nhl", CURRENT_SEASON, 1001).exists()
 
 
 class TestLoadExistingCareerBaselines:

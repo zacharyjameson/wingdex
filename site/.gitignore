@@ -1,0 +1,4 @@
+# build output / tooling -- never commit generated site output
+dist/
+.astro/
+node_modules/

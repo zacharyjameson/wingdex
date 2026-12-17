@@ -1,0 +1,112 @@
+---
+import type { StyleEntry } from "../types/player.js";
+import type { ResolvedStyle } from "../lib/format/style.js";
+import { ordinal } from "../lib/format/percentileTier.js";
+
+export interface Props {
+  style: StyleEntry;
+  resolved: ResolvedStyle;
+  scopeLabel: string; // "season" | "last 10"
+}
+const { style, resolved, scopeLabel } = Astro.props;
+
+const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
+  { key: "offense", label: "Offense (points/60)" },
+  { key: "shots", label: "Shot volume (shots/60)" },
+  { key: "hits", label: "Physical (hits/60)" },
+  { key: "blocks", label: "Shot-blocking (blocks/60)" },
+];
+---
+<div class="style-block">
+  <p class="style-label">
+    <strong>{resolved.label}</strong> <span class="scope">({scopeLabel})</span>
+  </p>
+  {
+    resolved.description && (
+      <details class="caveat">
+        <summary>why this label</summary>
+        <p>{resolved.description}</p>
+      </details>
+    )
+  }
+  {
+    resolved.active && (
+      <ul class="axes">
+        {AXES.map(({ key, label }) => {
+          const value = style.axes[key];
+          return (
+            <li>
+              <span class="axis-label">{label}</span>
+              {value === null ? (
+                <span class="axis-value">no data</span>
+              ) : (
+                <>
+                  <div class="bar-track" role="img" aria-label={`${label}: ${ordinal(value)} percentile`}>
+                    <div class="bar-fill" style={`width: ${value}%`} />
+                  </div>
+                  <span class="axis-value">{ordinal(value)} pct</span>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    )
+  }
+  {
+    resolved.active && style.relative_plus_minus_per_60 !== null && (
+      <p class="rel-plusminus">
+        On-ice goal differential vs. teammates over the same games:{" "}
+        {style.relative_plus_minus_per_60 > 0 ? "+" : ""}
+        {style.relative_plus_minus_per_60.toFixed(2)} goals/60. Reflects teammates and goaltending too, not
+        just this player.
+      </p>
+    )
+  }
+</div>
+
+<style>
+  .style-block {
+    margin: 0.5rem 0 1rem;
+  }
+  .style-label .scope {
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+  .axes {
+    list-style: none;
+    margin: 0.5rem 0;
+    padding: 0;
+  }
+  .axes li {
+    display: grid;
+    grid-template-columns: 11rem 1fr 4.5rem;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
+    font-size: 0.85rem;
+  }
+  .bar-track {
+    background: var(--color-chip-bg);
+    border-radius: 3px;
+    height: 0.6rem;
+    overflow: hidden;
+  }
+  .bar-fill {
+    background: var(--color-accent);
+    height: 100%;
+  }
+  .axis-value {
+    text-align: right;
+    color: var(--color-text-muted);
+  }
+  .rel-plusminus {
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+  }
+  @media (max-width: 30rem) {
+    .axes li {
+      grid-template-columns: 7rem 1fr 4rem;
+    }
+  }
+</style>

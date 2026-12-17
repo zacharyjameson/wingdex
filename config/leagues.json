@@ -31,6 +31,7 @@
           "category": "production",
           "rankable": true,
           "higher_is_better": true,
+          "headline": true,
           "min_sample_key": "skater_toi_seconds",
           "caveat": "Includes power-play time. A player who gets heavy power-play minutes will look better on this stat than his 5-on-5 play alone would suggest -- it measures total offensive output per minute played, not 5v5 skill in isolation."
         },
@@ -45,14 +46,24 @@
           "caveat": null
         },
         {
-          "key": "hits_blocks_per_60",
-          "label": "Hits + blocked shots per 60 minutes",
+          "key": "hits_per_60",
+          "label": "Hits per 60 minutes",
           "applies_to": "forward_defense",
           "category": "activity",
           "rankable": true,
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
-          "caveat": "A style/activity indicator, not a quality ranking. A high rate reflects a physical, engaged role, not necessarily a more effective player -- some very good players post low numbers here because they play a positional, low-contact game."
+          "caveat": "A style/activity indicator, not a quality ranking. Hit counts are recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building -- fine to track for one player over time, less reliable to compare precisely across players on different teams. A high rate reflects a physical, engaged role, not necessarily a more effective player."
+        },
+        {
+          "key": "blocked_shots_per_60",
+          "label": "Blocked shots per 60 minutes",
+          "applies_to": "forward_defense",
+          "category": "activity",
+          "rankable": true,
+          "higher_is_better": true,
+          "min_sample_key": "skater_toi_seconds",
+          "caveat": "A style/activity indicator, not a quality ranking. Partly reflects how much a player's own team spends defending (more pucks to block when your team is hemmed in) as well as his own willingness to get in front of shots, so it isn't purely an individual skill number -- a team effect, not just a player one. A high rate is not necessarily better defensive play on its own."
         },
         {
           "key": "giveaway_takeaway_diff",

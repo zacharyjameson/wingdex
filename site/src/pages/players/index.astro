@@ -1,0 +1,57 @@
+---
+import Layout from "../../components/Layout.astro";
+import { loadPlayers } from "../../lib/data/loadPlayers.js";
+import { latestGeneratedAt } from "../../lib/format/lastUpdated.js";
+import { playerHref } from "../../lib/urls.js";
+import type { PositionGroup } from "../../types/player.js";
+
+const players = loadPlayers();
+const lastUpdated = latestGeneratedAt(players);
+
+const GROUPS: Array<{ key: PositionGroup; label: string }> = [
+  { key: "forward", label: "Forwards" },
+  { key: "defense", label: "Defense" },
+  { key: "goalie", label: "Goalies" },
+];
+---
+<Layout title="Players" lastUpdated={lastUpdated}>
+  <h1>Players</h1>
+  {
+    GROUPS.map(({ key, label }) => {
+      const group = players.filter((p) => p.position_group === key);
+      return (
+        <section>
+          <h2>{label}</h2>
+          {group.length === 0 ? (
+            <p class="empty">No players yet.</p>
+          ) : (
+            <ul class="player-list">
+              {group.map((p) => (
+                <li>
+                  <a href={playerHref(p.player_id)}>{p.name}</a>{" "}
+                  <span class="position">({p.position})</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      );
+    })
+  }
+</Layout>
+
+<style>
+  .player-list {
+    padding-left: 1.1rem;
+  }
+  .player-list li {
+    margin: 0.3rem 0;
+  }
+  .position {
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+  }
+  .empty {
+    color: var(--color-text-muted);
+  }
+</style>
