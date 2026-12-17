@@ -2,7 +2,7 @@
 // runtime logic) -- ajv is what actually enforces the shape at build time;
 // these types just give the templates type-checking against that same
 // shape. If the schema changes, update this file and bump
-// SUPPORTED_PLAYER_SCHEMA_VERSION in lib/schemaVersion.ts in the same commit.
+// SUPPORTED_SCHEMA_VERSION in lib/schemaVersion.ts in the same commit.
 
 export type PositionGroup = "forward" | "defense" | "goalie";
 export type Role = "skater" | "goalie";
@@ -120,6 +120,13 @@ export interface MinSample {
   actual: number;
 }
 
+export interface Last10Window {
+  games_count: number;
+  start_date: string | null;
+  end_date: string | null;
+  is_full_window: boolean;
+}
+
 export interface HeadlineForm {
   stat_key: string;
   stat_label: string;
@@ -142,6 +149,7 @@ export interface PlayerDoc {
   games_played_with_team: number;
   meets_min_sample: boolean;
   min_sample: MinSample;
+  last10_window: Last10Window;
   generated_at: string;
   stats: StatEntry[];
   style: { season: StyleEntry; last10: StyleEntry };

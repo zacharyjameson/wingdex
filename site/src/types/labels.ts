@@ -9,7 +9,18 @@ export interface FormScopeLabels {
   ice_cold: TagText;
 }
 
+export interface Per60DetailText {
+  label_prefix: string;
+  explainer: string;
+}
+
+export interface HomeText {
+  no_flags_text: string;
+}
+
 export interface LabelsDoc {
+  per60_detail: Per60DetailText;
+  home: HomeText;
   headline: {
     points_per_60: TagText;
     save_pct: TagText;

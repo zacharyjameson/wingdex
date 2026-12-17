@@ -1,0 +1,83 @@
+---
+// Home page form highlight list: every name links to the player page.
+// Shows the EXISTING tag (resolved from config/labels.json) plus which
+// scope it's about ("last 10" / "season") -- no new classification, no
+// new text beyond what the player page itself already shows for this
+// exact tag. An explicit empty state is required (never omit the
+// section, never render filler) -- see data/schema/team_summary.schema.json.
+import { playerHref } from "../lib/urls.js";
+
+export interface FormListItem {
+  playerId: number;
+  name: string;
+  position: string;
+  scopeLabel: "last 10" | "season";
+  tagLabel: string;
+  tone: "hot" | "cold";
+}
+
+export interface Props {
+  title: string;
+  items: FormListItem[];
+  emptyText: string;
+}
+const { title, items, emptyText } = Astro.props;
+---
+<section class="form-list">
+  <h3>{title}</h3>
+  {
+    items.length === 0 ? (
+      <p class="empty">{emptyText}</p>
+    ) : (
+      <ul>
+        {items.map((item) => (
+          <li>
+            <a href={playerHref(item.playerId)}>
+              <span class="name">{item.name}</span>
+              <span class="pos">{item.position}</span>
+            </a>
+            <span class="chip" data-tone={item.tone}>
+              {item.tagLabel} <span class="scope">({item.scopeLabel})</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+</section>
+
+<style>
+  .form-list h3 {
+    font-size: 0.95rem;
+    margin: 0 0 0.4rem;
+  }
+  .form-list ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .form-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0;
+  }
+  .form-list a {
+    text-decoration: none;
+    display: flex;
+    gap: 0.4rem;
+    align-items: baseline;
+  }
+  .pos {
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
+  .scope {
+    font-weight: 400;
+  }
+  .empty {
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+  }
+</style>

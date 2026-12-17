@@ -8,6 +8,8 @@ import { loadLabels } from "../../lib/data/loadLabels.js";
 import { describeMinSample } from "../../lib/format/minSample.js";
 import { resolveFormChip } from "../../lib/format/form.js";
 import { resolveStyle } from "../../lib/format/style.js";
+import { describeLast10Window } from "../../lib/format/last10Window.js";
+import { perGameStatPairs, nonPerGameStats } from "../../lib/format/perGameStats.js";
 
 export function getStaticPaths() {
   const players = loadPlayers();
@@ -30,6 +32,10 @@ const last10Style = resolveStyle(player.style.last10, labels);
 const teamNote = player.multi_team_season
   ? `Traded this season -- ranking uses his full-season, all-teams total; the trend and career views below are scoped to games with ${player.team.split(",").pop()} only.`
   : null;
+
+const last10WindowText = describeLast10Window(player.last10_window);
+const perGamePairs = player.role === "skater" ? perGameStatPairs(player) : [];
+const otherStats = player.role === "skater" ? nonPerGameStats(player) : player.stats;
 ---
 <Layout title={player.name} lastUpdated={player.generated_at}>
   <p class="back"><a href="../">← All players</a></p>
@@ -65,8 +71,13 @@ const teamNote = player.multi_team_season
     about 70% of peers) -- it says nothing about how big the gap is. "Last 10 games" and "vs. his career" are
     two separate comparisons against two different baselines, and are allowed to disagree.
   </p>
+  <p class="teach window-note">
+    <strong>Last 10 games</strong> always means his own last up to 10 games with this team (never the team's
+    last 10 games on the schedule, which could include games he missed) -- {last10WindowText}
+  </p>
   <div class="stats">
-    {player.stats.map((stat) => <StatRow stat={stat} labels={labels} />)}
+    {perGamePairs.map(({ perGame, per60 }) => <StatRow stat={perGame} per60={per60} labels={labels} />)}
+    {otherStats.map((stat) => <StatRow stat={stat} labels={labels} />)}
   </div>
 
   {

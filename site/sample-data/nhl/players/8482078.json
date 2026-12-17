@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8482078,
@@ -17,8 +17,56 @@
     "threshold": 9000,
     "actual": 38140
   },
-  "generated_at": "2026-12-17T16:14:01+00:00",
+  "last10_window": {
+    "games_count": 1,
+    "start_date": "2026-12-12",
+    "end_date": "2026-12-12",
+    "is_full_window": false
+  },
+  "generated_at": "2026-12-17T19:39:21+00:00",
   "stats": [
+    {
+      "key": "points_per_game",
+      "label": "Points per game",
+      "category": "production",
+      "headline": false,
+      "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
+      "comparability": null,
+      "higher_is_better": true,
+      "season_value": 0.938,
+      "status": "ranked",
+      "percentile": 83.3,
+      "trend": {
+        "rolling_value": 0.0,
+        "season_with_team_value": 0.0,
+        "rolling_games_count": 1,
+        "status": "insufficient_games",
+        "direction": null,
+        "direction_label": "not enough games yet"
+      },
+      "form": {
+        "last10": {
+          "status": "insufficient_games",
+          "tag": null,
+          "label": null
+        },
+        "season": {
+          "status": "insufficient_power",
+          "tag": null,
+          "label": null
+        }
+      },
+      "career": {
+        "status": "insufficient_power",
+        "direction": null,
+        "direction_label": "too few events to compare to his career",
+        "reason": "season_thin",
+        "career_value": 0.825,
+        "season_value_for_comparison": 0.0,
+        "prior_seasons_count": 5,
+        "prior_games": 400
+      }
+    },
     {
       "key": "points_per_60",
       "label": "Points per 60 minutes",
@@ -57,6 +105,48 @@
         "reason": "season_thin",
         "career_value": 2.722,
         "season_value_for_comparison": 0.0,
+        "prior_seasons_count": 5,
+        "prior_games": 400
+      }
+    },
+    {
+      "key": "shots_per_game",
+      "label": "Shots on goal per game",
+      "category": "production",
+      "headline": false,
+      "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
+      "comparability": null,
+      "higher_is_better": true,
+      "season_value": 2.594,
+      "status": "ranked",
+      "percentile": 83.3,
+      "trend": {
+        "rolling_value": 6.0,
+        "season_with_team_value": 6.0,
+        "rolling_games_count": 1,
+        "status": "insufficient_games",
+        "direction": null,
+        "direction_label": "not enough games yet"
+      },
+      "form": {
+        "last10": {
+          "status": "insufficient_games",
+          "tag": null,
+          "label": null
+        },
+        "season": {
+          "status": "ok",
+          "tag": null,
+          "label": null
+        }
+      },
+      "career": {
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "in line with his career norm",
+        "reason": null,
+        "career_value": 2.115,
+        "season_value_for_comparison": 6.0,
         "prior_seasons_count": 5,
         "prior_games": 400
       }
@@ -104,6 +194,48 @@
       }
     },
     {
+      "key": "hits_per_game",
+      "label": "Hits per game",
+      "category": "activity",
+      "headline": false,
+      "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally rack up fewer hits per game regardless of physicality. Hit counts are also recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
+      "comparability": null,
+      "higher_is_better": true,
+      "season_value": 0.375,
+      "status": "ranked",
+      "percentile": 16.7,
+      "trend": {
+        "rolling_value": 0.0,
+        "season_with_team_value": 0.0,
+        "rolling_games_count": 1,
+        "status": "insufficient_games",
+        "direction": null,
+        "direction_label": "not enough games yet"
+      },
+      "form": {
+        "last10": {
+          "status": "insufficient_games",
+          "tag": null,
+          "label": null
+        },
+        "season": {
+          "status": "insufficient_power",
+          "tag": null,
+          "label": null
+        }
+      },
+      "career": {
+        "status": "insufficient_power",
+        "direction": null,
+        "direction_label": "too few events to compare to his career",
+        "reason": "season_thin",
+        "career_value": 0.647,
+        "season_value_for_comparison": 0.0,
+        "prior_seasons_count": 5,
+        "prior_games": 400
+      }
+    },
+    {
       "key": "hits_per_60",
       "label": "Hits per 60 minutes",
       "category": "activity",
@@ -141,6 +273,48 @@
         "reason": "season_thin",
         "career_value": 2.136,
         "season_value_for_comparison": 0.0,
+        "prior_seasons_count": 5,
+        "prior_games": 400
+      }
+    },
+    {
+      "key": "blocked_shots_per_game",
+      "label": "Blocked shots per game",
+      "category": "activity",
+      "headline": false,
+      "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally block fewer shots per game regardless of willingness to block pucks. Partly reflects how much a player's own team spends defending, too. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
+      "comparability": null,
+      "higher_is_better": true,
+      "season_value": 0.281,
+      "status": "ranked",
+      "percentile": 16.7,
+      "trend": {
+        "rolling_value": 2.0,
+        "season_with_team_value": 2.0,
+        "rolling_games_count": 1,
+        "status": "insufficient_games",
+        "direction": null,
+        "direction_label": "not enough games yet"
+      },
+      "form": {
+        "last10": {
+          "status": "insufficient_games",
+          "tag": null,
+          "label": null
+        },
+        "season": {
+          "status": "insufficient_power",
+          "tag": null,
+          "label": null
+        }
+      },
+      "career": {
+        "status": "insufficient_power",
+        "direction": null,
+        "direction_label": "too few events to compare to his career",
+        "reason": "season_thin",
+        "career_value": 0.335,
+        "season_value_for_comparison": 2.0,
         "prior_seasons_count": 5,
         "prior_games": 400
       }

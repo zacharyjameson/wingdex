@@ -1,0 +1,86 @@
+---
+// Home page leaderboard: top 5 (or fewer), name links to the player
+// page, value + context line already fully formatted by the caller --
+// this component does NO stat logic, matching the "no analysis on the
+// home page" rule (the pipeline already sorted/floored/capped the list;
+// the site only formats and links).
+import { playerHref } from "../lib/urls.js";
+
+export interface LeaderListItem {
+  playerId: number;
+  name: string;
+  position: string;
+  displayValue: string;
+  note?: string | null;
+}
+
+export interface Props {
+  title: string;
+  items: LeaderListItem[];
+  emptyText: string;
+}
+const { title, items, emptyText } = Astro.props;
+---
+<section class="leader-list">
+  <h3>{title}</h3>
+  {
+    items.length === 0 ? (
+      <p class="empty">{emptyText}</p>
+    ) : (
+      <ol>
+        {items.map((item) => (
+          <li>
+            <a href={playerHref(item.playerId)}>
+              <span class="name">{item.name}</span>
+              <span class="pos">{item.position}</span>
+            </a>
+            <span class="value">
+              {item.displayValue}
+              {item.note && <span class="note"> ({item.note})</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+    )
+  }
+</section>
+
+<style>
+  .leader-list h3 {
+    font-size: 0.95rem;
+    margin: 0 0 0.4rem;
+  }
+  .leader-list ol {
+    list-style: decimal;
+    margin: 0;
+    padding-left: 1.4rem;
+  }
+  .leader-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.25rem 0;
+  }
+  .leader-list a {
+    text-decoration: none;
+    display: flex;
+    gap: 0.4rem;
+    align-items: baseline;
+  }
+  .pos {
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
+  .value {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .note {
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+  .empty {
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+  }
+</style>

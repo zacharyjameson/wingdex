@@ -10,8 +10,16 @@ import FormChip from "./FormChip.astro";
 export interface Props {
   stat: StatEntry;
   labels: LabelsDoc;
+  // Per-game-as-headline change (2026-12-17): when `stat` is a per-game
+  // stat, its per-60 counterpart is shown as a secondary "adjusted for
+  // ice time" line below the season value -- see config/labels.json's
+  // per60_detail text. Omitted for every other stat (the four per-60
+  // stats are never top-level rows anymore; see
+  // lib/format/perGameStats.ts) and for goalie stats (no per-game
+  // version exists for save_pct/gaa).
+  per60?: StatEntry;
 }
-const { stat, labels } = Astro.props;
+const { stat, labels, per60 } = Astro.props;
 
 const last10Chip = resolveFormChip(stat.form.last10, "last10", labels);
 const seasonChip = resolveFormChip(stat.form.season, "season", labels);
@@ -33,6 +41,24 @@ const seasonChip = resolveFormChip(stat.form.season, "season", labels);
     {stat.status === "unranked" && <span class="rank">· shown as a raw count, never ranked</span>}
     {stat.status === "no_data" && <span class="rank">· no data</span>}
   </p>
+
+  {
+    per60 && (
+      <p class="per60-detail">
+        <strong>{labels.per60_detail.label_prefix}:</strong>{" "}
+        {per60.season_value ?? "—"} per 60 minutes
+        {per60.status === "ranked" && per60.percentile !== null && (
+          <> ({ordinal(per60.percentile)} percentile)</>
+        )}
+        {per60.status === "limited_sample" && <> (limited sample, not ranked yet)</>}
+        <details class="caveat">
+          <summary>what this means</summary>
+          <p>{labels.per60_detail.explainer}</p>
+          {per60.caveat && <p>{per60.caveat}</p>}
+        </details>
+      </p>
+    )
+  }
 
   {
     (stat.caveat || stat.comparability === "scorer_dependent") && (
@@ -73,6 +99,13 @@ const seasonChip = resolveFormChip(stat.form.season, "season", labels);
   }
   .rank {
     color: var(--color-text-muted);
+  }
+  .per60-detail {
+    margin: 0.4rem 0;
+    font-size: 0.9rem;
+    color: var(--color-text-muted);
+    padding-left: 0.6rem;
+    border-left: 2px solid var(--color-border);
   }
   .trend-line {
     margin: 0.3rem 0;

@@ -1,0 +1,219 @@
+{
+  "schema_version": 5,
+  "league": "nhl",
+  "team": "DET",
+  "season": "20262027",
+  "generated_at": "2026-12-17T19:39:22+00:00",
+  "min_games_played_for_leaders": 10,
+  "leaders": {
+    "points": [
+      {
+        "player_id": 8482078,
+        "name": "Lucas Raymond",
+        "position": "L",
+        "value": 30,
+        "games_played": 32
+      },
+      {
+        "player_id": 8477429,
+        "name": "Andrew Copp",
+        "position": "C",
+        "value": 15,
+        "games_played": 32
+      },
+      {
+        "player_id": 8481523,
+        "name": "Kirby Dach",
+        "position": "C",
+        "value": 8,
+        "games_played": 31
+      },
+      {
+        "player_id": 8475279,
+        "name": "Ben Chiarot",
+        "position": "D",
+        "value": 5,
+        "games_played": 32
+      },
+      {
+        "player_id": 8481607,
+        "name": "Albert Johansson",
+        "position": "D",
+        "value": 5,
+        "games_played": 21
+      }
+    ],
+    "goals": [
+      {
+        "player_id": 8482078,
+        "name": "Lucas Raymond",
+        "position": "L",
+        "value": 12,
+        "games_played": 32
+      },
+      {
+        "player_id": 8477429,
+        "name": "Andrew Copp",
+        "position": "C",
+        "value": 7,
+        "games_played": 32
+      },
+      {
+        "player_id": 8481523,
+        "name": "Kirby Dach",
+        "position": "C",
+        "value": 2,
+        "games_played": 31
+      },
+      {
+        "player_id": 8475279,
+        "name": "Ben Chiarot",
+        "position": "D",
+        "value": 1,
+        "games_played": 32
+      },
+      {
+        "player_id": 8481607,
+        "name": "Albert Johansson",
+        "position": "D",
+        "value": 0,
+        "games_played": 21
+      }
+    ],
+    "assists": [
+      {
+        "player_id": 8482078,
+        "name": "Lucas Raymond",
+        "position": "L",
+        "value": 18,
+        "games_played": 32
+      },
+      {
+        "player_id": 8477429,
+        "name": "Andrew Copp",
+        "position": "C",
+        "value": 8,
+        "games_played": 32
+      },
+      {
+        "player_id": 8481523,
+        "name": "Kirby Dach",
+        "position": "C",
+        "value": 6,
+        "games_played": 31
+      },
+      {
+        "player_id": 8481607,
+        "name": "Albert Johansson",
+        "position": "D",
+        "value": 5,
+        "games_played": 21
+      },
+      {
+        "player_id": 8475279,
+        "name": "Ben Chiarot",
+        "position": "D",
+        "value": 4,
+        "games_played": 32
+      }
+    ],
+    "ice_time": [
+      {
+        "player_id": 8475279,
+        "name": "Ben Chiarot",
+        "position": "D",
+        "value": 1221,
+        "games_played": 32
+      },
+      {
+        "player_id": 8482078,
+        "name": "Lucas Raymond",
+        "position": "L",
+        "value": 1192,
+        "games_played": 32
+      },
+      {
+        "player_id": 8477429,
+        "name": "Andrew Copp",
+        "position": "C",
+        "value": 1141,
+        "games_played": 32
+      },
+      {
+        "player_id": 8481607,
+        "name": "Albert Johansson",
+        "position": "D",
+        "value": 1025,
+        "games_played": 21
+      },
+      {
+        "player_id": 8481523,
+        "name": "Kirby Dach",
+        "position": "C",
+        "value": 731,
+        "games_played": 31
+      }
+    ],
+    "hits": [
+      {
+        "player_id": 8481523,
+        "name": "Kirby Dach",
+        "position": "C",
+        "value": 36,
+        "games_played": 31,
+        "per_game": 1.16
+      },
+      {
+        "player_id": 8475279,
+        "name": "Ben Chiarot",
+        "position": "D",
+        "value": 32,
+        "games_played": 32,
+        "per_game": 1.0
+      },
+      {
+        "player_id": 8477429,
+        "name": "Andrew Copp",
+        "position": "C",
+        "value": 25,
+        "games_played": 32,
+        "per_game": 0.78
+      },
+      {
+        "player_id": 8482078,
+        "name": "Lucas Raymond",
+        "position": "L",
+        "value": 12,
+        "games_played": 32,
+        "per_game": 0.38
+      },
+      {
+        "player_id": 8481607,
+        "name": "Albert Johansson",
+        "position": "D",
+        "value": 8,
+        "games_played": 21,
+        "per_game": 0.38
+      }
+    ],
+    "save_pct": {
+      "min_shots_against": 250,
+      "entries": [
+        {
+          "player_id": 8480193,
+          "name": "Daniil Tarasov",
+          "position": "G",
+          "value": 0.89373,
+          "games_played": 16,
+          "shots_against": 367
+        }
+      ]
+    }
+  },
+  "form": {
+    "heating_up": [],
+    "cooling_off": [],
+    "standout_season": [],
+    "down_year": []
+  }
+}

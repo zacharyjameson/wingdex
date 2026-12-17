@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8485545,
@@ -17,7 +17,13 @@
     "threshold": 250,
     "actual": 39
   },
-  "generated_at": "2026-12-17T16:14:01+00:00",
+  "last10_window": {
+    "games_count": 1,
+    "start_date": "2026-12-12",
+    "end_date": "2026-12-12",
+    "is_full_window": false
+  },
+  "generated_at": "2026-12-17T19:39:21+00:00",
   "stats": [
     {
       "key": "save_pct",

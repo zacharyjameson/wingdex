@@ -1,0 +1,135 @@
+import { describe, it, expect } from "vitest";
+import { perGameStatPairs, nonPerGameStats, PER_GAME_STAT_ORDER } from "../src/lib/format/perGameStats.js";
+import type { PlayerDoc, StatEntry } from "../src/types/player.js";
+
+function stat(key: string, overrides: Partial<StatEntry> = {}): StatEntry {
+  return {
+    key,
+    label: key,
+    category: "production",
+    headline: key === "points_per_60",
+    caveat: null,
+    comparability: null,
+    higher_is_better: true,
+    season_value: 1,
+    status: "ranked",
+    percentile: 50,
+    trend: {
+      rolling_value: 1,
+      season_with_team_value: 1,
+      rolling_games_count: 10,
+      status: "ok",
+      direction: "no_clear_change",
+      direction_label: "no clear change",
+    },
+    form: {
+      last10: { status: "ok", tag: null, label: null },
+      season: { status: "ok", tag: null, label: null },
+    },
+    career: {
+      status: "ok",
+      direction: "no_clear_change",
+      direction_label: "in line with his career norm",
+      reason: null,
+      career_value: 1,
+      season_value_for_comparison: 1,
+      prior_seasons_count: 3,
+      prior_games: 200,
+    },
+    ...overrides,
+  };
+}
+
+function player(stats: StatEntry[]): PlayerDoc {
+  return {
+    schema_version: 5,
+    league: "nhl",
+    season: "20262027",
+    player_id: 1,
+    name: "Test Player",
+    team: "DET",
+    position: "C",
+    position_group: "forward",
+    role: "skater",
+    multi_team_season: false,
+    games_played_season_all_teams: 20,
+    games_played_with_team: 20,
+    meets_min_sample: true,
+    min_sample: { metric: "skater_toi_seconds", threshold: 9000, actual: 20000 },
+    last10_window: { games_count: 10, start_date: "2026-11-01", end_date: "2026-12-01", is_full_window: true },
+    generated_at: "2026-12-17T00:00:00Z",
+    stats,
+    style: {
+      season: {
+        status: "not_applicable",
+        archetype: null,
+        label: null,
+        axes: { offense: null, shots: null, hits: null, blocks: null },
+        toi_percentile: null,
+        relative_plus_minus_per_60: null,
+      },
+      last10: {
+        status: "not_applicable",
+        archetype: null,
+        label: null,
+        axes: { offense: null, shots: null, hits: null, blocks: null },
+        toi_percentile: null,
+        relative_plus_minus_per_60: null,
+      },
+    },
+    headline_form: null,
+  };
+}
+
+const ALL_SKATER_KEYS = [
+  "points_per_game",
+  "points_per_60",
+  "shots_per_game",
+  "shots_per_60",
+  "hits_per_game",
+  "hits_per_60",
+  "blocked_shots_per_game",
+  "blocked_shots_per_60",
+  "giveaway_takeaway_diff",
+];
+
+describe("perGameStatPairs", () => {
+  it("pairs every per-game stat with its per-60 counterpart, in order", () => {
+    const doc = player(ALL_SKATER_KEYS.map((k) => stat(k)));
+    const pairs = perGameStatPairs(doc);
+    expect(pairs.map((p) => p.perGame.key)).toEqual(PER_GAME_STAT_ORDER);
+    expect(pairs.map((p) => p.per60.key)).toEqual([
+      "points_per_60",
+      "shots_per_60",
+      "hits_per_60",
+      "blocked_shots_per_60",
+    ]);
+  });
+
+  it("each pair's per-game and per-60 status are independent, not copied", () => {
+    const doc = player([
+      stat("points_per_game", { status: "ranked", percentile: 90 }),
+      stat("points_per_60", { status: "limited_sample", percentile: null }),
+      ...ALL_SKATER_KEYS.filter((k) => k !== "points_per_game" && k !== "points_per_60").map((k) => stat(k)),
+    ]);
+    const pairs = perGameStatPairs(doc);
+    const pointsPair = pairs.find((p) => p.perGame.key === "points_per_game")!;
+    expect(pointsPair.perGame.status).toBe("ranked");
+    expect(pointsPair.perGame.percentile).toBe(90);
+    expect(pointsPair.per60.status).toBe("limited_sample");
+    expect(pointsPair.per60.percentile).toBeNull();
+  });
+
+  it("throws loudly if a stat the site expects is missing (contract drift)", () => {
+    const doc = player([stat("points_per_game")]); // missing points_per_60 and everything else
+    expect(() => perGameStatPairs(doc)).toThrow(/missing stat/);
+  });
+});
+
+describe("nonPerGameStats", () => {
+  it("returns only the stats not involved in a per-game/per-60 pairing", () => {
+    const doc = player(ALL_SKATER_KEYS.map((k) => stat(k)));
+    const rest = nonPerGameStats(doc);
+    expect(rest.map((s) => s.key)).toEqual(["giveaway_takeaway_diff"]);
+  });
+});

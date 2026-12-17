@@ -16,6 +16,12 @@
     "threshold": 9000,
     "actual": 22672
   },
+  "last10_window": {
+    "games_count": 1,
+    "start_date": "2026-12-12",
+    "end_date": "2026-12-12",
+    "is_full_window": false
+  },
   "generated_at": "2026-12-17T16:14:01+00:00",
   "stats": [
     {
