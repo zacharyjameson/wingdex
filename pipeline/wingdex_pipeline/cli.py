@@ -7,8 +7,8 @@
     uv run wingdex-pipeline inspect compare "Dach" "Larkin"
     uv run wingdex-pipeline canary --source live      # on-demand: do our endpoints still match?
 
-See README.md "Running the pipeline" and "Exploring the data locally"
-for the full setup.
+See README.md "Run it locally" and docs/CLI.md "Exploring the data
+locally" for the full setup.
 """
 
 from __future__ import annotations
@@ -25,22 +25,32 @@ from wingdex_pipeline.ingest import ingest_team_games
 from wingdex_pipeline.labels_config import publish_labels
 from wingdex_pipeline.league_config import publish_league_capabilities
 from wingdex_pipeline.metrics.player_metrics import compute_and_write_player_metrics
-from wingdex_pipeline.peers import refresh_league_peers
+from wingdex_pipeline.metrics.team_summary import compute_and_write_team_summary
+from wingdex_pipeline.migrations import migrate_career_baselines_on_disk
+from wingdex_pipeline.peers import now_iso, refresh_league_peers
 from wingdex_pipeline.sources.nhl import NHLFixtureSource, NHLLiveSource, NHLSource
 
 FIXTURE_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "nhl"
 
 
-def build_source(source_name: str) -> NHLSource:
+def build_source(source_name: str, *, max_calls: int | None = None) -> NHLSource:
     if source_name == "live":
-        return NHLLiveSource(RateLimitedSession())
+        kwargs = {} if max_calls is None else {"max_calls_per_run": max_calls}
+        return NHLLiveSource(RateLimitedSession(**kwargs))
     if source_name == "fixtures":
         return NHLFixtureSource(FIXTURE_DIR)
     raise ValueError(f"Unknown source {source_name!r}")
 
 
-def run(*, team: str, source_name: str) -> int:
-    source = build_source(source_name)
+def run(*, team: str, source_name: str, max_calls: int | None = None) -> int:
+    """`max_calls` caps this run's live HTTP call budget below
+    http.py's own default (300) -- e.g. for a deliberately
+    budget-constrained, owner-authorized live run (see
+    docs/DATA-SOURCES.md and docs/METRICS.md "Data and limitations").
+    Ignored for --source fixtures (no network calls to cap). `None`
+    (the default) keeps RateLimitedSession's own default.
+    """
+    source = build_source(source_name, max_calls=max_calls)
 
     print("[wingdex-pipeline] validating + publishing league capabilities config...")
     publish_league_capabilities()
@@ -63,8 +73,17 @@ def run(*, team: str, source_name: str) -> int:
     )
 
     print("[wingdex-pipeline] computing per-player metrics (+ fetching any new career baselines)...")
+    # check_completeness: only meaningful (and only ever satisfiable) for
+    # a real --source live run -- the committed --source fixtures dataset
+    # deliberately pairs a trimmed games/ directory with real, full-season
+    # peer totals for the same players, by design (see
+    # compute_and_write_player_metrics' docstring and completeness.py).
     metrics_result = compute_and_write_player_metrics(
-        source=source, team=team, season=ingest_result.season
+        source=source,
+        team=team,
+        season=ingest_result.season,
+        data_source=source_name,
+        check_completeness=(source_name == "live"),
     )
     print(
         f"  season {metrics_result.season}: wrote {metrics_result.skater_count} skater "
@@ -81,12 +100,26 @@ def run(*, team: str, source_name: str) -> int:
             file=sys.stderr,
         )
 
+    print("[wingdex-pipeline] computing team summary (home page leaders + form highlights)...")
+    team_summary = compute_and_write_team_summary(
+        team=team, season=ingest_result.season, generated_at=now_iso(), data_source=source_name
+    )
+    form_counts = {k: len(v) for k, v in team_summary["form"].items()}
+    print(f"  season {team_summary['season']}: form highlights {form_counts}")
+
     print("[wingdex-pipeline] done.")
     return 0
 
 
 def canary(
-    *, source_name: str, player_id: int, goalie_id: int, game_id: int, season: str
+    *,
+    source_name: str,
+    player_id: int,
+    player_name: str,
+    goalie_id: int,
+    goalie_name: str,
+    game_id: int,
+    season: str,
 ) -> int:
     """On-demand check: does each endpoint we depend on still return the
     shape our parsing code reads? See contract_canary.py's module
@@ -98,12 +131,18 @@ def canary(
     separate, explicit tool to run by hand (or from a separate,
     low-frequency CI job later) when you want an early, specific signal
     instead of a bare stack trace.
+
+    `player_name`/`goalie_name` must be the player's real full name (as
+    the league peer table/API itself spells it), since the career
+    checks are now name-filtered -- see docs/DATA-SOURCES.md 1.9.3.
     """
     source = build_source(source_name)
     results = run_live_canary(
         source,
         sample_player_id=player_id,
+        sample_player_name=player_name,
         sample_goalie_id=goalie_id,
+        sample_goalie_name=goalie_name,
         sample_game_id=game_id,
         sample_season=season,
     )
@@ -184,6 +223,36 @@ def inspect_compare(query_a: str, query_b: str, *, league: str, as_json: bool) -
     return 0
 
 
+def migrate_career_baselines(*, league: str, season: str, dry_run: bool) -> int:
+    """One-time, offline, in-place migration -- see migrations.py's
+    module docstring for exactly what this does and doesn't cover.
+    Never part of `run`: this is a deliberate, explicit, by-hand step,
+    same spirit as `canary`.
+    """
+    outcomes = migrate_career_baselines_on_disk(league, season, dry_run=dry_run)
+    if not outcomes:
+        print(f"[wingdex-pipeline] no career baseline files found for {league}/{season}.")
+        return 0
+
+    by_action: dict[str, int] = {}
+    for outcome in outcomes:
+        by_action[outcome.action] = by_action.get(outcome.action, 0) + 1
+        print(f"  player {outcome.player_id}: {outcome.action} -- {outcome.detail}")
+
+    print(f"[wingdex-pipeline] {len(outcomes)} file(s): {by_action}")
+    if dry_run:
+        print("[wingdex-pipeline] dry run -- nothing was written.")
+    if by_action.get("needs_refetch"):
+        print(
+            "[wingdex-pipeline] NOTE: file(s) marked needs_refetch were left untouched; "
+            "ensure_career_baselines will refetch them live the next time `run` is called "
+            "for a player with no other usable baseline (subject to its own non-blocking "
+            "circuit breaker -- see docs/DATA-SOURCES.md 1.9.3 if that fetch currently fails).",
+            file=sys.stderr,
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="wingdex-pipeline",
@@ -205,6 +274,13 @@ def main(argv: list[str] | None = None) -> int:
         help="fixtures = offline, committed test data (default); live = real NHL API",
     )
     run_parser.add_argument("--team", default="DET", help="team abbreviation (default: DET)")
+    run_parser.add_argument(
+        "--max-calls",
+        type=int,
+        default=None,
+        help="cap this run's live HTTP call budget (ignored for --source fixtures); "
+        "default is RateLimitedSession's own cap (currently 300)",
+    )
 
     canary_parser = subparsers.add_parser(
         "canary",
@@ -224,7 +300,17 @@ def main(argv: list[str] | None = None) -> int:
         "--player-id", type=int, default=8481523, help="skater to probe (default: Kirby Dach)"
     )
     canary_parser.add_argument(
+        "--player-name",
+        default="Kirby Dach",
+        help="skater's real full name, for the name-filtered career checks (default: Kirby Dach)",
+    )
+    canary_parser.add_argument(
         "--goalie-id", type=int, default=8480193, help="goalie to probe (default: Daniil Tarasov)"
+    )
+    canary_parser.add_argument(
+        "--goalie-name",
+        default="Daniil Tarasov",
+        help="goalie's real full name, for the name-filtered career checks (default: Daniil Tarasov)",
     )
     canary_parser.add_argument(
         "--game-id", type=int, default=2026020521, help="a completed game id to probe"
@@ -260,19 +346,39 @@ def main(argv: list[str] | None = None) -> int:
     compare_parser.add_argument("--league", default="nhl")
     compare_parser.add_argument("--json", action="store_true", dest="as_json")
 
+    migrate_parser = subparsers.add_parser(
+        "migrate-career-baselines",
+        help=(
+            "one-time, offline, in-place migration of career baseline files to the "
+            "current schema (no live calls -- see migrations.py; never part of `run`)"
+        ),
+    )
+    migrate_parser.add_argument("--league", default="nhl")
+    migrate_parser.add_argument(
+        "--season", default="20262027", help="season id of the career/<season>/ directory to migrate"
+    )
+    migrate_parser.add_argument(
+        "--dry-run", action="store_true", help="report what would change without writing anything"
+    )
+
     args = parser.parse_args(argv)
 
     if args.command == "run":
-        return run(team=args.team, source_name=args.source)
+        return run(team=args.team, source_name=args.source, max_calls=args.max_calls)
 
     if args.command == "canary":
         return canary(
             source_name=args.source,
             player_id=args.player_id,
+            player_name=args.player_name,
             goalie_id=args.goalie_id,
+            goalie_name=args.goalie_name,
             game_id=args.game_id,
             season=args.season,
         )
+
+    if args.command == "migrate-career-baselines":
+        return migrate_career_baselines(league=args.league, season=args.season, dry_run=args.dry_run)
 
     if args.command == "inspect":
         if args.inspect_command == "list":

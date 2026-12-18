@@ -10,6 +10,15 @@ docs/DATA-SOURCES.md) against a real game (FLA @ DET, 2026-12-12, game id
 - api.nhle.com/stats/rest caps `limit` at 100 rows per call regardless of
   what's requested, so league-wide skater pulls need pagination.
 - A boxscore's single-game TOI is an "MM:SS" string, not seconds.
+- The per-player career-history pull (`get_skater_summary_rows_for_player`
+  etc.) is NAME-filtered, not playerId-filtered -- `playerId=<id>` was
+  confirmed broken (400 `GAME_OR_PLAYER_ID`) with no fix found; a
+  `likeIgnoreCase "%name%"` substring match, reverse-engineered from a
+  real nhl.com network capture, is the confirmed-working replacement.
+  See `build_name_filtered_career_url`'s docstring and
+  docs/DATA-SOURCES.md 1.9.3 for the full story, including why clause
+  order matters (`_sort_cayenne_clauses`) and why a name match alone is
+  never trusted without also checking the response's own `playerId`.
 """
 
 from __future__ import annotations
@@ -195,27 +204,74 @@ def build_league_stats_page_url(report: str, season: str, start: int, limit: int
     return f"{STATS_BASE}/{report}?{query}"
 
 
-def build_player_stats_url(report: str, player_id: int) -> str:
+def _sort_cayenne_clauses(clauses: list[tuple[str, str]]) -> str:
+    """Join cayenneExp clauses in alphabetical order BY FIELD NAME --
+    confirmed live 2026-12-18 (see docs/DATA-SOURCES.md 1.9.3) to be a
+    real backend requirement for the name-filtered career shape, not
+    just clause *position*: `api.nhle.com/stats/rest` rejects an
+    otherwise-correct cayenneExp with `400 (CANONICAL_ORDER)` if its
+    clauses aren't sorted this way. Each item is `(field_name, full
+    clause text)`; `field_name` is used only for sorting (e.g.
+    `"seasonId"` for both the `<=` and `>=` bounds) -- Python's sort is
+    stable, so two clauses sharing a field name keep the relative order
+    they were given in (this is how `seasonId<=` ends up before
+    `seasonId>=`, matching every confirmed-working capture). This is a
+    GENERAL rule, not two hardcoded per-report strings: skaters sort as
+    `gameTypeId < seasonId < skaterFullName`; goalies sort as
+    `gameTypeId < goalieFullName < seasonId` -- different orders, same
+    one rule, because the field name itself differs.
+    """
+    return " and ".join(text for _, text in sorted(clauses, key=lambda c: c[0]))
+
+
+def build_name_filtered_career_url(
+    report: str, *, name_field: str, name: str, season_lo: str, season_hi: str
+) -> str:
     """Pure URL builder for the per-player career-history pull.
 
-    UNCONFIRMED as of 2026-12-17 (see docs/DATA-SOURCES.md 1.9): this is
-    the pre-breakage shape (`playerId=<id> and gameTypeId=2`, no season
-    filter) with the one independently-confirmed fix applied (`%20`
-    encoding + compact JSON `sort`) -- NOT itself re-tested live. Adding
-    a seasonId range alongside playerId, in either clause order, was
-    tried and confirmed to fail (`(GAME_OR_PLAYER_ID)` both times); this
-    reverts to no season filter at all rather than ship a combination
-    already proven broken.
+    CONFIRMED live 2026-12-18 (see docs/DATA-SOURCES.md 1.9.3): the old
+    `playerId=<id>` filter is broken for reasons never resolved
+    (`400 (GAME_OR_PLAYER_ID)` no matter what else is tried). The
+    working replacement, reverse-engineered from a real nhl.com
+    stats-page network capture, filters by NAME instead:
+    `isAggregate=true` (one row summing every matching season/team into
+    a single total, confirmed live -- not one row per season) plus
+    `<name_field> likeIgnoreCase "%<name>%"` (a case-insensitive,
+    wildcard-wrapped substring match -- NOT `=` exact equality, which
+    is rejected with `400 (VALUE)`). Clauses must be in alphabetical
+    field-name order (`_sort_cayenne_clauses`) or the whole request is
+    rejected with `400 (CANONICAL_ORDER)`.
+
+    `name` is NOT guaranteed unique (`likeIgnoreCase "%...%"` is a
+    substring match, and NHL player names collide) -- the caller MUST
+    match the response's own `playerId` field against the player it
+    meant to fetch before trusting any row. See metrics/career.py's
+    `_matching_rows`/`NameFilterMismatchError` and the README's
+    "name-filter risk" note.
+
+    `limit=50`, not `STATS_PAGE_SIZE` (100): 50 is the exact value
+    confirmed live in every round-3 probe (see docs/DATA-SOURCES.md
+    1.9.3); `isAggregate=true` collapses to at most one row per
+    matching player regardless, so this is very low-risk either way
+    (same reasoning as 1.9.2's own unverified-at-100 caveat), but there
+    is no reason to deviate from the exact confirmed value here.
     """
-    sort_json = _compact_json([{"property": "seasonId", "direction": "ASC"}])
-    cayenne_exp = f"playerId={player_id} and gameTypeId={REGULAR_SEASON_GAME_TYPE}"
+    sort_json = _compact_json(LEAGUE_SORT_KEYS[report])
+    cayenne_exp = _sort_cayenne_clauses(
+        [
+            ("gameTypeId", f"gameTypeId={REGULAR_SEASON_GAME_TYPE}"),
+            ("seasonId", f"seasonId<={season_hi}"),
+            ("seasonId", f"seasonId>={season_lo}"),
+            (name_field, f'{name_field} likeIgnoreCase "%{name}%"'),
+        ]
+    )
     query = _encode_query_parts(
         [
-            ("isAggregate", "false"),
+            ("isAggregate", "true"),
             ("isGame", "false"),
             ("sort", sort_json),
             ("start", "0"),
-            ("limit", str(STATS_PAGE_SIZE)),
+            ("limit", "50"),
             ("cayenneExp", cayenne_exp),
         ]
     )
@@ -228,9 +284,15 @@ class NHLSource(Protocol):
     def get_skater_summary_rows(self, season: str) -> list[dict[str, Any]]: ...
     def get_skater_realtime_rows(self, season: str) -> list[dict[str, Any]]: ...
     def get_goalie_summary_rows(self, season: str) -> list[dict[str, Any]]: ...
-    def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows: ...
-    def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows: ...
-    def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows: ...
+    def get_skater_summary_rows_for_player(
+        self, player_id: int, name: str, *, season_lo: str, season_hi: str
+    ) -> FetchedStatsRows: ...
+    def get_skater_realtime_rows_for_player(
+        self, player_id: int, name: str, *, season_lo: str, season_hi: str
+    ) -> FetchedStatsRows: ...
+    def get_goalie_summary_rows_for_player(
+        self, player_id: int, name: str, *, season_lo: str, season_hi: str
+    ) -> FetchedStatsRows: ...
     def get_skater_summary_sample(self, season: str) -> FetchedStatsRows: ...
     def get_skater_realtime_sample(self, season: str) -> FetchedStatsRows: ...
     def get_goalie_summary_sample(self, season: str) -> FetchedStatsRows: ...
@@ -263,23 +325,48 @@ class NHLLiveSource:
         url = build_league_stats_page_url(report, season, start)
         return self._http.get_json(url)
 
-    def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
-        return self._fetch_player_stats_rows("skater/summary", player_id)
+    def get_skater_summary_rows_for_player(
+        self, player_id: int, name: str, *, season_lo: str, season_hi: str
+    ) -> FetchedStatsRows:
+        return self._fetch_name_filtered_stats_rows(
+            "skater/summary", name_field="skaterFullName", name=name, season_lo=season_lo, season_hi=season_hi
+        )
 
-    def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
-        return self._fetch_player_stats_rows("skater/realtime", player_id)
+    def get_skater_realtime_rows_for_player(
+        self, player_id: int, name: str, *, season_lo: str, season_hi: str
+    ) -> FetchedStatsRows:
+        return self._fetch_name_filtered_stats_rows(
+            "skater/realtime",
+            name_field="skaterFullName",
+            name=name,
+            season_lo=season_lo,
+            season_hi=season_hi,
+        )
 
-    def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
-        return self._fetch_player_stats_rows("goalie/summary", player_id)
+    def get_goalie_summary_rows_for_player(
+        self, player_id: int, name: str, *, season_lo: str, season_hi: str
+    ) -> FetchedStatsRows:
+        return self._fetch_name_filtered_stats_rows(
+            "goalie/summary", name_field="goalieFullName", name=name, season_lo=season_lo, season_hi=season_hi
+        )
 
-    def _fetch_player_stats_rows(self, report: str, player_id: int) -> FetchedStatsRows:
+    def _fetch_name_filtered_stats_rows(
+        self, report: str, *, name_field: str, name: str, season_lo: str, season_hi: str
+    ) -> FetchedStatsRows:
         # This is deliberately NOT the same `paginate()` helper the
-        # league-wide season pulls use: one player's whole career is
-        # always far under the 100-row cap, so a single call is both
-        # correct and much cheaper than looping per season. See
-        # build_player_stats_url's docstring for this shape's confirmed
-        # vs. unconfirmed status as of 2026-12-17.
-        url = build_player_stats_url(report, player_id)
+        # league-wide season pulls use: `isAggregate=true` with a season
+        # RANGE confirmed live (see docs/DATA-SOURCES.md 1.9.3) to
+        # collapse a whole matching career -- every season, every team
+        # -- into a SINGLE row, not one row per season, so there is
+        # nothing to paginate. The `player_id` the caller passed in is
+        # NOT used to build this URL at all (the query is name-filtered,
+        # not playerId-filtered) -- matching the response back to the
+        # right player is the caller's job (metrics/career.py's
+        # `_matching_rows`), because `likeIgnoreCase "%name%"` is a
+        # substring match and names are not unique.
+        url = build_name_filtered_career_url(
+            report, name_field=name_field, name=name, season_lo=season_lo, season_hi=season_hi
+        )
         data, raw_bytes = self._http.get_json_with_raw(url)
         rows = data["data"]
         total = data["total"]
@@ -352,13 +439,22 @@ class NHLFixtureSource:
     def get_goalie_summary_rows(self, season: str) -> list[dict[str, Any]]:
         return self._load("goalie_summary.json")["data"]
 
-    def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+    def get_skater_summary_rows_for_player(
+        self, player_id: int, name: str, *, season_lo: str, season_hi: str
+    ) -> FetchedStatsRows:
+        # name/season_lo/season_hi are accepted for interface parity with
+        # NHLLiveSource but ignored here -- fixtures are still looked up
+        # by player_id filename, same as before this shape change.
         return self._load_stats_rows("skater/summary", f"career_skater_summary_{player_id}.json")
 
-    def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+    def get_skater_realtime_rows_for_player(
+        self, player_id: int, name: str, *, season_lo: str, season_hi: str
+    ) -> FetchedStatsRows:
         return self._load_stats_rows("skater/realtime", f"career_skater_realtime_{player_id}.json")
 
-    def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+    def get_goalie_summary_rows_for_player(
+        self, player_id: int, name: str, *, season_lo: str, season_hi: str
+    ) -> FetchedStatsRows:
         return self._load_stats_rows("goalie/summary", f"career_goalie_summary_{player_id}.json")
 
     def get_skater_summary_sample(self, season: str) -> FetchedStatsRows:

@@ -64,6 +64,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from wingdex_pipeline.metrics.career import CAREER_SEASON_LO, previous_season_id
 from wingdex_pipeline.sources.nhl import NHLSource
 
 
@@ -112,6 +113,57 @@ def check_skater_realtime_rows(rows: list[dict[str, Any]]) -> None:
     _require(rows[0], ["playerId", "seasonId"], context="skater/realtime row")
 
 
+def check_skater_summary_career_row(rows: list[dict[str, Any]]) -> None:
+    """The career (isAggregate=true, name-filtered) shape is NOT the
+    same row shape as the league-wide per-season pull above --
+    confirmed live 2026-12-18 (see docs/DATA-SOURCES.md 1.9.3):
+    `isAggregate=true` collapses every season/team into one row and
+    drops `seasonId`/`teamAbbrevs` entirely. Checking this shape against
+    `check_skater_summary_rows` (as an earlier version of this canary
+    did) would always fail on a perfectly healthy response. These are
+    the fields `metrics/career.py`'s `_sum_skater_summary_rows` actually
+    reads (`gamesPlayed`/`timeOnIcePerGame`/`points`/`shots` via `.get`,
+    `playerId` as the hard match key) -- required here anyway, even
+    though career.py itself tolerates their absence with `or 0`, because
+    THIS canary's whole purpose is catching a silent rename before it
+    turns into a silently-wrong zero instead of a loud KeyError.
+    """
+    if not rows:
+        raise ContractViolation("skater/summary (career): expected at least one row, got zero")
+    _require(
+        rows[0],
+        ["playerId", "gamesPlayed", "timeOnIcePerGame", "points", "shots", "skaterFullName"],
+        context="skater/summary (career) row",
+    )
+
+
+def check_skater_realtime_career_row(rows: list[dict[str, Any]]) -> None:
+    """See check_skater_summary_career_row -- same isAggregate=true
+    shape, no seasonId. Fields `_sum_skater_realtime_rows` reads.
+    """
+    if not rows:
+        raise ContractViolation("skater/realtime (career): expected at least one row, got zero")
+    _require(rows[0], ["playerId", "hits", "blockedShots"], context="skater/realtime (career) row")
+
+
+def check_player_id_match(rows: list[dict[str, Any]], player_id: int, *, context: str) -> None:
+    """The career fetch is name-filtered, not playerId-filtered (see
+    docs/DATA-SOURCES.md 1.9.3) -- a `likeIgnoreCase "%name%"` substring
+    match could in principle return someone else's row, or nobody's.
+    This is the live canary's version of metrics/career.py's own
+    `_matching_rows` safety check: confirm the response actually
+    contains OUR player, not just that its shape parses.
+    """
+    if not rows:
+        raise ContractViolation(f"{context}: expected at least one row for player_id={player_id}, got zero")
+    matched = [r for r in rows if r.get("playerId") == player_id]
+    if not matched:
+        raise ContractViolation(
+            f"{context}: no row matched player_id={player_id} "
+            f"(got playerIds: {[r.get('playerId') for r in rows]})"
+        )
+
+
 def check_goalie_summary_rows(rows: list[dict[str, Any]]) -> None:
     if not rows:
         raise ContractViolation("goalie/summary: expected at least one row, got zero")
@@ -122,6 +174,24 @@ def check_goalie_summary_rows(rows: list[dict[str, Any]]) -> None:
             "wins", "losses", "shotsAgainst", "saves", "goalsAgainst", "shutouts",
         ],
         context="goalie/summary row",
+    )
+
+
+def check_goalie_summary_career_row(rows: list[dict[str, Any]]) -> None:
+    """Career (isAggregate=true, name-filtered) shape -- no
+    `seasonId`/`teamAbbrevs`, same reasoning as
+    check_skater_summary_career_row. Fields `_sum_goalie_summary_rows`
+    reads. Unlike the skater summary career row, goalie/summary's
+    `timeOnIce` here is confirmed live to already be a TOTAL across the
+    queried range, not a per-game average -- still just a field-presence
+    check here, the unit distinction lives in career.py's own comment.
+    """
+    if not rows:
+        raise ContractViolation("goalie/summary (career): expected at least one row, got zero")
+    _require(
+        rows[0],
+        ["playerId", "gamesPlayed", "timeOnIce", "shotsAgainst", "saves", "goalsAgainst", "goalieFullName"],
+        context="goalie/summary (career) row",
     )
 
 
@@ -170,17 +240,32 @@ def run_live_canary(
     source: NHLSource,
     *,
     sample_player_id: int,
+    sample_player_name: str,
     sample_goalie_id: int,
+    sample_goalie_name: str,
     sample_game_id: int,
     sample_season: str,
 ) -> list[CanaryCheckResult]:
     """One cheap live (or fixture) call per (report type x query shape)
     this pipeline depends on, each checked against this module's
     check_* functions. See the module docstring for why the league-wide
-    and career (playerId-filtered) shapes are checked separately rather
-    than treated as one "stats/rest" check.
+    and career (name-filtered, see docs/DATA-SOURCES.md 1.9.3) shapes
+    are checked separately rather than treated as one "stats/rest"
+    check.
+
+    `sample_player_name`/`sample_goalie_name` must be the REAL full name
+    (from the league peer table, not an abbreviated boxscore name -- see
+    metrics/player_metrics.py's call site) for `sample_player_id`/
+    `sample_goalie_id`, since the career fetch is now name-filtered. The
+    `_career` checks additionally assert the response's own `playerId`
+    actually matches the sample id (`check_player_id_match`), not just
+    that the response shape parses -- the real risk this shape
+    introduced (a substring name match finding the wrong player, or no
+    one) that playerId-filtering never had.
     """
     results: list[CanaryCheckResult] = []
+    season_lo = CAREER_SEASON_LO
+    season_hi = previous_season_id(sample_season)
 
     _try(results, "boxscore", lambda: check_boxscore(source.get_boxscore(sample_game_id).data))
 
@@ -189,38 +274,44 @@ def run_live_canary(
         "skater_summary_league_wide",
         lambda: check_skater_summary_rows(source.get_skater_summary_sample(sample_season).rows),
     )
-    _try(
-        results,
-        "skater_summary_career",
-        lambda: check_skater_summary_rows(
-            source.get_skater_summary_rows_for_player(sample_player_id).rows
-        ),
-    )
+
+    def _check_skater_summary_career() -> None:
+        rows = source.get_skater_summary_rows_for_player(
+            sample_player_id, sample_player_name, season_lo=season_lo, season_hi=season_hi
+        ).rows
+        check_skater_summary_career_row(rows)
+        check_player_id_match(rows, sample_player_id, context="skater_summary_career")
+
+    _try(results, "skater_summary_career", _check_skater_summary_career)
 
     _try(
         results,
         "skater_realtime_league_wide",
         lambda: check_skater_realtime_rows(source.get_skater_realtime_sample(sample_season).rows),
     )
-    _try(
-        results,
-        "skater_realtime_career",
-        lambda: check_skater_realtime_rows(
-            source.get_skater_realtime_rows_for_player(sample_player_id).rows
-        ),
-    )
+
+    def _check_skater_realtime_career() -> None:
+        rows = source.get_skater_realtime_rows_for_player(
+            sample_player_id, sample_player_name, season_lo=season_lo, season_hi=season_hi
+        ).rows
+        check_skater_realtime_career_row(rows)
+        check_player_id_match(rows, sample_player_id, context="skater_realtime_career")
+
+    _try(results, "skater_realtime_career", _check_skater_realtime_career)
 
     _try(
         results,
         "goalie_summary_league_wide",
         lambda: check_goalie_summary_rows(source.get_goalie_summary_sample(sample_season).rows),
     )
-    _try(
-        results,
-        "goalie_summary_career",
-        lambda: check_goalie_summary_rows(
-            source.get_goalie_summary_rows_for_player(sample_goalie_id).rows
-        ),
-    )
+
+    def _check_goalie_summary_career() -> None:
+        rows = source.get_goalie_summary_rows_for_player(
+            sample_goalie_id, sample_goalie_name, season_lo=season_lo, season_hi=season_hi
+        ).rows
+        check_goalie_summary_career_row(rows)
+        check_player_id_match(rows, sample_goalie_id, context="goalie_summary_career")
+
+    _try(results, "goalie_summary_career", _check_goalie_summary_career)
 
     return results

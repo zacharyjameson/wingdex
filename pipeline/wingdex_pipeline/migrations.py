@@ -1,0 +1,298 @@
+"""One-time, in-place migrations for already-written career-baseline
+files whose shape fell behind a `CURRENT_SCHEMA_VERSION` bump -- for the
+specific case where the new shape can be *reconstructed from data the
+old file already has*, with no live refetch at all.
+
+**Why this module exists, and why it is not a general migrations
+framework.** `metrics/career.ensure_career_baselines`'s normal staleness
+path (`_existing_baseline_if_current`) treats ANY `schema_version`
+mismatch as "missing" and schedules a live refetch for that player --
+the right default in general, since a shape change can mean the raw
+source data needs re-reading too. But some transitions don't need that
+-- either because the new field is a pure function of data the old file
+already stores (schema_version 4 -> 5, 2026-12-17: four new per-game
+skater rate stats, whose numerators are the exact same raw sums their
+per-60 counterparts already have), or because `career_baseline.schema.json`
+itself didn't change shape at all even though the shared counter moved
+for an unrelated reason elsewhere in the contract (schema_version 5 -> 6,
+same day: a `data_source` field was added to player/team-summary docs,
+which career baselines don't carry and the site never reads them for
+anyway).
+
+That distinction matters right now specifically because a live refetch
+is NOT merely wasteful here -- it is currently IMPOSSIBLE: the NHL's
+playerId-filtered career-history endpoint is confirmed broken against
+`--source live` (docs/DATA-SOURCES.md 1.9.3, root cause not yet found).
+Forcing a refetch for either transition above would permanently drop a
+real player's whole career baseline (not just this season's data) until
+NHL fixes their endpoint. This module exists so a schema bump that
+doesn't actually need new data from the API never has to make that
+trade.
+
+**Chained, one version-step bridge at a time -- not a straight jump to
+CURRENT_SCHEMA_VERSION.** Each `_bridge_<N>_to_<N+1>` function below
+transforms a document at EXACTLY version N into one at EXACTLY version
+N+1, and stamps that literal next version, never
+`CURRENT_SCHEMA_VERSION` directly -- if it stamped the live constant, a
+future, unrelated bump (say to 7) would make an old v4 file jump straight
+to 7 through this one function, silently skipping whatever the 6->7
+bridge was supposed to do. `migrate_career_baseline_file` walks the
+`BRIDGES` chain one step at a time until it reaches
+`CURRENT_SCHEMA_VERSION` (or runs out of known bridges, in which case the
+file is left untouched and reported `needs_refetch`).
+
+**Scope, deliberately narrow.** This module is meant to be retired (or
+have its oldest bridges deleted) once nothing on disk is ever found below
+its lowest known version -- it is not a permanent, indefinitely-growing
+archive of every past migration. Each new schema bump that can be
+bridged this way adds exactly one new `_bridge_<N>_to_<N+1>` function and
+one `BRIDGES` entry, each independently tested.
+
+**No bridge for schema_version 6 -> 7 (2026-12-18), and that is
+deliberate, not an oversight.** That bump changed what
+`prior_seasons_included` MEANS (see schema_version.py and
+career_baseline.schema.json): it used to be the exact list of prior
+seasons summed; it is now the `[season_lo, season_hi]` query bound,
+because the new name-filtered career fetch (docs/DATA-SOURCES.md 1.9.3)
+asks the API to pre-aggregate every matching season server-side and no
+longer sees individual seasons at all. An old v6 file's enumerated list
+is NOT reconstructable into the new bound's meaning from its own
+content (its `min`/`max` season actually played is a different fact
+than the fixed query bound `CAREER_SEASON_LO`/`previous_season_id`
+would have used) -- bridging it as pure bookkeeping, the way 5 -> 6 was,
+would silently leave semantically-wrong data under a schema_version
+that claims it's current. Unlike the 2026-12-17 bumps, the live career
+endpoint is NOT broken anymore, so there is no cost to simply letting
+these files fall through to `needs_refetch` and be rebuilt fresh by
+`ensure_career_baselines` -- exactly the intended, no-bridge-needed
+outcome this module already supports.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from wingdex_pipeline.io_paths import career_dir
+from wingdex_pipeline.schema_validate import validate_document
+from wingdex_pipeline.schema_version import CURRENT_SCHEMA_VERSION
+
+# A new per-game baseline's numerator is the exact same raw sum as its
+# per-60 counterpart -- see module docstring. Mirrors
+# metrics/rates.SKATER_RATE_SPECS' per-game/per-60 pairing, but kept as
+# its own literal mapping here rather than imported, so this migration's
+# behavior is pinned to what schema_version 5 actually needs regardless
+# of how rates.py's specs evolve after that.
+PER_GAME_FROM_PER_60: dict[str, str] = {
+    "points_per_game": "points_per_60",
+    "shots_per_game": "shots_per_60",
+    "hits_per_game": "hits_per_60",
+    "blocked_shots_per_game": "blocked_shots_per_60",
+}
+
+
+@dataclass(frozen=True)
+class MigrationOutcome:
+    path: Path
+    player_id: int
+    action: str  # "migrated" | "already_current" | "needs_refetch"
+    detail: str
+
+
+def _baseline_entry_from_sums(
+    numerator_sum: float, denominator_sum: float
+) -> dict[str, float | None]:
+    """Same divide-by-zero guard as metrics.rates.ratio_of_sums: no
+    games played at all (a true-rookie, no_prior_seasons baseline) gives
+    value=None, not a ZeroDivisionError or a fabricated 0.0.
+    """
+    value = None if denominator_sum <= 0 else round(numerator_sum / denominator_sum, 3)
+    return {"value": value, "numerator_sum": numerator_sum, "denominator_sum": denominator_sum}
+
+
+def migrate_skater_baseline_v4_to_v5(doc: dict[str, Any]) -> dict[str, Any]:
+    """Add the four new per-game baseline entries to a schema_version 4
+    skater career-baseline document, landing it at EXACTLY schema_version
+    5 (never CURRENT_SCHEMA_VERSION directly -- see module docstring).
+    Returns a NEW dict; `doc` itself is never mutated. Raises ValueError
+    if `doc` is missing a per-60 baseline this migration needs to derive
+    from (should never happen for a genuine schema_version 4 file -- see
+    module docstring -- but this is data from disk, not a type-checked
+    value, so it's checked rather than assumed).
+    """
+    if doc["role"] != "skater":
+        raise ValueError(
+            f"migrate_skater_baseline_v4_to_v5 is only for role='skater' documents, "
+            f"got role={doc['role']!r}"
+        )
+    old_baselines = doc["baselines"]
+    prior_games = doc["prior_games"]
+    new_baselines = dict(old_baselines)
+    for per_game_key, per_60_key in PER_GAME_FROM_PER_60.items():
+        if per_60_key not in old_baselines:
+            raise ValueError(
+                f"cannot migrate player {doc.get('player_id')}: missing {per_60_key!r} "
+                f"baseline to derive {per_game_key!r} from -- not a genuine schema_version "
+                "4 skater document"
+            )
+        numerator_sum = old_baselines[per_60_key]["numerator_sum"]
+        new_baselines[per_game_key] = _baseline_entry_from_sums(numerator_sum, prior_games)
+    return {**doc, "baselines": new_baselines, "schema_version": 5}
+
+
+def migrate_goalie_baseline_v4_to_v5(doc: dict[str, Any]) -> dict[str, Any]:
+    """Goalie baselines' shape didn't change in this bump (no per-game
+    stats were added for goalies -- see metrics/rates.GOALIE_RATE_SPECS).
+    This is schema_version bookkeeping only: the document is otherwise
+    byte-for-byte the same.
+    """
+    if doc["role"] != "goalie":
+        raise ValueError(
+            f"migrate_goalie_baseline_v4_to_v5 is only for role='goalie' documents, "
+            f"got role={doc['role']!r}"
+        )
+    return {**doc, "schema_version": 5}
+
+
+def _bridge_4_to_5(doc: dict[str, Any]) -> dict[str, Any]:
+    if doc["role"] == "skater":
+        return migrate_skater_baseline_v4_to_v5(doc)
+    return migrate_goalie_baseline_v4_to_v5(doc)
+
+
+def migrate_any_role_baseline_v5_to_v6(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 5 -> 6 (2026-12-17): a `data_source` field was
+    added to player-metrics and team-summary documents, for the "SAMPLE
+    DATA" site banner. `career_baseline.schema.json` itself did not
+    change at all -- career baselines are internal pipeline state, never
+    read by the site -- so this is pure bookkeeping, identical for both
+    roles.
+    """
+    return {**doc, "schema_version": 6}
+
+
+def _bridge_5_to_6(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v5_to_v6(doc)
+
+
+def migrate_any_role_baseline_v8_to_v9(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 8 -> 9 (Phase A, point streaks): a player doc gains
+    a top-level `streaks` field and each stat_entry's `form.last10` gains
+    a `basis` field (see schema_version.py). Neither touches
+    `career_baseline.schema.json` -- streaks are computed purely from
+    this season's own per-game rows, never a career baseline, and a
+    career baseline file carries no per-stat `form` of its own to gain a
+    `basis` on. Pure bookkeeping, identical for both roles, same
+    situation the 5 -> 6 bump was in.
+    """
+    return {**doc, "schema_version": 9}
+
+
+def _bridge_8_to_9(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v8_to_v9(doc)
+
+
+# One entry per known, bridgeable (version N) -> (version N+1) step, each
+# independently tested -- see module docstring. Ordered oldest-first for
+# readability; `migrate_career_baseline_file` looks these up by key, not
+# by position. No entries for 6->7 or 7->8 (deliberate -- see module
+# docstring: those transitions changed what a field MEANS, not just
+# whether it's present, so there's no pure-bookkeeping bridge for them).
+BRIDGES: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    4: _bridge_4_to_5,
+    5: _bridge_5_to_6,
+    8: _bridge_8_to_9,
+}
+
+
+def migrate_career_baseline_file(doc: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    """Decide what to do with one already-loaded career-baseline
+    document. Returns `(migrated_doc, "migrated")` (caller should
+    validate and write it), `(None, "already_current")` (nothing to do),
+    or `(None, "needs_refetch")` (this file's schema_version has no
+    complete chain of known bridges up to CURRENT_SCHEMA_VERSION -- leave
+    it for `ensure_career_baselines`'s normal live-refetch staleness
+    path). A document is never returned partially migrated: if the chain
+    runs out before reaching CURRENT_SCHEMA_VERSION, nothing is applied
+    at all and the ORIGINAL document's version is what gets reported.
+    """
+    version = doc.get("schema_version")
+    if version == CURRENT_SCHEMA_VERSION:
+        return None, "already_current"
+
+    migrated = doc
+    while migrated.get("schema_version") in BRIDGES:
+        if migrated["schema_version"] == CURRENT_SCHEMA_VERSION:
+            break
+        bridge = BRIDGES[migrated["schema_version"]]
+        migrated = bridge(migrated)
+
+    if migrated.get("schema_version") != CURRENT_SCHEMA_VERSION:
+        return None, "needs_refetch"
+    return migrated, "migrated"
+
+
+def migrate_career_baselines_on_disk(
+    league: str, season: str, *, dry_run: bool = False
+) -> list[MigrationOutcome]:
+    """Walk every file under `data/<league>/career/<season>/`, migrating
+    each bridgeable file in place (validated against the current schema
+    before being written) and leaving every other file untouched.
+    Idempotent: a second run finds everything already at
+    CURRENT_SCHEMA_VERSION and migrates nothing. `dry_run=True` reports
+    what WOULD happen without writing anything -- useful to run once by
+    hand before trusting this against the real data/ tree.
+    """
+    directory = career_dir(league, season)
+    outcomes: list[MigrationOutcome] = []
+    if not directory.exists():
+        return outcomes
+
+    for path in sorted(directory.glob("*.json")):
+        with path.open("r", encoding="utf-8") as f:
+            doc = json.load(f)
+        original_version = doc.get("schema_version")
+        migrated, action = migrate_career_baseline_file(doc)
+
+        if action == "migrated":
+            assert migrated is not None  # for type checkers; guaranteed by the action
+            validate_document(migrated, "career_baseline.schema.json")
+            if not dry_run:
+                with path.open("w", encoding="utf-8") as f:
+                    json.dump(migrated, f, indent=2)
+                    f.write("\n")
+            outcomes.append(
+                MigrationOutcome(
+                    path=path,
+                    player_id=doc["player_id"],
+                    action="migrated",
+                    detail=f"schema_version {original_version} -> {CURRENT_SCHEMA_VERSION}"
+                    + (" (dry run, not written)" if dry_run else ""),
+                )
+            )
+        elif action == "already_current":
+            outcomes.append(
+                MigrationOutcome(
+                    path=path,
+                    player_id=doc["player_id"],
+                    action="already_current",
+                    detail=f"already at schema_version {CURRENT_SCHEMA_VERSION}, no change needed",
+                )
+            )
+        else:
+            outcomes.append(
+                MigrationOutcome(
+                    path=path,
+                    player_id=doc["player_id"],
+                    action="needs_refetch",
+                    detail=(
+                        f"schema_version {original_version!r} has no complete migration chain "
+                        "to the current schema -- will be refetched by ensure_career_baselines "
+                        "the next time this player has no other usable baseline"
+                    ),
+                )
+            )
+    return outcomes

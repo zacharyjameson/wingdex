@@ -4,10 +4,103 @@
   "title": "Form/style tag display text",
   "description": "Hand-maintained display text for the form (on_fire/ice_cold) and style (archetype) overlay tags computed in pipeline/wingdex_pipeline/metrics/form.py and metrics/style.py. Kept as data, not code, so copy can be tuned without touching classification logic. The pipeline validates this against this schema and republishes it verbatim to data/labels.json (same pattern as config/leagues.json -> data/league_capabilities.json) so the site never hardcodes this English text.",
   "type": "object",
-  "required": ["headline", "form", "style"],
+  "required": ["headline", "form", "style", "per60_detail", "home", "sample_data_banner", "positions", "last10_table"],
   "additionalProperties": false,
   "properties": {
     "$comment": { "type": "string" },
+    "positions": {
+      "type": "object",
+      "description": "Display text for each raw stored position code (C/L/R/D/G, as written by the pipeline -- see player_metrics.schema.json's `position` field). The site shows this text everywhere a position appears; it never displays the raw code directly, and the raw code is never changed on disk. Added 2026-12-18 so wingers read as 'LW'/'RW' instead of the raw 'L'/'R' codes used internally and in percentile-pool grouping.",
+      "required": ["C", "L", "R", "D", "G"],
+      "additionalProperties": false,
+      "properties": {
+        "C": { "type": "string", "minLength": 1 },
+        "L": { "type": "string", "minLength": 1 },
+        "R": { "type": "string", "minLength": 1 },
+        "D": { "type": "string", "minLength": 1 },
+        "G": { "type": "string", "minLength": 1 }
+      }
+    },
+    "last10_table": {
+      "type": "object",
+      "description": "Added 2026-12-18 (last-10 box-score table): display text for the player-page section showing plain box-score totals (last10_totals/season_totals_with_team/last10_games in player_metrics.schema.json) -- column headers and the two comparison-row labels. One shared column set for both roles (a skater's goalie-only columns, and vice versa, are simply not rendered by the site, since the underlying data is null for those -- see player_metrics.schema.json's totals_entry/game_entry).",
+      "required": ["explainer", "row_labels", "columns", "game_table_columns"],
+      "additionalProperties": false,
+      "properties": {
+        "explainer": { "type": "string", "minLength": 1 },
+        "row_labels": {
+          "type": "object",
+          "required": ["last10", "season"],
+          "additionalProperties": false,
+          "properties": {
+            "last10": { "type": "string", "minLength": 1 },
+            "season": { "type": "string", "minLength": 1 }
+          }
+        },
+        "columns": {
+          "type": "object",
+          "required": [
+            "games", "goals", "assists", "points", "shots", "hits", "blocked_shots", "plus_minus",
+            "pim", "avg_toi_seconds", "shots_against", "saves", "goals_against", "save_pct"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "games": { "type": "string", "minLength": 1 },
+            "goals": { "type": "string", "minLength": 1 },
+            "assists": { "type": "string", "minLength": 1 },
+            "points": { "type": "string", "minLength": 1 },
+            "shots": { "type": "string", "minLength": 1 },
+            "hits": { "type": "string", "minLength": 1 },
+            "blocked_shots": { "type": "string", "minLength": 1 },
+            "plus_minus": { "type": "string", "minLength": 1 },
+            "pim": { "type": "string", "minLength": 1 },
+            "avg_toi_seconds": { "type": "string", "minLength": 1 },
+            "shots_against": { "type": "string", "minLength": 1 },
+            "saves": { "type": "string", "minLength": 1 },
+            "goals_against": { "type": "string", "minLength": 1 },
+            "save_pct": { "type": "string", "minLength": 1 }
+          }
+        },
+        "game_table_columns": {
+          "type": "object",
+          "required": ["date", "opponent", "home_away"],
+          "additionalProperties": false,
+          "properties": {
+            "date": { "type": "string", "minLength": 1 },
+            "opponent": { "type": "string", "minLength": 1 },
+            "home_away": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "sample_data_banner": {
+      "type": "object",
+      "description": "Added 2026-12-18 (first real --source live run): the visible 'SAMPLE DATA, not real stats' banner text shown on every page whenever that page's data (a player doc or the team summary) carries data_source='fixtures'. Driven by data, not by which directory the site happened to read -- see player_metrics.schema.json / team_summary.schema.json's data_source field and docs/ARCHITECTURE.md 'Site data directory: real vs. sample'.",
+      "required": ["text"],
+      "additionalProperties": false,
+      "properties": {
+        "text": { "type": "string", "minLength": 1 }
+      }
+    },
+    "per60_detail": {
+      "type": "object",
+      "description": "Added 2026-12-17 (per-game-as-headline change): the generic, stat-agnostic text for the per-60 'adjusted for ice time' secondary line shown under each per-game headline stat row on a player page. One sentence reused across all four per-game stats rather than four near-duplicate strings -- the per-stat caveat text (power-play inclusion for points_per_60, scorer-dependency for hits/blocks) still lives in each stat_definition's own `caveat` field in config/leagues.json and is shown separately.",
+      "required": ["label_prefix", "explainer"],
+      "additionalProperties": false,
+      "properties": {
+        "label_prefix": { "type": "string", "minLength": 1 },
+        "explainer": { "type": "string", "minLength": 1 }
+      }
+    },
+    "home": {
+      "type": "object",
+      "description": "Added 2026-12-17 (home-page team-overview replacement): display copy for the home page's form lists, which must show an explicit empty state rather than silently rendering nothing when no player currently qualifies for a list.",
+      "required": ["no_flags_text"],
+      "additionalProperties": false,
+      "properties": {
+        "no_flags_text": { "type": "string", "minLength": 1 }
+      }
+    },
     "headline": {
       "type": "object",
       "description": "Tooltip-style display text for the top-level headline_form field, keyed by the stat_key of whichever stat_definition is flagged headline:true for a role (points_per_60 for skaters, save_pct for goalies -- see config/leagues.json).",

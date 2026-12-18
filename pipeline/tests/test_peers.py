@@ -116,7 +116,7 @@ class TestParseGoaliePeers:
 
 class TestRefreshLeaguePeersFailsClosed:
     """The nightly job's "fail closed, keep the last good data" guarantee
-    (see README "Nightly automation and deployment") depends on this
+    (see docs/ROADMAP.md "Nightly automation and deployment") depends on this
     property holding: if any of the three live fetches this function
     needs fails partway through, NEITHER peer file is written -- not a
     half-updated skater file with a stale goalie file, and not even a

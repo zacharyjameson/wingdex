@@ -19,7 +19,7 @@ secret to make it work.
 ## Deferred items
 
 - **Prior seasons on player pages -- partly built.** Every rankable
-  skater/goalie stat now carries a `career` view (see the main README's
+  skater/goalie stat now carries a `career` view (see `docs/METRICS.md`'s
   "Season vs. career baseline" section and `metrics/career.py`): a
   single ratio-of-sums rate across every prior completed regular
   season, compared against this season's own rate, with an honest
@@ -36,6 +36,15 @@ secret to make it work.
   plausible later variant if full-career norms turn out to wash out
   real recent form changes (aging curves, role changes) -- not built.
 
+- **No trend line chart on the player page.** `data/nhl/players/<id>.json`
+  carries a single rolling-window value and a single season value per
+  stat -- not a per-game or per-week series. Building a real line chart
+  would need the pipeline to additionally emit a time-indexed array
+  (e.g. one rolling value per game date, or a weekly bucket) into the
+  player document, which doesn't exist yet. The player page shows the
+  last-10-vs-season-vs-career comparison as numbers and text instead
+  (see `docs/METRICS.md` "Player metrics").
+
 - **PWHL / Detroit Clutch full pipeline.** Only a Phase 0 data probe
   exists (`docs/DATA-SOURCES.md` section 3) confirming the
   HockeyTech/LeagueStat feed's shape and its real gaps (no per-game
@@ -43,15 +52,32 @@ secret to make it work.
   league-capability config (`config/leagues.json`) already has a
   `pwhl` entry with `status: "probed_only"` specifically so this can be
   added later without restructuring the schema -- see "Adding a new
-  league" in the main README. Not built.
+  league" in `docs/ARCHITECTURE.md`. **Follow-up read-only probe, 2026-12-17**
+  (`docs/DATA-SOURCES.md` 2.9): reconfirmed the gaps against the live,
+  just-started 2026-27 season (244 skaters, 17 goalies league-wide, 1-4
+  games played each; Clutch 2 of 30 games played). Per-game point/shot/
+  hit/block/PIM/+/- stats and a last-10 trend of those *raw counts* are
+  feasible now; any per-60 rate and the `giveaway_takeaway_diff` stat
+  are not (per-60 drops to season-level only, no per-game TOI to
+  normalize by; giveaways/takeaways don't exist in this feed at all).
+  Found one concrete term: the feed's own response carries a required
+  attribution/copyright line that would need to appear on any page
+  built from it. Still implemented nothing -- probe only.
 
-- **Lines derived from shift data.** The home page's "lines of the
-  night" are planned (Phase 3) to be hand-maintained
-  (`data/lines.yml`), not algorithmically inferred from shift-chart
-  data. Actually deriving real deployed line combinations from raw
-  shift data is a materially harder data problem (shift overlaps,
-  special teams, mid-game juggling) and is out of scope for v1 and for
-  this roadmap item until explicitly prioritized.
+- **Projected lines of the night -- deferred (2026-12-17), not just the
+  shift-data version.** The hand-maintained `data/lines.yml` home page
+  (and its schema/validation/tests) was removed outright and replaced
+  with a fully pipeline-computed team overview (season leaders + form
+  highlights -- see `docs/METRICS.md`'s "Home page: team overview"). A
+  "lines of the night" feature, hand-maintained OR derived, could come
+  back later as a separate page or section, but it is not on the home
+  page today and nothing currently builds toward it.
+
+- **Lines derived from shift data.** Even if hand-maintained projected
+  lines return (see above), actually deriving real deployed line
+  combinations from raw shift-chart data is a materially harder data
+  problem (shift overlaps, special teams, mid-game juggling) and stays
+  out of scope until explicitly prioritized.
 
 - **Expected-goals (xG) models.** No shot-quality or expected-goals
   modeling exists or is planned near-term. This would require either a
@@ -94,3 +120,164 @@ secret to make it work.
   costs (app store accounts, review processes, possibly real money) that
   would conflict with the $0 constraint unless scoped very carefully --
   not pursued.
+
+- **Fights/badges.** "Ready to rumble!" -- never built. Mentioned here
+  so it isn't lost: no fight data is ingested and no badge system
+  exists on any page today.
+
+- **Site search, a charting library, and a backend.** None of the three
+  exist. Search isn't needed yet at this scale (one team, ~27 skaters +
+  goalies); a chart library is blocked on the no-trend-line-chart item
+  above (there's no time-series data to chart yet); a backend would
+  break the $0/static/no-secrets constraint this project is built
+  around and isn't planned.
+
+## Moved from the main README (2026-12-18)
+
+Not rewritten in the move -- these two sections used to live in
+README.md and are pasted here verbatim.
+
+## Nightly automation and deployment
+
+The actual GitHub Actions workflow (schedule + Pages deploy) is not yet
+implemented -- that's a Phase 4 deliverable, and this section will be
+filled in with the real workflow file once it exists. The **contract**
+that workflow must follow is decided now, though, because the pipeline
+code it will call already has to honor it:
+
+- **Fail closed -- with one deliberate, narrow exception.** If any
+  pipeline run exits non-zero for any reason (a live fetch failing --
+  see `docs/DATA-SOURCES.md` 1.9 for a real example that happened
+  during development -- a schema validation failure, anything), the
+  workflow must **not** publish whatever partial output exists. It
+  should stop, surface the failure loudly (a red GitHub Actions run is
+  the right outcome, not a silently swallowed error), and leave the
+  site serving last night's data. Never "publish whatever we got, it's
+  better than nothing" -- stale data that's honestly stale is fine;
+  silently wrong data is not. **The one exception, by design:** a
+  per-player career-baseline fetch failure (see "Career baseline
+  fetches are non-blocking" below) does NOT exit the run non-zero --
+  it's a handled, honest degraded state (`career_baseline_unavailable`
+  on the affected player's career comparisons), not a run failure.
+  Peer-table, boxscore, and league-wide fetch failures still fail
+  closed exactly as described here -- this exception is scoped to
+  career baselines only.
+- **Never a partial write, by construction, already.** Every writer in
+  this pipeline (`peers.py`, `metrics/career.py`,
+  `metrics/player_metrics.py`, `ingest.py`) fetches and fully validates
+  a document before writing it, and writes only after that validation
+  succeeds -- there is no code path that overwrites an existing,
+  good file with a half-fetched one. `peers.py`'s two files
+  (skaters/goalies) are written together or not at all -- see
+  `test_peers.py::TestRefreshLeaguePeersFailsClosed`. A career baseline
+  works the same way for a successful fetch (never a half-written
+  file), and never touches, rolls back, or invalidates another
+  player's already-written file either way (see
+  `test_career.py::TestEnsureCareerBaselinesNonBlockingFetchFailures`
+  and `TestEnsureCareerBaselinesFailClosedOnBadData` for the regression
+  tests pinning this down). So "fail closed" at the workflow level is
+  really just "don't publish a commit from a run that exited non-zero"
+  -- the pipeline side of this guarantee already holds.
+- **Career baseline fetches are non-blocking against operational
+  failures, never against bad data (owner-approved design, modeled on
+  the real `docs/DATA-SOURCES.md` 1.9.3 incident).** A per-player
+  career fetch can fail for a purely operational reason -- the live API
+  rejecting requests, a connection error, this project's own HTTP
+  client hitting its call budget or circuit breaker. That must not
+  block every OTHER player's page from publishing tonight, or the
+  whole site goes stale over one broken endpoint. So `metrics/career.py`'s
+  `ensure_career_baselines` catches ONLY the fetch call itself: a
+  failure there is recorded (not raised), and the loop moves on to the
+  next player. A player with no existing on-disk baseline whose fetch
+  failed this run gets an explicit `career_baseline_unavailable` status
+  on every career comparison (see "Season vs. career baseline" below)
+  -- distinct from `not_enough_career_data` (we successfully fetched
+  and his career really is short) and from the generic `no_data`. A
+  player who ALREADY has a good baseline from an earlier run this
+  season is never touched by this at all, no matter what happens to
+  other players in the same run -- see `career_doc_path`/
+  `_existing_baseline_if_current`. A **circuit breaker**
+  (`CAREER_FETCH_CIRCUIT_BREAKER_THRESHOLD`, 3 consecutive failures,
+  shared across skaters and goalies) stops spending live calls once
+  it's clear something is systemically broken, not just one unlucky
+  player -- without it, a broken career endpoint would still cost one
+  live call per new player every single run, same as the real incident.
+  Everything AFTER a successful fetch -- parsing the response, building
+  the document, schema validation -- stays OUTSIDE that non-blocking
+  catch and fails closed exactly like every other writer in this
+  pipeline: "couldn't get the data" degrades gracefully, "got bad data"
+  never does.
+- **Career fetches match players by NAME, not by ID -- a real risk
+  surface, not a solved problem (resolved 2026-12-18, see
+  `docs/DATA-SOURCES.md` 1.9.3).** The career-history endpoints
+  (`skater/summary`, `skater/realtime`, `goalie/summary`) reject a
+  `playerId` filter outright (confirmed broken, no workaround found).
+  The only working replacement found is `likeIgnoreCase "%name%"` -- a
+  case-insensitive **substring** match on `skaterFullName` /
+  `goalieFullName`, which is **not guaranteed unique**. Two players who
+  share a name, or where one name is a substring of another's, could in
+  principle collide. The actual safety net is that every fetched row is
+  checked against the requested `playerId` AFTER the fact
+  (`metrics/career.py`'s `_matching_rows`) -- a response that doesn't
+  contain our player is a non-blocking fetch failure
+  (`NameFilterMismatchError`), never silently accepted. That check
+  catches a *wrong* match; it does nothing for a name so generic it
+  pulls in rows for more than one real player while still including
+  ours -- that failure mode has not been observed and is not otherwise
+  guarded against. Treat this as a known, open risk, not something this
+  design has closed off.
+- **"Last good data" means the previous commit on the planned `data`
+  branch** (see "Provenance and the planned `data` branch" below) --
+  once that branch exists, a failed nightly run simply means no new
+  commit lands on it, and Pages keeps serving whatever was built from
+  the last one that did.
+- **An on-demand contract canary, separate from the nightly run.**
+  `wingdex-pipeline canary` (see `contract_canary.py`) makes a small,
+  fixed number of cheap live calls and checks that each endpoint this
+  pipeline depends on still returns the shape our parsing code
+  actually reads -- a loud, specific "this field disappeared" instead
+  of a bare `KeyError` buried in a stack trace. It is deliberately
+  **not** part of the nightly `run` command (never spend extra live
+  calls validating shape on every single run); it's a separate tool to
+  run by hand, or to eventually wire into a low-frequency, independent
+  CI job that alerts without touching real data. It checks response
+  *shape*, not every exact query variant -- see its module docstring
+  for why that's a deliberate scope limit, not an oversight.
+
+
+## Provenance and the planned `data` branch
+
+Per-game files carry three fetch-provenance fields, required by their
+schema (`data/schema/game_player_stats.schema.json`):
+
+- `source_endpoint` -- the exact URL called (e.g.
+  `https://api-web.nhle.com/v1/gamecenter/2026020521/boxscore`).
+- `fetched_at` -- ISO 8601 UTC timestamp of the fetch.
+- `raw_response_hash` -- sha256 hex digest of the raw response body,
+  hashed *before* parsing (so it proves the derived file matches exactly
+  what the API returned, not some reserialized approximation of it).
+
+Career baseline files (`data/nhl/career/<as_of_season>/<player_id>.json`)
+carry the same three fields per source call, inside a `sources` array
+(two entries for a skater -- `skater_summary` + `skater_realtime` --
+one for a goalie), since building one career document means combining
+more than one API response. These files are also the one place in this
+pipeline that's **immutable within a season**: every other derived
+file can be legitimately regenerated by a later run (a new game played,
+a refreshed peer table), and a career baseline is too -- but only once
+a season, at rollover, not every run. The season a baseline excludes
+(`current_season_excluded`) is baked into its directory, so a stale
+prior-season baseline is never silently reused once that season ends
+-- see `metrics/career.ensure_career_baselines`'s "never refetch an
+existing file *for the current season*" rule, and `io_paths.career_dir`.
+
+This exists because the plan (Phase 4) is to publish generated per-game
+data and peer tables to a dedicated `data` branch rather than committing
+them to `main`/`develop` -- each file needs to stand on its own there,
+traceable without relying on this branch's commit history. **On this
+branch, none of that generated output is committed** -- `data/nhl/` and
+`data/league_capabilities.json` are gitignored (see `.gitignore`); only
+`data/schema/` (the contract) and `config/leagues.json` (hand-maintained)
+are. Running the pipeline locally still writes real files to `data/nhl/`
+on disk -- they just won't show up in `git status` as something to commit.
+

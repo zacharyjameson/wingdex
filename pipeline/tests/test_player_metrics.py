@@ -47,6 +47,12 @@ def _game(player_id: int, game_id: int, game_date: str, **overrides) -> dict:
         "faceoff_win_pct": 0.5,
         "toi_seconds": 1200,
         "shifts": 15,
+        # Real per-game rows get this from collect_player_game_rows (see
+        # test_collect_player_game_rows_adds_game_count below) -- added
+        # here too so a hand-built own_games list in these
+        # build_player_document unit tests behaves the same way the per-game
+        # stats (points_per_game etc., 2026-12-17) do in production.
+        "game_count": 1,
     }
     row.update(overrides)
     row["game_id"] = game_id
@@ -77,6 +83,14 @@ def _skater_peer_row(**overrides) -> dict:
         "hits_per_60": 4.0,
         "blocked_shots_per_60": 2.0,
         "takeaway_giveaway_diff": -5,
+        # Derived fields _with_derived_peer_fields would normally compute
+        # from points/shots/hits/blocked_shots/games_played (2026-12-17
+        # per-game stats) -- included directly here since these unit
+        # tests build peer rows by hand, bypassing that augmentation step.
+        "points_per_game": 0.5,
+        "shots_per_game": 2.5,
+        "hits_per_game": 1.0,
+        "blocked_shots_per_game": 0.5,
     }
     row.update(overrides)
     return row
@@ -88,12 +102,16 @@ class TestCollectPlayerGameRows:
             {
                 "game_id": 1,
                 "game_date": "2026-12-01",
+                "opponent": "TOR",
+                "home_away": "home",
                 "skaters": [_game(10, 1, "2026-12-01", points=1)],
                 "goalies": [],
             },
             {
                 "game_id": 2,
                 "game_date": "2026-12-03",
+                "opponent": "CHI",
+                "home_away": "away",
                 "skaters": [_game(10, 2, "2026-12-03", points=2)],
                 "goalies": [_game(99, 2, "2026-12-03")],
             },
@@ -101,6 +119,8 @@ class TestCollectPlayerGameRows:
         skater_rows, goalie_rows = collect_player_game_rows(docs)
         assert [r["points"] for r in skater_rows[10]] == [1, 2]
         assert [r["game_date"] for r in skater_rows[10]] == ["2026-12-01", "2026-12-03"]
+        assert [r["opponent"] for r in skater_rows[10]] == ["TOR", "CHI"]
+        assert [r["home_away"] for r in skater_rows[10]] == ["home", "away"]
         assert 99 in goalie_rows
 
     def test_player_with_zero_appearances_is_simply_absent(self) -> None:
@@ -111,7 +131,16 @@ class TestCollectPlayerGameRows:
         # the rolling-window code is never even asked to handle an
         # empty list for them in practice (it's tested directly for
         # robustness in test_rates.py / test_player_metrics.py anyway).
-        docs = [{"game_id": 1, "game_date": "2026-12-01", "skaters": [], "goalies": []}]
+        docs = [
+            {
+                "game_id": 1,
+                "game_date": "2026-12-01",
+                "opponent": "TOR",
+                "home_away": "home",
+                "skaters": [],
+                "goalies": [],
+            }
+        ]
         skater_rows, _ = collect_player_game_rows(docs)
         assert 404 not in skater_rows
 
@@ -175,9 +204,32 @@ class TestBuildPlayerDocumentSkater:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         assert doc["meets_min_sample"] is True
         assert doc["min_sample"] == {"metric": "skater_toi_seconds", "threshold": 9000, "actual": 9000}
+
+    def test_data_source_is_written_verbatim_not_inferred(self) -> None:
+        # data_source is a plain pass-through of the caller's own value --
+        # never guessed from any other field on the document. Check both
+        # values round-trip, not just the one every other test in this
+        # file happens to pass.
+        for source in ("live", "fixtures"):
+            doc = build_player_document(
+                league="nhl",
+                season="20262027",
+                role="skater",
+                player_id=1,
+                peer_row=_skater_peer_row(toi_seconds=9000),
+                own_games=[_game(1, 1, "2026-12-01", toi_seconds=1200)],
+                stat_defs=SKATER_STAT_DEFS,
+                pools={},
+                min_sample_value=9000,
+                min_sample_field="toi_seconds",
+                generated_at="now",
+                data_source=source,
+            )
+            assert doc["data_source"] == source
 
     def test_player_one_second_below_threshold_does_not_meet_min_sample(self) -> None:
         peer_row = _skater_peer_row(toi_seconds=8999)
@@ -193,6 +245,7 @@ class TestBuildPlayerDocumentSkater:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         assert doc["meets_min_sample"] is False
         rankable_stats = [s for s in doc["stats"] if s["key"] != "giveaway_takeaway_diff"]
@@ -213,6 +266,7 @@ class TestBuildPlayerDocumentSkater:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         gt = next(s for s in doc["stats"] if s["key"] == "giveaway_takeaway_diff")
         assert gt["status"] == "unranked"
@@ -238,6 +292,7 @@ class TestBuildPlayerDocumentSkater:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         hb = next(s for s in doc["stats"] if s["key"] == "hits_per_60")
         assert hb["status"] == "no_data"
@@ -257,6 +312,7 @@ class TestBuildPlayerDocumentSkater:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
         assert pts["status"] == "ranked"
@@ -279,6 +335,7 @@ class TestBuildPlayerDocumentSkater:
                 min_sample_value=9000,
                 min_sample_field="toi_seconds",
                 generated_at="now",
+                data_source="fixtures",
             )
             assert doc["multi_team_season"] is expected
 
@@ -302,6 +359,7 @@ class TestBuildPlayerDocumentSkater:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
         assert pts["trend"]["rolling_games_count"] == ROLLING_WINDOW_GAMES == 10
@@ -311,6 +369,52 @@ class TestBuildPlayerDocumentSkater:
         # exactly -- a full window, evaluated, and correctly "no clear change."
         assert pts["trend"]["status"] == "ok"
         assert pts["trend"]["direction"] == "no_clear_change"
+
+    def test_full_season_history_gives_full_window_and_clears_min_sample_gate(self) -> None:
+        # Regression for the 2026-12-18 recurrence of the "Raymond
+        # last-10 window" investigation: a realistic ~1/3-of-a-season
+        # history (33 games, matching the real DET game count at the
+        # time of that investigation) must produce a FULL 10-game
+        # rolling window and must clear the min-sample gate -- it must
+        # NOT reproduce the "1 game, not enough games yet" shape that
+        # the committed single-game fixtures (deliberately) produce.
+        # That symptom turned out to be a stray WINGDEX_DATA_DIR=
+        # ./sample-data left set in a long-running dev server's
+        # environment, not a pipeline bug -- this test pins down that
+        # the real computation, given a real-shaped history, has never
+        # had the bug the symptom looked like.
+        # 31 October games + 2 November games = 33, all valid calendar
+        # dates (unlike a naive "2026-10-32" would be) -- the last 10
+        # (games 24-33) span Oct 24 through Nov 2.
+        oct_games = [_game(1, i, f"2026-10-{i:02d}", points=1, toi_seconds=1200) for i in range(1, 32)]
+        nov_games = [_game(1, 31 + i, f"2026-11-{i:02d}", points=1, toi_seconds=1200) for i in range(1, 3)]
+        games = oct_games + nov_games
+        peer_row = _skater_peer_row(toi_seconds=39600)  # 33 * 1200
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=peer_row,
+            own_games=games,
+            stat_defs=SKATER_STAT_DEFS,
+            pools={},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+            data_source="fixtures",
+        )
+        assert doc["games_played_with_team"] == 33
+        assert doc["meets_min_sample"] is True
+        window = doc["last10_window"]
+        assert window["games_count"] == ROLLING_WINDOW_GAMES == 10
+        assert window["is_full_window"] is True
+        assert window["start_date"] == "2026-10-24"
+        assert window["end_date"] == "2026-11-02"
+
+        pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
+        assert pts["trend"]["rolling_games_count"] == 10
+        assert pts["trend"]["status"] != "insufficient_games"
 
     def test_zero_games_produces_null_trend_without_crashing(self) -> None:
         # Direct robustness check: build_player_document must not crash
@@ -330,6 +434,7 @@ class TestBuildPlayerDocumentSkater:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         assert doc["games_played_with_team"] == 0
         for stat in doc["stats"]:
@@ -359,6 +464,7 @@ class TestBuildPlayerDocumentSkater:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
         assert pts["trend"]["rolling_games_count"] == 3
@@ -390,6 +496,7 @@ class TestBuildPlayerDocumentSkater:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
         assert pts["trend"]["rolling_games_count"] == 10
@@ -417,6 +524,7 @@ class TestBuildPlayerDocumentSkater:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
         assert pts["trend"]["status"] == "ok"
@@ -431,9 +539,22 @@ class TestBuildPlayerDocumentSkater:
         # own season-with-team rate) -- both tags should fire
         # independently in the real document.
         hot_start = [_game(1, i, f"2026-10-{i:02d}", points=3, toi_seconds=900) for i in range(1, 21)]
+        # The cooling-off stretch's LATEST game is pointless, not one,
+        # (Phase A, point streaks): a last-10 window where every single
+        # game still nets a point is, BY DEFINITION, an active point
+        # streak -- which would also qualify the last10 "on fire" tag via
+        # the new streak path (see metrics/streaks.py/form.py) and make
+        # this fixture self-contradictory ("ice cold" while extending a
+        # 30-game point streak). Breaking only the very last game keeps
+        # this a genuine cold-vs-season-hot stretch (current point streak
+        # resets to 0, so the streak test doesn't qualify) while keeping
+        # 9 of the 10 rolling games' points as real Poisson events, well
+        # above POISSON_MIN_EVENTS_FOR_TREND_POWER -- an all-zero window
+        # has too few events for the rate-based trend test to have any
+        # power at all, which isn't what this test is checking.
         cool_recently = [
-            _game(1, 20 + i, f"2026-11-{i:02d}", points=1, toi_seconds=900) for i in range(1, 11)
-        ]
+            _game(1, 20 + i, f"2026-11-{i:02d}", points=1, toi_seconds=900) for i in range(1, 10)
+        ] + [_game(1, 30, "2026-11-10", points=0, toi_seconds=900)]
         peer_row = _skater_peer_row(toi_seconds=20000, points_per_60=11.0)
         career_doc = {
             "status": "ok",
@@ -455,6 +576,7 @@ class TestBuildPlayerDocumentSkater:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
             career_doc=career_doc,
         )
         pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
@@ -520,6 +642,7 @@ class TestBuildPlayerDocumentGoalie:
             min_sample_value=250,
             min_sample_field="shots_against",
             generated_at="now",
+            data_source="fixtures",
         )
         assert doc["meets_min_sample"] is False
         save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
@@ -540,6 +663,7 @@ class TestBuildPlayerDocumentGoalie:
             min_sample_value=250,
             min_sample_field="shots_against",
             generated_at="now",
+            data_source="fixtures",
         )
         save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
         gaa = next(s for s in doc["stats"] if s["key"] == "gaa")
@@ -567,6 +691,7 @@ class TestBuildPlayerDocumentGoalie:
             min_sample_value=250,
             min_sample_field="shots_against",
             generated_at="now",
+            data_source="fixtures",
         )
         gaa = next(s for s in doc["stats"] if s["key"] == "gaa")
         assert gaa["higher_is_better"] is False
@@ -588,6 +713,7 @@ class TestBuildPlayerDocumentGoalie:
             min_sample_value=250,
             min_sample_field="shots_against",
             generated_at="now",
+            data_source="fixtures",
         )
         gaa = next(s for s in doc["stats"] if s["key"] == "gaa")
         # Raw percentile_rank(4.0, pool) would be 90.0 (highest in pool);
@@ -610,6 +736,7 @@ class TestBuildPlayerDocumentGoalie:
             min_sample_value=250,
             min_sample_field="shots_against",
             generated_at="now",
+            data_source="fixtures",
         )
         save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
         assert save_pct["higher_is_better"] is True
@@ -629,6 +756,7 @@ class TestBuildPlayerDocumentGoalie:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
         assert pts["higher_is_better"] is True
@@ -651,6 +779,7 @@ class TestBuildPlayerDocumentGoalie:
             min_sample_value=9000,
             min_sample_field="toi_seconds",
             generated_at="now",
+            data_source="fixtures",
         )
         pts = next(s for s in doc["stats"] if s["key"] == "points_per_60")
         assert pts["headline"] is True
@@ -679,6 +808,7 @@ class TestBuildPlayerDocumentGoalie:
             min_sample_value=250,
             min_sample_field="shots_against",
             generated_at="now",
+            data_source="fixtures",
         )
         save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
         # ratio of sums: (9+28)/(10+30) = 37/40 = 0.925
@@ -703,6 +833,7 @@ class TestBuildPlayerDocumentGoalie:
             min_sample_value=250,
             min_sample_field="shots_against",
             generated_at="now",
+            data_source="fixtures",
         )
         save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
         assert save_pct["headline"] is True
@@ -712,13 +843,209 @@ class TestBuildPlayerDocumentGoalie:
         assert doc["headline_form"]["season"] == save_pct["form"]["season"]
 
 
+class TestLast10TotalsAndGames:
+    """`last10_totals`/`season_totals_with_team`/`last10_games`: plain
+    box-score sums over the SAME rolling/season-with-team windows the
+    rest of this document already uses, verified against hand-computed
+    known examples (never asserted by re-deriving the same arithmetic
+    the production code uses -- that would just test itself)."""
+
+    def test_skater_known_example_sums_across_three_games(self) -> None:
+        # Three known games, hand-summed below -- goals 1+0+2=3,
+        # assists 0+1+1=2, points 1+1+3=5 (points isn't goals+assists in
+        # the raw data, but matches here by construction), shots
+        # 2+3+4=9, hits 1+2+0=3, blocked_shots 0+1+1=2, plus_minus
+        # 1+(-1)+2=2, pim 0+2+0=2, toi_seconds 1000+1100+900=3000 over 3
+        # games -> avg 1000.0.
+        own_games = [
+            _game(
+                1, 1, "2026-11-01", goals=1, assists=0, points=1, shots_on_goal=2, hits=1,
+                blocked_shots=0, plus_minus=1, pim=0, toi_seconds=1000, opponent="TOR", home_away="home",
+            ),
+            _game(
+                1, 2, "2026-11-03", goals=0, assists=1, points=1, shots_on_goal=3, hits=2,
+                blocked_shots=1, plus_minus=-1, pim=2, toi_seconds=1100, opponent="CHI", home_away="away",
+            ),
+            _game(
+                1, 3, "2026-11-05", goals=2, assists=1, points=3, shots_on_goal=4, hits=0,
+                blocked_shots=1, plus_minus=2, pim=0, toi_seconds=900, opponent="BOS", home_away="home",
+            ),
+        ]
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=_skater_peer_row(toi_seconds=20000),
+            own_games=own_games,
+            stat_defs=SKATER_STAT_DEFS,
+            pools={},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+            data_source="fixtures",
+        )
+        expected_totals = {
+            "games": 3,
+            "goals": 3,
+            "assists": 2,
+            "points": 5,
+            "shots": 9,
+            "hits": 3,
+            "blocked_shots": 2,
+            "plus_minus": 2,
+            "pim": 2,
+            "avg_toi_seconds": 1000.0,
+            "shots_against": None,
+            "saves": None,
+            "goals_against": None,
+            "save_pct": None,
+        }
+        # Only 3 games ever played with this team: BOTH the rolling
+        # last-10 window and the season-with-team window are this same
+        # 3-game total (fewer than the full 10-game window -- the
+        # honest "N games" case, not silently implied as a full look).
+        assert doc["last10_totals"] == expected_totals
+        assert doc["season_totals_with_team"] == expected_totals
+        assert doc["last10_window"]["games_count"] == 3
+        assert doc["last10_window"]["is_full_window"] is False
+
+        games = doc["last10_games"]
+        assert len(games) == 3
+        assert [g["game_id"] for g in games] == [1, 2, 3]
+        # Chronological order (oldest first), matching last10_window's
+        # own start_date/end_date convention.
+        assert [g["game_date"] for g in games] == ["2026-11-01", "2026-11-03", "2026-11-05"]
+        assert games[0] == {
+            "game_id": 1,
+            "game_date": "2026-11-01",
+            "opponent": "TOR",
+            "home_away": "home",
+            "goals": 1,
+            "assists": 0,
+            "points": 1,
+            "shots": 2,
+            "hits": 1,
+            "blocked_shots": 0,
+            "plus_minus": 1,
+            "pim": 0,
+            "toi_seconds": 1000,
+            "shots_against": None,
+            "saves": None,
+            "goals_against": None,
+            "save_pct": None,
+        }
+
+    def test_rolling_window_is_only_the_last_10_of_a_longer_season(self) -> None:
+        # 12 games played with this team: season_totals_with_team must
+        # cover all 12, but last10_totals/last10_games must cover only
+        # the most recent 10 (games 3..12, dropping games 1-2) -- the
+        # same own_games[-ROLLING_WINDOW_GAMES:] slice every other stat
+        # in this document already uses.
+        own_games = [
+            _game(1, i, f"2026-11-{i:02d}", goals=1, toi_seconds=1000, opponent="TOR", home_away="home")
+            for i in range(1, 13)
+        ]
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="skater",
+            player_id=1,
+            peer_row=_skater_peer_row(toi_seconds=20000),
+            own_games=own_games,
+            stat_defs=SKATER_STAT_DEFS,
+            pools={},
+            min_sample_value=9000,
+            min_sample_field="toi_seconds",
+            generated_at="now",
+            data_source="fixtures",
+        )
+        assert doc["season_totals_with_team"]["games"] == 12
+        assert doc["season_totals_with_team"]["goals"] == 12
+        assert doc["last10_totals"]["games"] == 10
+        assert doc["last10_totals"]["goals"] == 10
+        assert doc["last10_window"]["is_full_window"] is True
+        assert [g["game_id"] for g in doc["last10_games"]] == list(range(3, 13))
+
+    def test_goalie_known_example_totals_and_games(self) -> None:
+        # Two known starts: shots_against 25+30=55, saves 23+28=51,
+        # goals_against 2+2=4, save_pct = 51/55 = 0.927 (ratio of SUMS,
+        # not the average of the two games' own save_pct), toi_seconds
+        # 3600+3500=7100 over 2 games -> avg 3550.0.
+        own_games = [
+            TestBuildPlayerDocumentGoalie()._goalie_game(
+                50, 1, "2026-12-01", shots_against=25, saves=23, goals_against=2,
+                save_pct=0.92, toi_seconds=3600, opponent="TOR", home_away="home",
+            ),
+            TestBuildPlayerDocumentGoalie()._goalie_game(
+                50, 2, "2026-12-03", shots_against=30, saves=28, goals_against=2,
+                save_pct=0.9333, toi_seconds=3500, opponent="CHI", home_away="away",
+            ),
+        ]
+
+        peer_row = TestBuildPlayerDocumentGoalie()._goalie_peer_row(shots_against=500)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="goalie",
+            player_id=50,
+            peer_row=peer_row,
+            own_games=own_games,
+            stat_defs=GOALIE_STAT_DEFS,
+            pools={},
+            min_sample_value=250,
+            min_sample_field="shots_against",
+            generated_at="now",
+            data_source="fixtures",
+        )
+        expected_totals = {
+            "games": 2,
+            "goals": None,
+            "assists": None,
+            "points": None,
+            "shots": None,
+            "hits": None,
+            "blocked_shots": None,
+            "plus_minus": None,
+            "pim": None,
+            "avg_toi_seconds": 3550.0,
+            "shots_against": 55,
+            "saves": 51,
+            "goals_against": 4,
+            "save_pct": 0.927,
+        }
+        assert doc["last10_totals"] == expected_totals
+        assert doc["season_totals_with_team"] == expected_totals
+
+        games = doc["last10_games"]
+        assert len(games) == 2
+        assert games[0]["shots_against"] == 25
+        assert games[0]["saves"] == 23
+        assert games[0]["save_pct"] == 0.92
+        assert games[0]["opponent"] == "TOR"
+        assert games[0]["home_away"] == "home"
+        # Skater-only fields always null on a goalie's game entry.
+        assert games[0]["goals"] is None
+        assert games[0]["points"] is None
+
+
 class TestComputeAndWritePlayerMetricsIntegration:
     def test_end_to_end_against_fixtures_including_real_dach_trade_case(self, tmp_data_dir: Path) -> None:
         source = NHLFixtureSource(FIXTURE_DIR)
         ingest_result = ingest_team_games(source, team="DET")
         refresh_league_peers(source, season=ingest_result.season)
+        # check_completeness=False: these fixtures deliberately pair a
+        # one-game games/ directory with real, full-season peer totals
+        # for the same players (see this function's own docstring) --
+        # the reconciliation invariant is tested on its own terms in
+        # test_completeness.py, with purpose-built, self-consistent
+        # inputs.
         result = compute_and_write_player_metrics(
-            source=source, team="DET", season=ingest_result.season
+            source=source,
+            team="DET",
+            season=ingest_result.season,
+            data_source="fixtures",
+            check_completeness=False,
         )
 
         assert result.skater_count == 5
@@ -762,7 +1089,78 @@ class TestComputeAndWritePlayerMetricsIntegration:
         assert 20262027 not in career_doc["prior_seasons_included"]
         points_career = next(s for s in dach_doc["stats"] if s["key"] == "points_per_60")["career"]
         assert points_career["status"] in ("ok", "insufficient_power")
-        assert points_career["prior_seasons_count"] == len(career_doc["prior_seasons_included"])
+        assert points_career["prior_games"] == career_doc["prior_games"]
+
+    def test_end_to_end_raymond_last10_window_and_per_game_stats(self, tmp_data_dir: Path) -> None:
+        # Real case from the owner's 2026-12-17 "Raymond last-10 window"
+        # investigation: against the committed fixtures, exactly ONE real
+        # DET regular-season game has ever been ingested (the other two
+        # schedule_det.json rows are preseason, gameType 1, correctly
+        # excluded by list_finished_games) -- so EVERY player's rolling
+        # window, Raymond included, has only 1 game in it, not 10. This
+        # pins that down for real so a future change can't silently widen
+        # or narrow "last 10 games" without a test noticing, and verifies
+        # the new per-game stats end to end against independently
+        # hand-computed numbers (see also test_rates.py's
+        # TestKnownRealExample for the same numbers verified at the
+        # ratio_of_sums layer alone).
+        source = NHLFixtureSource(FIXTURE_DIR)
+        ingest_result = ingest_team_games(source, team="DET")
+        refresh_league_peers(source, season=ingest_result.season)
+        # check_completeness=False: see the other integration test above.
+        compute_and_write_player_metrics(
+            source=source,
+            team="DET",
+            season=ingest_result.season,
+            data_source="fixtures",
+            check_completeness=False,
+        )
+
+        raymond_doc = json.loads(player_doc_path("nhl", 8482078).read_text())
+        validate_document(raymond_doc, "player_metrics.schema.json")
+
+        assert raymond_doc["name"] == "Lucas Raymond"
+        assert raymond_doc["games_played_with_team"] == 1
+        assert raymond_doc["games_played_season_all_teams"] == 32
+
+        # "Last 10 games" = his own last up-to-10 games with this team,
+        # explicitly reported as having fewer than 10 -- never silently
+        # implying a full window.
+        window = raymond_doc["last10_window"]
+        assert window["games_count"] == 1
+        assert window["is_full_window"] is False
+        assert window["start_date"] == window["end_date"] == "2026-12-12"
+
+        points_per_60 = next(s for s in raymond_doc["stats"] if s["key"] == "points_per_60")
+        points_per_game = next(s for s in raymond_doc["stats"] if s["key"] == "points_per_game")
+
+        # Season totals: 30 points / 32 games, 38140 total TOI seconds
+        # (1191.875 * 32 -- skater_summary.json's real timeOnIcePerGame,
+        # in SECONDS) -- independently hand-computed, matching both the
+        # per-60 and the new per-game season value.
+        assert raymond_doc["min_sample"]["actual"] == 38140
+        assert points_per_60["season_value"] == 2.832  # 30*3600/38140
+        assert points_per_game["season_value"] == 0.938  # 30/32, rounded
+
+        # Each stat's rank/status comes from its OWN computation, not a
+        # copy of the other's -- they happen to agree here (both draw
+        # from the same 5-player fixture pool and Raymond is top-heavy on
+        # both), but they are genuinely separate percentile lookups
+        # against separate pools (see forward_pools["points_per_60"] vs.
+        # forward_pools["points_per_game"]), not the same number twice.
+        assert points_per_60["status"] == points_per_game["status"] == "ranked"
+        assert points_per_60["percentile"] == points_per_game["percentile"] == 83.3
+
+        for key in ("shots_per_game", "hits_per_game", "blocked_shots_per_game"):
+            stat = next(s for s in raymond_doc["stats"] if s["key"] == key)
+            assert stat["status"] == "ranked"
+            assert stat["season_value"] is not None
+            # Rolling window = season-with-team here (both are the same
+            # single game), and the trend is honestly "not enough games
+            # yet" rather than a direction computed from n=1.
+            assert stat["trend"]["rolling_games_count"] == 1
+            assert stat["trend"]["status"] == "insufficient_games"
+            assert stat["trend"]["direction"] is None
 
     def test_missing_peer_row_raises_instead_of_silently_skipping(self, tmp_data_dir: Path) -> None:
         source = NHLFixtureSource(FIXTURE_DIR)
@@ -772,4 +1170,6 @@ class TestComputeAndWritePlayerMetricsIntegration:
         # loudly (file not found) rather than produce an empty/partial
         # result silently.
         with pytest.raises(FileNotFoundError):
-            compute_and_write_player_metrics(source=source, team="DET", season=ingest_result.season)
+            compute_and_write_player_metrics(
+                source=source, team="DET", season=ingest_result.season, data_source="fixtures"
+            )

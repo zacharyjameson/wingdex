@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+from wingdex_pipeline.completeness import check_schedule_completeness
 from wingdex_pipeline.io_paths import game_file_path
 from wingdex_pipeline.peers import now_iso
 from wingdex_pipeline.schema_validate import validate_document
@@ -68,5 +69,13 @@ def ingest_team_games(
             json.dump(document_dict, f, indent=2)
             f.write("\n")
         written.append(game_id)
+
+    # Fail-closed completeness check (owner-approved 2026-12-18, added
+    # before the first real --source live run): every finished,
+    # regular-season game the schedule just reported must now have a file
+    # on disk, no more and no fewer -- see completeness.py's module
+    # docstring. Deliberately runs AFTER the loop above, once every write
+    # this call was going to make has actually happened.
+    check_schedule_completeness(schedule, league=league, team=team)
 
     return IngestResult(season=season, written_game_ids=written, skipped_game_ids=skipped)

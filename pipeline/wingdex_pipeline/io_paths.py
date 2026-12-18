@@ -69,3 +69,13 @@ def career_dir(league: str, as_of_season: str) -> Path:
 
 def career_doc_path(league: str, as_of_season: str, player_id: int) -> Path:
     return career_dir(league, as_of_season) / f"{player_id}.json"
+
+
+def team_summary_path(league: str, team: str) -> Path:
+    """The home page's team-overview document (2026-12-17, replaces the
+    hand-maintained data/lines.yml): leaders and form-tag highlights,
+    computed entirely from data this pipeline already writes. Lives
+    alongside games_dir, not under players_dir -- it's a team-level
+    document, not a per-player one.
+    """
+    return DATA_DIR / league / team.lower() / "team_summary.json"

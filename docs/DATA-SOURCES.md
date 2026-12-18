@@ -445,63 +445,179 @@ code in either investigation round was ever about `limit`'s value, and
 100 was accepted pre-breakage, so this is treated as low-risk — but it
 is genuinely untested at the exact value production uses, post-fix.
 
-#### 1.9.3 Career (playerId-filtered) shape: still broken, confirmed NOT the same fix
+#### 1.9.3 Career (playerId-filtered) shape: RESOLVED 2026-12-18 — the fix is a NAME filter, not a playerId filter
 
-The league-wide fix does not carry over. Three playerId-filtered shapes
-were tried live, all with the confirmed-correct `%20`/compact-JSON
-encoding:
+**Status: FIXED and implemented.** `playerId`-filtered career queries
+are not fixable — three shapes were tried live (season range either
+side of `playerId`, and no season filter at all), all 400
+`(GAME_OR_PLAYER_ID)`, root cause never found. The working replacement,
+confirmed live across three separate investigation rounds on
+2026-12-18, filters by the player's NAME instead, with `isAggregate=
+true` so the API pre-sums every matching season (and team) into one row
+server-side. Implemented in `sources/nhl.py`'s
+`build_name_filtered_career_url`, consumed by `metrics/career.py`.
 
-| Shape | Result |
-|---|---|
-| `gameTypeId=2 and seasonId<=20262027 and seasonId>=19171918 and playerId=8481523` (season range, playerId last) | 400 `(GAME_OR_PLAYER_ID)` |
-| `playerId=8481523 and gameTypeId=2 and seasonId<=20262027 and seasonId>=19171918` (season range, playerId first) | 400 `(GAME_OR_PLAYER_ID)` |
-| `playerId=8481523 and gameTypeId=2` (no season filter at all — the pre-2026-12-17 working shape, just with corrected encoding) | 400 `(GAME_OR_PLAYER_ID)`, confirmed via the contract canary |
+**Round 1 — exact-equality name filter: still broken, new error code.**
+`skaterFullName="Kirby Dach"` / `goalieFullName="John Gibson"` (exact
+quoted-string equality, `isAggregate=true`, season range
+`seasonId<=20252026 and seasonId>=19171918`) were tried for: a veteran
+skater, a veteran goalie, and a player assumed to be a rookie. **Every
+one failed identically: 400 `(VALUE)`** — a code never seen in any
+earlier bisection round. Since this happened for both `skaterFullName`
+(a field confirmed real) and `goalieFullName`, and regardless of season
+bounds, the `(VALUE)` error was clearly about the exact-equality
+operator on a text field, not a wrong field name or a bad bound.
+Separately, the `api-web.nhle.com/v1/player/{id}/landing` endpoint was
+confirmed live in this round (not previously used anywhere in this
+codebase) — its `seasonTotals` array, summed for Kirby Dach's prior
+seasons (`leagueAbbrev=="NHL"`, `gameTypeId==2`, through 20252026),
+matched the already-on-disk career baseline EXACTLY: games 306, points
+136, shots 484. Total TOI (`avgToi × gamesPlayed`, summed per season)
+came to 300,471s vs. the baseline's 300,474s — a 3-second difference
+over a 300k+-second total, i.e. `MM:SS`-rounding noise, confirming
+`timeOnIcePerGame` is a per-game average and `total = average ×
+gamesPlayed` holds.
 
-So: adding a season range doesn't fix it (in either clause order), and
-neither does removing the season range entirely while keeping the
-corrected encoding — `playerId`-filtered queries against this host
-appear to be broken for a reason independent of both things that fixed
-the league-wide shape. Root cause not found. `sources/nhl.py`'s
-`build_player_stats_url` currently uses the third shape (closest to
-the historically-working one) as a best-effort default, clearly marked
-unconfirmed in its own docstring — **do not treat it as fixed.**
+**Round 2 — owner-captured real request reveals the actual operator,
+reveals a new ordering rule.** The owner captured a real, working
+request from nhl.com's own goalie-search frontend (devtools network
+tab, searching "Daniil Tarasov"):
+`cayenneExp=gameTypeId=2 and goalieFullName likeIgnoreCase
+"%Daniil Tarasov%" and seasonId<=20262027 and seasonId>=19171918`. The
+real operator is `likeIgnoreCase "%name%"` — a case-insensitive,
+wildcard-wrapped **substring** match, not `=` exact equality — and the
+`19171918` lower bound (rejected nowhere in this capture) is fine.
+Replaying this shape for `skater/summary` (Lucas Raymond, same
+`likeIgnoreCase` operator, name clause placed BEFORE the season range —
+mirroring the goalie capture's clause order) got a NEW, different
+error: **400 `(CANONICAL_ORDER)`**. Progress: no more `(VALUE)` — the
+operator itself is right — but clause *order* matters and differs by
+report.
 
-**Natural next step, not yet tried:** reverse-engineer a real
-playerId-filtered request from nhl.com's own player-page network calls
-(the same technique that resolved 1.9.2), since its frontend surely
-still works against this same backend for an individual player's page.
+**Round 3 — canonical order confirmed: alphabetical by field name.**
+Hypothesis: cayenneExp clauses must be sorted alphabetically by field
+name, and `goalieFullName` (`go`) sorts BEFORE `seasonId` (`se`) while
+`skaterFullName` (`sk`) sorts AFTER it — explaining why the goalie
+capture's order (name before season) is correct for goalies but wrong
+for skaters. Confirmed live: reordering to `gameTypeId → seasonId<= →
+seasonId>= → skaterFullName likeIgnoreCase "%name%"` for Lucas Raymond
+(`skater/summary`) returned **200**, one row, matching the known
+on-disk baseline exactly (games 400, points 330, shots 846) and giving
+an EXACT TOI cross-check this time: `timeOnIcePerGame (1091.19) ×
+gamesPlayed (400) = 436,476.0`, identical to the on-disk
+`prior_toi_seconds: 436476` to the decimal. The same canonical-order
+rule, applied to `skater/realtime` (same player) and `goalie/summary`
+(John Gibson, canonical order `gameTypeId → goalieFullName
+likeIgnoreCase "%name%" → seasonId<= → seasonId>=`, matching the
+original Tarasov capture), also returned 200 with correct data. This is
+a general rule (`sources/nhl.py`'s `_sort_cayenne_clauses`: sort every
+clause alphabetically by field name, stable so the two `seasonId`
+clauses keep `<=` before `>=`), not two hardcoded per-report strings.
+
+**Update 2026-12-18 — genuinely empty response for a true rookie, now
+confirmed live, plus the remaining backfill.** The 2026-12-17 round
+left this open (see the strikethrough-equivalent note below, kept for
+history): Axel Sandin-Pellikka and Nate Danielson, both guessed to be
+zero-prior-season rookies, turned out to have 68 and 28 prior games —
+a wrong assumption about those two specific players, not an API
+failure or a gap in the `no_prior_seasons` code path. This round
+(budget: 15 live calls, spent 11) closed out the two things that round
+left pending:
+
+1. **`no_prior_seasons` verified against a second, independent
+   endpoint for all 3 remaining DET roster players carrying that
+   status** (William Wallinder, Anton Johansson, Michal Postava) —
+   `api-web.nhle.com/v1/player/{id}/landing`'s `seasonTotals` array,
+   not the name-filtered `stats/rest` query the status itself is
+   computed from. All three: zero rows with `leagueAbbrev=="NHL" and
+   gameTypeId==2` before season `20262027` — every prior-season row is
+   a non-NHL league (SHL, AHL, various Swedish/Czech junior leagues).
+   `no_prior_seasons` is correct for all three; this was NOT a
+   name-filter miss (contrast with Sandin-Pellikka/Danielson below,
+   where the miss was in the OWNER's assumption, not the code — the
+   name-filtered query was never even run for them in the prior round,
+   since nobody expected them to need it).
+2. **Backfilled the 4 DET roster players never fetched** (budget
+   cutoff in the 2026-12-17 round): Nate Danielson, Axel
+   Sandin-Pellikka, Emmitt Finnie, Michael Brandsegg-Nygård — all 4
+   via the name-filtered `skater/summary` + `skater/realtime` query
+   above, 2 calls each, all 4 fetched cleanly (zero
+   `NameFilterMismatchError`s, zero operational failures). Results:
+   Danielson 28 prior games, Sandin-Pellikka 68, Brandsegg-Nygård 14 —
+   all three below `CAREER_MIN_PRIOR_GAMES` (82), so `status:
+   "not_enough_career_data"`, same bucket as the two existing low-GP
+   players already on disk (8481077, 8482802). Finnie: exactly 82 prior
+   games — clears the floor, `status: "ok"`. All 30 DET roster players
+   now have a career baseline file (was 26/30).
+
+Call accounting for this round: 3 (landing lookups) + 4×2 (skater
+summary/realtime backfill) = 11 of the 15-call budget. `peers.py`/
+`ingest.py` were not touched — this round only ever called
+`api-web.../player/{id}/landing` and the two name-filtered `stats/rest`
+reports, both already-confirmed shapes; no new endpoint shape risk
+introduced.
+
+**Final confirmed shape, both report families:**
+
+| Role | Name field | Canonical clause order |
+|---|---|---|
+| Skater (`skater/summary`, `skater/realtime`) | `skaterFullName` | `gameTypeId` → `seasonId<=` → `seasonId>=` → `skaterFullName likeIgnoreCase "%name%"` |
+| Goalie (`goalie/summary`) | `goalieFullName` | `gameTypeId` → `goalieFullName likeIgnoreCase "%name%"` → `seasonId<=` → `seasonId>=` |
+
+Every clause alphabetical by field name (`gameTypeId` < `goalieFullName`
+< `seasonId` < `skaterFullName`). `isAggregate=true`, `limit=50` (the
+exact value confirmed live, not `STATS_PAGE_SIZE`/100 — see
+`build_name_filtered_career_url`'s docstring). Season bounds: lower
+`19171918` (the first-ever NHL season, confirmed accepted — see
+`CAREER_SEASON_LO`), upper = the season immediately before
+`current_season` (`previous_season_id`), never the in-progress season
+itself.
+
+**The real, ongoing risk this shape introduces, not a solved problem:**
+`likeIgnoreCase "%name%"` is a substring match on a field that is NOT
+guaranteed unique. Every fetch's result is matched back against the
+requested `playerId` before being trusted
+(`metrics/career.py`'s `_matching_rows`) — a non-empty response whose
+rows don't contain the target `playerId` at all is treated as a
+non-blocking fetch failure (`NameFilterMismatchError`, same circuit-
+breaker accounting as any other operational failure), never silently
+accepted as "close enough." See the README's "name-filter risk" note.
 
 **Impact:**
 
-- **`peers.py`'s league-wide peer-table refresh now works again
-  against `--source live`** (fix confirmed above).
-- **`metrics/career.py`'s per-player career-baseline fetch is still
-  broken against live** — any player without an already-written
-  `data/nhl/career/<season>/<id>.json` file will fail to get one until
-  1.9.3 is resolved. Per the "fail closed" contract (README "Nightly
-  automation and deployment"), this means a nightly run for a brand-new
-  player currently fails closed rather than silently skipping just that
-  player's career baseline — see `metrics/player_metrics.py`'s call to
-  `ensure_career_baselines`, which runs before any player doc is
-  written.
-- **Unaffected:** `api-web.nhle.com` (boxscores, team schedule, player
-  landing, game log) — per-game ingestion of already-played games keeps
-  working fine against live data.
+- **`metrics/career.py`'s per-player career-baseline fetch now works
+  against `--source live`** — implemented, tested, and backfilled for
+  the full DET roster on 2026-12-18 (see the backfill run log below).
+- **Schema change (schema_version 7):** `prior_seasons_included` is now
+  the `[season_lo, season_hi]` query bound, not an enumerated list of
+  seasons actually played — the aggregate fetch no longer sees
+  individual seasons. See `schema_version.py` and
+  `career_baseline.schema.json`. No migration bridge was added for 6 ->
+  7 (see `migrations.py`'s module docstring) — since the endpoint is no
+  longer broken, every old file is simply refetched fresh.
+- **`peers.py`'s league-wide peer-table refresh** was already fixed in
+  1.9.2 and is unaffected by any of this.
+- **Unaffected:** `api-web.nhle.com` (boxscores, team schedule, game
+  log) — per-game ingestion keeps working fine against live data. The
+  player **landing** endpoint (`/v1/player/{id}/landing`) was newly used
+  (round 1, above) purely as an independent cross-check, not wired into
+  any production fetch path.
 - **Unaffected:** everything that runs against committed fixtures
   (`--source fixtures`) — the entire test suite is offline and does not
   depend on either host being reachable at all.
 
-**Mitigation already in place, independent of a fix:** both `peers.py`
-and `metrics/career.py` validate a document fully before writing it, and
-never write anything until every fetch for that document succeeds — so
-this failure mode, however 1.9.3 resolves, cannot corrupt or half-update
-already-published data. See the README's "Nightly automation and
-deployment" section for the full fail-closed contract, and
-`contract_canary.py` / `wingdex-pipeline canary` for an on-demand tool
-that now checks the league-wide and career shapes **separately**, per
-report type, so a future regression in either one is immediately
-identifiable (and so this document's "league-wide fixed, career still
-broken" split stays visible at a glance, not just in test output).
+**Mitigation already in place, independent of this fix:** both
+`peers.py` and `metrics/career.py` validate a document fully before
+writing it, and never write anything until every fetch for that
+document succeeds — so this failure mode (now resolved) could never
+have corrupted or half-updated already-published data even while it was
+broken. See `docs/ROADMAP.md`'s "Nightly automation and deployment"
+section for the full fail-closed contract, and `contract_canary.py` /
+`wingdex-pipeline canary` for an on-demand tool that checks the
+league-wide and career shapes **separately**, per report type, and now
+also asserts the career checks' response actually matches the requested
+`playerId` (`check_player_id_match`) — the real risk this shape
+introduced that a playerId-filtered query never had.
 
 ---
 
@@ -630,6 +746,164 @@ history will have to come from pulling each finished Clutch game's
 `gamesummary` and extracting that player's row — same approach as NHL,
 just without a shortcut. Not a blocker since Clutch pipeline work is
 explicitly out of scope beyond this probe.
+
+### 2.9 Follow-up probe, 2026-12-17 — current-state capability matrix
+
+Second, read-only probe (6 live calls: `seasons`, `teamsbyseason`,
+Clutch `schedule`, league skaters, league goalies, plus reconfirming
+`gamesummary` for game_id=373 which 2.4 already used — that game is one
+of the two Clutch games finished so far this season, so 2.4's example
+turns out to already be current-season-live, not stale). 1 req/sec,
+honest User-Agent, no retries needed. Plus two public web searches (no
+site scraping) on HockeyTech/PWHL terms — see 2.9.4.
+
+**2.9.1 Per-game stats available (confirmed again, unchanged from 2.4–2.7):**
+
+| | Skater, per game | Goalie, per game |
+|---|---|---|
+| Goals/assists/points | yes | n/a |
+| +/-, PIM | yes | n/a |
+| Shots / shots on goal | yes | n/a (shots *against* instead) |
+| Hits, blocked shots (by player) | yes | n/a |
+| Faceoff attempts/wins | yes | n/a |
+| **TOI** | **no** | **yes** (`seconds`, `time`) |
+| Giveaways/takeaways | **no** (confirmed absent, not just unused) | n/a |
+| Decision / shots against / saves / GA | n/a | yes |
+
+Season-aggregate TOI per skater: **yes** (`ice_time_minutes_seconds`,
+`ice_time_per_game_avg` on the league skater-stats endpoint). This is
+the same finding as 2.6, reconfirmed live today.
+
+**2.9.2 Last-10 per-game trend feasibility, stat by stat:**
+
+- **Feasible now** (per-game count exists, no TOI needed): points,
+  goals, assists, shots on goal, hits, blocked shots, PIM, +/-. A
+  rolling last-10 window of any of these is a straight sum/count over
+  the last 10 `gamesummary` pulls for that player — same mechanism the
+  NHL pipeline already uses, just without TOI as an input.
+- **Season-level only, not a per-game trend:** any *per-60* rate
+  (points/60, shots/60, hits/60, blocked-shots/60). These need a TOI
+  denominator; PWHL only has that at the season-aggregate level, so you
+  can rank "per-60 production this season" but cannot build a
+  game-by-game per-60 rolling line the way the NHL trend chart does.
+  This was already called out in section 3's table below — today's
+  probe just reconfirms it against the live 2026-27 season rather than
+  last season's data.
+- **Not feasible at all:** anything keyed on giveaways/takeaways (the
+  `giveaway_takeaway_diff` stat has no PWHL equivalent, full stop — the
+  underlying events don't exist in this feed).
+
+**2.9.3 League size and games played right now (2026-12-17, season_id=11,
+"2026-27 Regular Season", started 2026-12-04):**
+
+- **244 skaters** league-wide, by position: C 55, LW 52, RW 48, LD 47,
+  RD 41, plus 1 row tagged just `F` (ambiguous/no handedness recorded).
+  Note PWHL position codes bake in handedness (`LD`/`RD`, `LW`/`RW`),
+  unlike NHL's single-letter `D`/`L`/`R`/`C` — `config/leagues.json`'s
+  `pwhl.position_groups` already accounts for this correctly.
+- **17 goalies** league-wide.
+- Games played so far ranges **1–4** per player, league-wide — this is
+  a brand-new season (13 days old). Any percentile rank built on this
+  pool today would be extremely small-sample; the site's own "small
+  sample" labeling convention would need to lean on harder for PWHL
+  for weeks yet, not a Phase-0 concern but worth remembering if/when
+  this becomes real.
+- **Detroit Clutch: 30 games scheduled this regular season, 2 finished**
+  so far (Sun Dec 6 at Vegas, loss 4–5 OT; Sat Dec 12 vs. New York, win
+  3–2 — game_id 373, the same game 2.4 already documents). 12 teams in
+  the league this season (expansion since the league's 2023-24 launch
+  with 6 teams: Boston, Minnesota, Montréal, New York, Ottawa, Toronto
+  were original; Seattle, Vancouver joined 2024; San Jose, Vegas appear
+  new this season alongside Detroit).
+
+**2.9.4 Terms / rate limits observed:**
+
+- No 429s, no rate-limit headers, same as the original probe (now ~26
+  calls total across both probes, still well under anything that's
+  ever triggered a response). Still undocumented and unofficial — treat
+  as "be a good guest," not "no limit exists."
+- **One concrete, load-bearing finding this probe turned up:** the
+  `teamsbyseason` response carries a `Copyright` block verbatim in every
+  call: `"required_copyright": "Official statistics provided by
+  Professional Women's Hockey League"`, `"required_link":
+  "http://leaguestat.com"`, `"powered_by": "Powered by HockeyTech.com"`
+  with its own required link. If this feed is ever used for a real
+  PWHL feature (not just this probe), that attribution should go
+  somewhere on the page — it's the one explicit, self-declared
+  condition the feed itself states, as opposed to us inferring a term.
+- Public web search found no published HockeyTech/leaguestat.com API
+  terms of service, and no PWHL site-wide terms of use covering stats
+  reuse specifically (searched directly, did not scrape either site).
+  The PWHL's media-credential rules do bar commercial use of team/league
+  **logos** and game video/photos without written consent — consistent
+  with, not news to, this project's existing no-logos policy. Bottom
+  line: **still genuinely unofficial and undocumented** on the
+  statistics-reuse question specifically; the self-declared copyright
+  notice above is the only concrete signal found, not a substitute for
+  real legal terms.
+
+**2.9.5 `config/leagues.json` stat-menu carryover, entry by entry:**
+
+(`config/leagues.json`'s `pwhl.capabilities` block already encodes the
+right yes/no answers — this cross-references today's live reconfirmation
+against each NHL `stat_definitions` entry specifically, since the user
+asked stat-by-stat. Not a code change — a design note for when this
+stops being probe-only.)
+
+| NHL stat | Carries over? |
+|---|---|
+| `points_per_game`, `shots_per_game`, `hits_per_game`, `blocked_shots_per_game` | **Yes, as-is.** Every input is a raw per-game count PWHL's `gamesummary` already has. |
+| `points_per_60`, `shots_per_60`, `hits_per_60`, `blocked_shots_per_60` | **Reduced.** Computable only as a *season* rate (using season-aggregate TOI), never as a last-10 rolling trend. The NHL `_min_sample_reuse_note` design choice (one TOI-seconds floor shared by every per-game *and* per-60 skater stat) does not transfer: PWHL has no per-game skater TOI to build that floor from at all. A PWHL skater qualification floor would need a different basis (most likely games-played, since that's always known), which is a new `min_sample` key, not a reuse of `skater_toi_seconds`. |
+| `giveaway_takeaway_diff` | **Cannot work.** Confirmed absent from both the box score and the play-by-play event vocabulary (2.4, 2.5, reconfirmed 2.9.1) — not a reduced version, no PWHL version at all. |
+| `save_pct`, `gaa` | **Yes, as-is.** PWHL goalie rows carry real TOI, shots, saves, GA — same shape NHL goalie stats already assume. |
+| Style labels `offensive_menace`, `offensive_minded`, `offensive_black_hole`, `defense_first`, `just_punching_things` | **Reduced to season-level.** All key off per-60 ranks or TOI-based role context; same TOI-aggregate-only caveat as above. |
+| Style labels `cardio_merchant`, `under_the_radar` | **Reduced.** Both gate on "regular/limited ice time for position" — only a season-average TOI proxy is available, not true per-game role context. |
+| Style label `defensive_black_hole` | **Actually carries over better than expected.** Its real inputs are last-10 box-score activity (offense/hits/blocks, all per-game-available) plus last-10 **plus/minus**, which PWHL *does* carry per skater per game (confirmed 2.4: `"plusminus"`). No TOI dependency in this one's actual definition. |
+| Style label `balanced_presence` | **Yes, as-is** — same per-game activity inputs as the per-game stats above. |
+| `form.last10.on_fire` / `ice_cold` | **Reduced.** Feasible if redefined around last-10 *raw per-game counts* (points/shots/hits/blocks), not per-60 rates — PWHL has no per-game TOI to normalize by. |
+| `form.season.on_fire` / `ice_cold` | **Reduced, with a real caveat.** Conceptually portable (season rank vs. career baseline), but the PWHL only started play in 2023-24, so "career baseline" means at most ~3 prior seasons for anyone — far less history than an NHL veteran, so this comparison would be noisier and should say so plainly if ever built. |
+
+**2.9.6 Code seams assuming NHL specifics (list only — not touched this probe):**
+
+- `wingdex_pipeline/sources/nhl.py` — the entire module is NHL-endpoint-
+  shaped (`api-web.nhle.com` / `api.nhle.com/stats/rest` URL builders,
+  pagination at a 100-row cap, `cayenneExp` query building). A PWHL
+  source would be a new, separate module, not an extension of this one
+  (different base URL, different pagination model — PWHL's
+  `limit=500` returns everything in one call, no cap to page around;
+  different response envelope — JSONP-wrapped, needs unwrapping before
+  any JSON parsing happens).
+- `wingdex_pipeline/models.py` — the per-game skater row dataclass types
+  `toi_seconds` as a non-nullable `int` (confirmed by reading the
+  module this probe); `giveaways`/`takeaways` are already `int | None`
+  so that half of the model already tolerates a league that doesn't
+  have them, but TOI is not nullable yet. Admitting a PWHL skater row
+  (no per-game TOI at all) would need `toi_seconds` to become
+  `int | None` here, and then every downstream consumer of that field
+  to handle `None` instead of assuming a real number.
+- `wingdex_pipeline/metrics/rates.py` — `SKATER_RATE_SPECS` /
+  `per_60()` assume a usable per-game or season TOI denominator is
+  always there; per-game PWHL per-60 math would need to be disabled
+  entirely (not just degraded) at the per-game level.
+- `wingdex_pipeline/metrics/career.py` — built around one bulk
+  "playerId-filtered, whole-career-in-one-call" endpoint that has no
+  PWHL analog (2.8: no per-player game-log/career endpoint exists at
+  all for PWHL). A PWHL career baseline would have to be built by
+  summing per-game `gamesummary` pulls across every prior PWHL season,
+  a fundamentally different (and far more expensive, call-count-wise)
+  strategy than this module implements today.
+- `wingdex_pipeline/completeness.py` (new this session) —
+  `check_player_games_reconciliation`'s "did this player play" signal
+  is `toi_seconds > 0` on our own per-game rows. That rule has no PWHL
+  equivalent as written, since PWHL skater rows have no TOI field to
+  test; a PWHL version would need to key off lineup-row presence (the
+  player appears in `home_team_lineup.players[]` /
+  `visiting_team_lineup.players[]`) instead.
+- `config/leagues.json` itself is the one module/config already built
+  league-agnostic on purpose (its own `$comment` says so, and the
+  `pwhl` entry's `capabilities` map already matches everything this
+  probe reconfirmed) — explicitly **not** a seam, called out here only
+  so it isn't mistaken for one.
 
 ---
 

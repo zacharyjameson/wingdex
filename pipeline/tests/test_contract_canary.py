@@ -9,8 +9,12 @@ from wingdex_pipeline.contract_canary import (
     CanaryCheckResult,
     ContractViolation,
     check_boxscore,
+    check_goalie_summary_career_row,
     check_goalie_summary_rows,
+    check_player_id_match,
+    check_skater_realtime_career_row,
     check_skater_realtime_rows,
+    check_skater_summary_career_row,
     check_skater_summary_rows,
     run_live_canary,
 )
@@ -112,6 +116,95 @@ class TestChecksActuallyHaveTeeth:
             check_boxscore(data)
 
 
+class TestCareerRowChecksMatchTheConfirmedLiveAggregateShape:
+    """The career (isAggregate=true, name-filtered) shape is NOT the
+    same row shape as the league-wide per-season pull -- confirmed live
+    2026-12-18 (docs/DATA-SOURCES.md 1.9.3): it has no `seasonId`/
+    `teamAbbrevs` at all. These rows are built from the REAL field lists
+    observed in that round's live responses (see the module's own
+    docstrings), not from the older `career_*` fixture files, which
+    predate the fix and still have the stale per-season shape -- using
+    those here would defeat the point of this test class.
+    """
+
+    def _real_skater_summary_career_row(self, player_id: int = 8482078) -> dict:
+        return {
+            "assists": 196, "evGoals": 61, "evPoints": 196, "faceoffWinPct": 0.41,
+            "gameWinningGoals": 12, "gamesPlayed": 400, "goals": 134, "lastName": "Raymond",
+            "otGoals": 2, "penaltyMinutes": 60, "playerId": player_id, "plusMinus": 10,
+            "points": 330, "pointsPerGame": 0.825, "positionCode": "C", "ppGoals": 40,
+            "ppPoints": 100, "shGoals": 0, "shPoints": 0, "shootingPct": 0.12,
+            "shootsCatches": "L", "shots": 846, "skaterFullName": "Lucas Raymond",
+            "timeOnIcePerGame": 1091.19,
+        }
+
+    def _real_skater_realtime_career_row(self, player_id: int = 8482078) -> dict:
+        return {
+            "blockedShots": 134, "blockedShotsPer60": 0.8, "emptyNetAssists": 1,
+            "emptyNetGoals": 2, "emptyNetPoints": 3, "firstGoals": 10, "gamesPlayed": 400,
+            "giveaways": 300, "giveawaysPer60": 1.6, "hits": 259, "hitsPer60": 1.4,
+            "missedShots": 150, "otGoals": 2, "playerId": player_id, "positionCode": "C",
+            "shootsCatches": "L", "shotAttemptsBlocked": 50, "skaterFullName": "Lucas Raymond",
+            "takeaways": 120, "takeawaysPer60": 0.65, "timeOnIcePerGame": 1091.19,
+            "totalShotAttempts": 1200,
+        }
+
+    def _real_goalie_summary_career_row(self, player_id: int = 8476434) -> dict:
+        return {
+            "assists": 2, "gamesPlayed": 563, "gamesStarted": 540, "goalieFullName": "John Gibson",
+            "goals": 0, "goalsAgainst": 1550, "goalsAgainstAverage": 2.72, "lastName": "Gibson",
+            "losses": 220, "otLosses": 40, "penaltyMinutes": 10, "playerId": player_id,
+            "points": 2, "savePct": 0.905, "saves": 14700, "shootsCatches": "L",
+            "shotsAgainst": 16250, "shutouts": 20, "ties": 0, "timeOnIce": 1919083, "wins": 270,
+        }
+
+    def test_skater_summary_career_row_passes_without_season_or_team_fields(self) -> None:
+        check_skater_summary_career_row([self._real_skater_summary_career_row()])
+
+    def test_skater_summary_career_row_missing_field_raises(self) -> None:
+        row = self._real_skater_summary_career_row()
+        del row["timeOnIcePerGame"]
+        with pytest.raises(ContractViolation, match="timeOnIcePerGame"):
+            check_skater_summary_career_row([row])
+
+    def test_skater_summary_career_row_empty_raises(self) -> None:
+        with pytest.raises(ContractViolation, match="zero"):
+            check_skater_summary_career_row([])
+
+    def test_skater_realtime_career_row_passes_without_season_field(self) -> None:
+        check_skater_realtime_career_row([self._real_skater_realtime_career_row()])
+
+    def test_skater_realtime_career_row_missing_field_raises(self) -> None:
+        row = self._real_skater_realtime_career_row()
+        del row["blockedShots"]
+        with pytest.raises(ContractViolation, match="blockedShots"):
+            check_skater_realtime_career_row([row])
+
+    def test_goalie_summary_career_row_passes_without_season_or_team_fields(self) -> None:
+        check_goalie_summary_career_row([self._real_goalie_summary_career_row()])
+
+    def test_goalie_summary_career_row_missing_field_raises(self) -> None:
+        row = self._real_goalie_summary_career_row()
+        del row["timeOnIce"]
+        with pytest.raises(ContractViolation, match="timeOnIce"):
+            check_goalie_summary_career_row([row])
+
+    def test_player_id_match_passes_when_requested_player_is_in_the_rows(self) -> None:
+        check_player_id_match([self._real_skater_summary_career_row(8482078)], 8482078, context="t")
+
+    def test_player_id_match_raises_on_empty_rows(self) -> None:
+        with pytest.raises(ContractViolation, match="zero"):
+            check_player_id_match([], 8482078, context="t")
+
+    def test_player_id_match_raises_when_no_row_matches(self) -> None:
+        # The real risk this name-filtered shape introduces (see
+        # docs/DATA-SOURCES.md 1.9.3's "name-filter risk" note): a
+        # `likeIgnoreCase "%name%"` substring match could in principle
+        # return rows for someone else entirely.
+        with pytest.raises(ContractViolation, match="no row matched"):
+            check_player_id_match([self._real_skater_summary_career_row(999999)], 8482078, context="t")
+
+
 class TestRunLiveCanaryAgainstFixtures:
     """`run_live_canary` against the fixture source -- exercises the
     same wiring the live canary uses (one call per report-type x
@@ -138,7 +231,9 @@ class TestRunLiveCanaryAgainstFixtures:
         results = run_live_canary(
             source,
             sample_player_id=8481523,
+            sample_player_name="Kirby Dach",
             sample_goalie_id=8480193,
+            sample_goalie_name="Daniil Tarasov",
             sample_game_id=2026020521,
             sample_season="20262027",
         )
@@ -155,7 +250,9 @@ class TestRunLiveCanaryAgainstFixtures:
         results = run_live_canary(
             source,
             sample_player_id=999999999,
+            sample_player_name="Nobody Real",
             sample_goalie_id=8480193,
+            sample_goalie_name="Daniil Tarasov",
             sample_game_id=2026020521,
             sample_season="20262027",
         )

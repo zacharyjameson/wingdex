@@ -7,13 +7,19 @@
   "required": [
     "schema_version", "league", "season", "player_id", "name", "team", "position", "position_group",
     "role", "multi_team_season", "games_played_season_all_teams", "games_played_with_team",
-    "meets_min_sample", "min_sample", "generated_at", "stats", "style", "headline_form"
+    "meets_min_sample", "min_sample", "last10_window", "last10_totals", "season_totals_with_team",
+    "last10_games", "data_source", "generated_at", "stats", "style", "headline_form", "streaks"
   ],
   "additionalProperties": false,
   "properties": {
     "schema_version": { "type": "integer", "minimum": 1 },
     "league": { "type": "string", "minLength": 1 },
     "season": { "type": "string", "minLength": 1 },
+    "data_source": {
+      "type": "string",
+      "enum": ["live", "fixtures"],
+      "description": "Taken verbatim from the pipeline's own --source flag for the run that wrote this file. 'fixtures' means this document was built from the committed dev/test fixtures (pipeline/tests/fixtures/nhl/), not a real live API call -- the site renders a visible 'SAMPLE DATA, not real stats' banner whenever it sees this. Never guessed or inferred by the site from which directory it happened to read."
+    },
     "player_id": { "type": "integer" },
     "name": { "type": "string", "minLength": 1 },
     "team": { "type": "string", "minLength": 1, "description": "As reported by the league's season stats (may be a comma-separated multi-team string -- see multi_team_season)." },
@@ -33,6 +39,25 @@
         "threshold": { "type": ["integer", "null"], "minimum": 0 },
         "actual": { "type": "integer", "minimum": 0 }
       }
+    },
+    "last10_window": {
+      "type": "object",
+      "description": "The actual rolling window used for every stat's 'last 10 games' trend/form view below: THIS PLAYER's own last up-to-10 games with this team (never the team's last 10 calendar games -- see metrics/player_metrics.py's build_player_document). Added 2026-12-17 after an investigation found a player's window can legitimately have fewer than 10 games (a short season so far, a recent call-up, or -- the real case found -- a dev/test dataset with only one ingested game); the site must show games_count explicitly rather than silently implying a full 10-game look.",
+      "required": ["games_count", "start_date", "end_date", "is_full_window"],
+      "additionalProperties": false,
+      "properties": {
+        "games_count": { "type": "integer", "minimum": 0 },
+        "start_date": { "type": ["string", "null"], "format": "date" },
+        "end_date": { "type": ["string", "null"], "format": "date" },
+        "is_full_window": { "type": "boolean", "description": "True once games_count reaches the full rolling-window size (10, metrics/trend.py's ROLLING_WINDOW_GAMES) -- only then do trend/form views for this player actually evaluate a 10-game look." }
+      }
+    },
+    "last10_totals": { "$ref": "#/$defs/totals_entry", "description": "Plain, unranked box-score sums over the SAME rolling window as last10_window/every stat's `trend.rolling_value` above -- not a new computation, just the raw counts a box score would show instead of a per-60/per-game rate. See season_totals_with_team for the comparison row." },
+    "season_totals_with_team": { "$ref": "#/$defs/totals_entry", "description": "The same box-score sums as last10_totals, but over every game this player has played WITH THIS TEAM this season (own_games, not just the rolling window) -- the same scope every stat's `trend.season_with_team_value` above already uses, never the full-season all-teams total (see multi_team_season)." },
+    "last10_games": {
+      "type": "array",
+      "description": "One entry per game in the SAME rolling window as last10_window/last10_totals, in chronological order (oldest first, matching last10_window.start_date/end_date) -- the game-by-game table under the last10_totals/season_totals_with_team comparison row. No aggregation here, just that one game's own numbers.",
+      "items": { "$ref": "#/$defs/game_entry" }
     },
     "generated_at": { "type": "string", "format": "date-time" },
     "stats": {
@@ -65,12 +90,122 @@
           }
         }
       ]
+    },
+    "streaks": {
+      "description": "Point streaks (Phase A): a pure count of consecutive games THIS PLAYER APPEARED IN with at least one point, over every game he's played with this team this season (not just the last10 window) -- see metrics/streaks.py and docs/METRICS.md 'Point streaks.' Always present for a skater (status 'ok'); for a goalie, status is 'not_applicable' and every sub-block is null, the same always-present/null-sub-blocks convention style_entry already uses for the goalie-has-no-style case.",
+      "type": "object",
+      "required": ["status", "current_point_streak", "longest_point_streak", "current_pointless_streak"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "type": "string", "enum": ["ok", "not_applicable"] },
+        "current_point_streak": {
+          "description": "His most recent consecutive games with at least one point, counting back from his latest game -- zero (games=0, start_date=null) if his latest game itself had no point.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["games", "goals", "assists", "points", "start_date"],
+              "additionalProperties": false,
+              "properties": {
+                "games": { "type": "integer", "minimum": 0 },
+                "goals": { "type": "integer", "minimum": 0 },
+                "assists": { "type": "integer", "minimum": 0 },
+                "points": { "type": "integer", "minimum": 0 },
+                "start_date": { "type": ["string", "null"], "format": "date" }
+              }
+            }
+          ]
+        },
+        "longest_point_streak": {
+          "description": "The single longest such run anywhere in the season so far -- may or may not be the current streak.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["games", "start_date", "end_date"],
+              "additionalProperties": false,
+              "properties": {
+                "games": { "type": "integer", "minimum": 0 },
+                "start_date": { "type": ["string", "null"], "format": "date" },
+                "end_date": { "type": ["string", "null"], "format": "date" }
+              }
+            }
+          ]
+        },
+        "current_pointless_streak": {
+          "description": "The mirror image of current_point_streak: his most recent consecutive games with ZERO points. Descriptive only -- no noise gating, no cold-form implication. Exactly one of current_point_streak.games / current_pointless_streak.games is nonzero at a time (both zero only when he has no games at all).",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["games"],
+              "additionalProperties": false,
+              "properties": {
+                "games": { "type": "integer", "minimum": 0 }
+              }
+            }
+          ]
+        }
+      }
     }
   },
   "$defs": {
+    "totals_entry": {
+      "type": "object",
+      "description": "Flat box-score-sum shape shared by last10_totals and season_totals_with_team, for BOTH roles -- a skater's goalie-only fields (shots_against/saves/goals_against/save_pct) are always null, and a goalie's skater-only fields (goals/assists/points/shots/hits/blocked_shots/plus_minus/pim) are always null, same one-shape/null-the-other-role convention style_entry already uses. avg_toi_seconds is a plain mean (sum of each game's toi_seconds / games), never a per-60 rate.",
+      "required": [
+        "games", "goals", "assists", "points", "shots", "hits", "blocked_shots", "plus_minus", "pim",
+        "avg_toi_seconds", "shots_against", "saves", "goals_against", "save_pct"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "games": { "type": "integer", "minimum": 0 },
+        "goals": { "type": ["integer", "null"] },
+        "assists": { "type": ["integer", "null"] },
+        "points": { "type": ["integer", "null"] },
+        "shots": { "type": ["integer", "null"] },
+        "hits": { "type": ["integer", "null"] },
+        "blocked_shots": { "type": ["integer", "null"] },
+        "plus_minus": { "type": ["integer", "null"] },
+        "pim": { "type": ["integer", "null"] },
+        "avg_toi_seconds": { "type": ["number", "null"], "minimum": 0 },
+        "shots_against": { "type": ["integer", "null"] },
+        "saves": { "type": ["integer", "null"] },
+        "goals_against": { "type": ["integer", "null"] },
+        "save_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    },
+    "game_entry": {
+      "type": "object",
+      "description": "One game of last10_games: game_id/game_date/opponent/home_away plus that single game's own numbers, same role-nulled flat shape as totals_entry (no aggregation here).",
+      "required": [
+        "game_id", "game_date", "opponent", "home_away", "goals", "assists", "points", "shots", "hits",
+        "blocked_shots", "plus_minus", "pim", "toi_seconds", "shots_against", "saves", "goals_against", "save_pct"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "game_id": { "type": "integer" },
+        "game_date": { "type": "string", "format": "date" },
+        "opponent": { "type": ["string", "null"] },
+        "home_away": { "type": ["string", "null"], "enum": ["home", "away", null] },
+        "goals": { "type": ["integer", "null"] },
+        "assists": { "type": ["integer", "null"] },
+        "points": { "type": ["integer", "null"] },
+        "shots": { "type": ["integer", "null"] },
+        "hits": { "type": ["integer", "null"] },
+        "blocked_shots": { "type": ["integer", "null"] },
+        "plus_minus": { "type": ["integer", "null"] },
+        "pim": { "type": ["integer", "null"] },
+        "toi_seconds": { "type": ["integer", "null"], "minimum": 0 },
+        "shots_against": { "type": ["integer", "null"] },
+        "saves": { "type": ["integer", "null"] },
+        "goals_against": { "type": ["integer", "null"] },
+        "save_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    },
     "form_entry": {
       "type": "object",
-      "required": ["status", "tag", "label"],
+      "required": ["status", "tag", "label", "basis"],
       "additionalProperties": false,
       "properties": {
         "status": {
@@ -80,10 +215,15 @@
             "limited_sample", "no_prior_seasons", "not_enough_career_data",
             "career_baseline_unavailable", "no_data", "not_applicable"
           ],
-          "description": "last10 scope: ok/insufficient_games/insufficient_power/insufficient_window_toi/no_data/not_applicable (mirrors trend.status, since a last10 form tag can't fire without a cleared trend direction). season scope: ok/limited_sample/no_prior_seasons/not_enough_career_data/career_baseline_unavailable/insufficient_power/no_data/not_applicable (mirrors career.status, since a season form tag can't fire without a cleared career-comparison direction) -- limited_sample means this stat isn't season-ranked yet or the player hasn't cleared the season min-sample floor; the rest pass straight through from the career comparison so a reader is told exactly why no season tag is shown, same as career.status itself."
+          "description": "last10 scope: ok/insufficient_games/insufficient_power/insufficient_window_toi/no_data/not_applicable (mirrors trend.status, since a last10 form tag can't fire without a cleared trend direction) -- EXCEPT that a streak-qualified on_fire (see `basis`) can report status 'ok' even when the rate side alone would have reported one of the insufficient_* statuses, since the streak test doesn't depend on the rate test's own sample-size machinery at all. season scope: ok/limited_sample/no_prior_seasons/not_enough_career_data/career_baseline_unavailable/insufficient_power/no_data/not_applicable (mirrors career.status, since a season form tag can't fire without a cleared career-comparison direction) -- limited_sample means this stat isn't season-ranked yet or the player hasn't cleared the season min-sample floor; the rest pass straight through from the career comparison so a reader is told exactly why no season tag is shown, same as career.status itself."
         },
         "tag": { "type": ["string", "null"], "enum": ["on_fire", "ice_cold", null] },
-        "label": { "type": ["string", "null"] }
+        "label": { "type": ["string", "null"] },
+        "basis": {
+          "type": ["string", "null"],
+          "enum": ["rate", "streak", "both", null],
+          "description": "last10 scope, on_fire tag ONLY (Phase A, point streaks): which test(s) produced this tag -- 'rate' (the pre-existing percentile+trend test), 'streak' (this player's current point streak alone cleared config/leagues.json's streak_form bar), or 'both'. Always null for ice_cold (unchanged, rate-based only), for every season-scope form_entry (streaks are a last10-only concept), and whenever tag is null."
+        }
       }
     },
     "style_entry": {
@@ -182,7 +322,7 @@
           "type": "object",
           "required": [
             "status", "direction", "direction_label", "reason", "career_value",
-            "season_value_for_comparison", "prior_seasons_count", "prior_games"
+            "season_value_for_comparison", "prior_games"
           ],
           "additionalProperties": false,
           "properties": {
@@ -200,8 +340,7 @@
             },
             "career_value": { "type": ["number", "null"], "description": "The player's ratio-of-sums rate across every prior season, excluding the one in progress." },
             "season_value_for_comparison": { "type": ["number", "null"], "description": "This season's own value, scoped to games with this team -- the same number trend.season_with_team_value carries, reused here so both views agree on what 'this season' means." },
-            "prior_seasons_count": { "type": "integer", "minimum": 0 },
-            "prior_games": { "type": "integer", "minimum": 0 }
+            "prior_games": { "type": "integer", "minimum": 0, "description": "The real, directly-summed prior-games sample size behind career_value. NOT accompanied by a prior-seasons count (removed in schema_version 7): the isAggregate=true career fetch (docs/DATA-SOURCES.md 1.9.3) collapses every prior season into one row server-side, so the number of distinct seasons played is no longer visible to this pipeline." }
           }
         }
       }

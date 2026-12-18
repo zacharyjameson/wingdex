@@ -57,7 +57,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -85,6 +85,57 @@ from wingdex_pipeline.sources.nhl import FetchedStatsRows, NHLSource
 CAREER_MIN_PRIOR_GAMES = 82
 CAREER_MIN_PRIOR_TOI_SECONDS = 60_000
 CAREER_MIN_PRIOR_SHOTS_AGAINST = 1_000
+
+# The first-ever NHL regular season -- confirmed live 2026-12-18 (see
+# docs/DATA-SOURCES.md 1.9.3): this exact lower bound, in this exact
+# season-id encoding, was accepted (not rejected) by the name-filtered
+# career query. Used as the permanent lower bound for every career
+# fetch, regardless of current_season.
+CAREER_SEASON_LO = "19171918"
+
+
+def previous_season_id(season: str) -> str:
+    """"20262027" -> "20252026": the season immediately before `season`,
+    in the same 8-digit two-year-span encoding this pipeline and the
+    NHL API use throughout. Used as the UPPER bound of a career fetch --
+    confirmed live 2026-12-18 that the career query must exclude the
+    in-progress season by bounding `seasonId<=` at the season before it,
+    never the in-progress season itself (same prior-seasons-only
+    invariant this module has always enforced, now enforced by the query
+    itself rather than by post-filtering rows after the fact).
+    """
+    if len(season) != 8 or not season.isdigit():
+        raise ValueError(f"not an 8-digit season id: {season!r}")
+    start_year, end_year = int(season[:4]), int(season[4:])
+    if end_year != start_year + 1:
+        raise ValueError(f"not a valid two-consecutive-year season id: {season!r}")
+    return f"{start_year - 1}{end_year - 1}"
+
+
+class NameFilterMismatchError(Exception):
+    """Raised when a name-filtered career fetch (see sources/nhl.py's
+    `build_name_filtered_career_url`) returns at least one row, but NONE
+    of them carry the `playerId` we meant to fetch. `likeIgnoreCase
+    "%name%"` is a substring match on a non-unique field -- this is the
+    real safety net against it silently matching a different player, or
+    matching nobody at all despite the name string being correct (e.g. a
+    stale/mismatched name in our own peer table). Caught by
+    `ensure_career_baselines`'s existing fetch-failure handling --
+    treated exactly like any other operational fetch failure: non-
+    blocking, counted toward the circuit breaker, never written as a
+    baseline. See the README's "name-filter risk" note.
+    """
+
+
+def _matching_rows(rows: list[dict[str, Any]], player_id: int) -> list[dict[str, Any]]:
+    """Every row in `rows` whose own `playerId` field equals `player_id`
+    -- the check that makes the name filter safe to use at all (see
+    NameFilterMismatchError). Rows for OTHER players that the
+    `likeIgnoreCase` substring also happened to match are silently
+    ignored here, not an error by themselves -- only "our player's row
+    is entirely absent from a non-empty response" is.
+    """
+    return [r for r in rows if r.get("playerId") == player_id]
 
 # How many consecutive per-player career fetches may fail in a row
 # before ensure_career_baselines stops attempting any further NEW
@@ -265,36 +316,50 @@ def classify_career_direction(
     return CareerResult("ok", direction, CAREER_DIRECTION_LABELS[category][direction])
 
 
-def _normalize_skater_season_row(summary_row: dict[str, Any], realtime_row: dict[str, Any]) -> dict:
-    """One prior season's skater totals, in the same field names
-    SKATER_RATE_SPECS already expects (data/schema/game_player_stats.schema.json's
-    per-game names) -- so sum_components/ratio_of_sums/noise estimation
-    can be reused completely unchanged on a list of these, exactly as
-    they already are on a list of per-game rows.
+def _sum_skater_summary_rows(rows: list[dict[str, Any]]) -> dict[str, float]:
+    """Sum of every already-playerId-matched skater/summary row's
+    relevant fields. Normally exactly one row (isAggregate=true with a
+    season range confirmed live to collapse a whole career -- every
+    season, every team -- into one row, not one row per season), but
+    summed rather than assumed-singular so a defensive, never-observed
+    multi-row case (see NameFilterMismatchError's docstring on why rows
+    are filtered to our playerId at all) still combines correctly
+    without double-counting, same ratio-of-sums spirit as the rest of
+    this module.
     """
-    games_played = summary_row.get("gamesPlayed") or 0
-    toi_per_game = summary_row.get("timeOnIcePerGame") or 0.0
+    games_played = sum(r.get("gamesPlayed") or 0 for r in rows)
+    toi_seconds = sum(
+        round((r.get("timeOnIcePerGame") or 0.0) * (r.get("gamesPlayed") or 0)) for r in rows
+    )
     return {
-        "season_id": summary_row["seasonId"],
         "games_played": games_played,
-        "toi_seconds": round(toi_per_game * games_played),
-        "points": summary_row.get("points") or 0,
-        "shots_on_goal": summary_row.get("shots") or 0,
-        "hits": realtime_row.get("hits") or 0,
-        "blocked_shots": realtime_row.get("blockedShots") or 0,
+        "toi_seconds": toi_seconds,
+        "points": sum(r.get("points") or 0 for r in rows),
+        "shots_on_goal": sum(r.get("shots") or 0 for r in rows),
     }
 
 
-def _normalize_goalie_season_row(row: dict[str, Any]) -> dict:
+def _sum_skater_realtime_rows(rows: list[dict[str, Any]]) -> dict[str, float]:
     return {
-        "season_id": row["seasonId"],
-        "games_played": row.get("gamesPlayed") or 0,
+        "hits": sum(r.get("hits") or 0 for r in rows),
+        "blocked_shots": sum(r.get("blockedShots") or 0 for r in rows),
+    }
+
+
+def _sum_goalie_summary_rows(rows: list[dict[str, Any]]) -> dict[str, float]:
+    return {
+        "games_played": sum(r.get("gamesPlayed") or 0 for r in rows),
         # goalie/summary's timeOnIce is already in seconds -- confirmed
-        # live, unlike a boxscore's per-game "MM:SS" TOI string.
-        "toi_seconds": row.get("timeOnIce") or 0,
-        "shots_against": row.get("shotsAgainst") or 0,
-        "saves": row.get("saves") or 0,
-        "goals_against": row.get("goalsAgainst") or 0,
+        # live, unlike a boxscore's per-game "MM:SS" TOI string. Also
+        # confirmed live (round 3, docs/DATA-SOURCES.md 1.9.3) to
+        # already be a TOTAL across the whole queried range under
+        # isAggregate=true, not a per-game average the way skater/
+        # summary's timeOnIcePerGame is -- no games_played multiplication
+        # needed here, unlike _sum_skater_summary_rows above.
+        "toi_seconds": sum(r.get("timeOnIce") or 0 for r in rows),
+        "shots_against": sum(r.get("shotsAgainst") or 0 for r in rows),
+        "saves": sum(r.get("saves") or 0 for r in rows),
+        "goals_against": sum(r.get("goalsAgainst") or 0 for r in rows),
     }
 
 
@@ -332,25 +397,50 @@ def build_skater_career_document(
     fetched_at: str,
 ) -> dict[str, Any]:
     """Build (but do not write) the career baseline document for one
-    skater, from two already-fetched stats/rest responses (every
-    regular-season row of this player's career, any team, per
-    FetchedStatsRows -- see sources/nhl.py).
+    skater, from two already-fetched, already-playerId-matched
+    stats/rest responses (see `ensure_career_baselines`'s `_matching_rows`
+    call -- `summary_fetched.rows`/`realtime_fetched.rows` here are
+    already filtered down to rows whose own `playerId` equals
+    `player_id`; this function never sees another player's row).
+    `summary_fetched.rows` is normally exactly one row (isAggregate=true
+    with a season range collapses a whole matching career into one row,
+    confirmed live -- see docs/DATA-SOURCES.md 1.9.3), but summed via
+    `_sum_skater_summary_rows`/`_sum_skater_realtime_rows` rather than
+    assumed-singular, so a defensive multi-row case still combines
+    correctly without double-counting.
     """
-    summary_rows = [r for r in summary_fetched.rows if str(r["seasonId"]) != current_season]
-    realtime_by_season = {r["seasonId"]: r for r in realtime_fetched.rows}
+    season_lo = CAREER_SEASON_LO
+    season_hi = previous_season_id(current_season)
 
-    normalized = []
-    for row in sorted(summary_rows, key=lambda r: r["seasonId"]):
-        season_id = row["seasonId"]
-        realtime_row = realtime_by_season.get(season_id)
-        if realtime_row is None:
+    summary_rows = summary_fetched.rows
+    realtime_rows = realtime_fetched.rows
+
+    if not summary_rows:
+        normalized: list[dict[str, Any]] = []
+    else:
+        if not realtime_rows:
             raise ValueError(
-                f"skater {player_id}: season {season_id} appears in skater/summary but not "
-                "skater/realtime -- career baseline would silently drop hits/blocks for that "
-                "season. Every live check so far has found these two reports cover the exact "
-                "same seasons for a given player; re-probe before trusting this player's data."
+                f"skater {player_id}: matched in skater/summary but not skater/realtime -- "
+                "career baseline would silently drop hits/blocks. Every live check so far has "
+                "found these two reports cover the exact same players; re-probe before "
+                "trusting this player's data."
             )
-        normalized.append(_normalize_skater_season_row(row, realtime_row))
+        summary_totals = _sum_skater_summary_rows(summary_rows)
+        realtime_totals = _sum_skater_realtime_rows(realtime_rows)
+        normalized = [
+            {
+                "games_played": summary_totals["games_played"],
+                "toi_seconds": summary_totals["toi_seconds"],
+                "points": summary_totals["points"],
+                "shots_on_goal": summary_totals["shots_on_goal"],
+                "hits": realtime_totals["hits"],
+                "blocked_shots": realtime_totals["blocked_shots"],
+                # See metrics/rates.py's SKATER_RATE_SPECS: game_count is
+                # the per-game stats' denominator, summed the same
+                # ratio-of-sums way toi_seconds already is.
+                "game_count": summary_totals["games_played"],
+            }
+        ]
 
     prior_games = sum(r["games_played"] for r in normalized)
     prior_toi_seconds = sum(r["toi_seconds"] for r in normalized)
@@ -368,7 +458,11 @@ def build_skater_career_document(
         "player_id": player_id,
         "role": "skater",
         "current_season_excluded": current_season,
-        "prior_seasons_included": [r["season_id"] for r in normalized],
+        # [season_lo, season_hi] query bound, NOT an enumerated list of
+        # seasons actually played -- see career_baseline.schema.json's
+        # prior_seasons_included description and schema_version.py's
+        # 2026-12-18 bump for why this field's MEANING changed.
+        "prior_seasons_included": [int(season_lo), int(season_hi)] if normalized else [],
         "status": status,
         "prior_games": prior_games,
         "prior_toi_seconds": prior_toi_seconds,
@@ -400,8 +494,29 @@ def build_goalie_career_document(
     current_season: str,
     fetched_at: str,
 ) -> dict[str, Any]:
-    summary_rows = [r for r in summary_fetched.rows if str(r["seasonId"]) != current_season]
-    normalized = [_normalize_goalie_season_row(r) for r in sorted(summary_rows, key=lambda r: r["seasonId"])]
+    """Build (but do not write) the career baseline document for one
+    goalie, from an already-fetched, already-playerId-matched
+    goalie/summary response (see build_skater_career_document's
+    docstring -- same contract: `summary_fetched.rows` is already
+    filtered to `player_id`).
+    """
+    season_lo = CAREER_SEASON_LO
+    season_hi = previous_season_id(current_season)
+
+    summary_rows = summary_fetched.rows
+    if not summary_rows:
+        normalized: list[dict[str, Any]] = []
+    else:
+        totals = _sum_goalie_summary_rows(summary_rows)
+        normalized = [
+            {
+                "games_played": totals["games_played"],
+                "toi_seconds": totals["toi_seconds"],
+                "shots_against": totals["shots_against"],
+                "saves": totals["saves"],
+                "goals_against": totals["goals_against"],
+            }
+        ]
 
     prior_games = sum(r["games_played"] for r in normalized)
     prior_toi_seconds = sum(r["toi_seconds"] for r in normalized)
@@ -420,7 +535,7 @@ def build_goalie_career_document(
         "player_id": player_id,
         "role": "goalie",
         "current_season_excluded": current_season,
-        "prior_seasons_included": [r["season_id"] for r in normalized],
+        "prior_seasons_included": [int(season_lo), int(season_hi)] if normalized else [],
         "status": status,
         "prior_games": prior_games,
         "prior_toi_seconds": prior_toi_seconds,
@@ -489,11 +604,24 @@ def ensure_career_baselines(
     *,
     skater_player_ids: list[int],
     goalie_player_ids: list[int],
+    name_by_player_id: dict[int, str],
     league: str = "nhl",
     current_season: str,
     fetched_at: str,
 ) -> CareerBaselinesResult:
     """Fetch (or reuse) a career baseline for every given player.
+
+    `name_by_player_id` must have an entry for every id in
+    `skater_player_ids`/`goalie_player_ids` -- the career fetch is now
+    NAME-filtered, not playerId-filtered (see docs/DATA-SOURCES.md
+    1.9.3), so a name is required to make the call at all. Callers
+    should pull this from the already-fetched league peer table (its
+    `name` field is the API's own `skaterFullName`/`goalieFullName`
+    verbatim -- see peers.py), NOT from a per-game boxscore row (whose
+    `name` field is an ABBREVIATED "F. Last" form, confirmed the wrong
+    thing to filter by -- see player_metrics.py's call site). A missing
+    entry raises `KeyError` immediately (fail closed -- this is a data-
+    integrity bug in the caller, not an operational fetch failure).
 
     Idempotent and cheap to call every run, same as ingest.py's
     per-game idempotency: a player who already has a current-schema
@@ -515,11 +643,16 @@ def ensure_career_baselines(
     (`source.get_*_rows_for_player`) can fail for a purely operational
     reason -- the live API rejecting requests, a connection error,
     http.py's own circuit breaker or call budget tripping, or (in
-    tests/dev against `--source fixtures`) a missing fixture file. That
-    must not block every OTHER player's data from publishing, or the
-    whole site goes stale over one broken endpoint. So ONLY the fetch
-    call itself is caught; the failure is recorded in
-    `failed_player_ids` and the loop moves on to the next player.
+    tests/dev against `--source fixtures`) a missing fixture file. Also
+    treated as this same kind of failure: a non-empty response whose
+    rows don't contain our `playerId` at all (`NameFilterMismatchError`
+    -- the `likeIgnoreCase "%name%"` substring match found nobody, or
+    found someone else, not our player; see `_matching_rows`). None of
+    this must block every OTHER player's data from publishing, or the
+    whole site goes stale over one broken endpoint or one bad name
+    match. So ONLY the fetch-and-match step is caught; the failure is
+    recorded in `failed_player_ids` and the loop moves on to the next
+    player.
 
     Everything AFTER a successful fetch -- building the document
     (`build_*_career_document`, which can itself raise, e.g. if two
@@ -542,6 +675,8 @@ def ensure_career_baselines(
     failed: list[int] = []
     consecutive_failures = 0
     circuit_open = False
+    season_lo = CAREER_SEASON_LO
+    season_hi = previous_season_id(current_season)
 
     for player_id in skater_player_ids:
         path = career_doc_path(league, current_season, player_id)
@@ -553,21 +688,41 @@ def ensure_career_baselines(
             failed.append(player_id)
             continue
         try:
-            summary_fetched = source.get_skater_summary_rows_for_player(player_id)
-            realtime_fetched = source.get_skater_realtime_rows_for_player(player_id)
+            name = name_by_player_id[player_id]
+            summary_fetched = source.get_skater_summary_rows_for_player(
+                player_id, name, season_lo=season_lo, season_hi=season_hi
+            )
+            summary_matched = _matching_rows(summary_fetched.rows, player_id)
+            if summary_fetched.rows and not summary_matched:
+                raise NameFilterMismatchError(
+                    f"skater {player_id} ({name!r}): skater/summary returned rows but none "
+                    f"matched this playerId (got playerIds: "
+                    f"{[r.get('playerId') for r in summary_fetched.rows]})"
+                )
+            realtime_fetched = source.get_skater_realtime_rows_for_player(
+                player_id, name, season_lo=season_lo, season_hi=season_hi
+            )
+            realtime_matched = _matching_rows(realtime_fetched.rows, player_id)
+            if realtime_fetched.rows and not realtime_matched:
+                raise NameFilterMismatchError(
+                    f"skater {player_id} ({name!r}): skater/realtime returned rows but none "
+                    f"matched this playerId (got playerIds: "
+                    f"{[r.get('playerId') for r in realtime_fetched.rows]})"
+                )
         except Exception:
             # Deliberately broad, but deliberately scoped to ONLY this
-            # fetch call -- see the "non-blocking vs. fail-closed"
-            # section of the docstring above. Anything from here down
-            # (build/validate/write) is NOT inside this except clause.
+            # fetch-and-match step -- see the "non-blocking vs.
+            # fail-closed" section of the docstring above. Anything
+            # from here down (build/validate/write) is NOT inside this
+            # except clause.
             consecutive_failures += 1
             failed.append(player_id)
             if consecutive_failures >= CAREER_FETCH_CIRCUIT_BREAKER_THRESHOLD:
                 circuit_open = True
             continue
         doc = build_skater_career_document(
-            summary_fetched,
-            realtime_fetched,
+            replace(summary_fetched, rows=summary_matched),
+            replace(realtime_fetched, rows=realtime_matched),
             league=league,
             player_id=player_id,
             current_season=current_season,
@@ -588,7 +743,17 @@ def ensure_career_baselines(
             failed.append(player_id)
             continue
         try:
-            summary_fetched = source.get_goalie_summary_rows_for_player(player_id)
+            name = name_by_player_id[player_id]
+            summary_fetched = source.get_goalie_summary_rows_for_player(
+                player_id, name, season_lo=season_lo, season_hi=season_hi
+            )
+            summary_matched = _matching_rows(summary_fetched.rows, player_id)
+            if summary_fetched.rows and not summary_matched:
+                raise NameFilterMismatchError(
+                    f"goalie {player_id} ({name!r}): goalie/summary returned rows but none "
+                    f"matched this playerId (got playerIds: "
+                    f"{[r.get('playerId') for r in summary_fetched.rows]})"
+                )
         except Exception:
             consecutive_failures += 1
             failed.append(player_id)
@@ -596,7 +761,7 @@ def ensure_career_baselines(
                 circuit_open = True
             continue
         doc = build_goalie_career_document(
-            summary_fetched,
+            replace(summary_fetched, rows=summary_matched),
             league=league,
             player_id=player_id,
             current_season=current_season,

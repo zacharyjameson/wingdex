@@ -1,7 +1,7 @@
 """Read-only local inspection of pipeline-generated data, for the owner
 to spot-check numbers against the eye test (and against NHL.com) without
-standing up a server -- see the README's "Exploring the data locally"
-section for the rationale (no HTTP API, no local web app; Phase 3's
+standing up a server -- see docs/CLI.md "Exploring the data locally"
+for the rationale (no HTTP API, no local web app; Phase 3's
 Astro dev server is the eventual local frontend).
 
 This module only *reads* `data/<league>/players/*.json` (the files
@@ -181,7 +181,7 @@ def _career_cell(stat: dict[str, Any]) -> str:
     career = stat["career"]
     status = career["status"]
     if status == "ok":
-        return f"{career['direction_label']} (vs {career['prior_seasons_count']} prior seasons)"
+        return f"{career['direction_label']} (vs {career['prior_games']} prior games)"
     if status == "no_prior_seasons":
         return "no prior NHL seasons"
     if status == "not_enough_career_data":

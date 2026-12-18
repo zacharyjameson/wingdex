@@ -38,7 +38,7 @@ position pool used for season ranking, because no separate "last-10
 league-wide" pool exists in this pipeline's data (no other team's
 last-10 window is captured). A player's own noisy 10-game rate is being
 ranked as if it were a season rate, which overstates how precise this
-read is -- worth knowing, not disqualifying, and flagged in the README.
+read is -- worth knowing, not disqualifying, and flagged in docs/METRICS.md.
 
 A minimum window TOI (`MIN_FORM_WINDOW_TOI_SECONDS`) is required on top
 of trend's own game-count/event-count floors for the last10 evaluator --
@@ -49,6 +49,34 @@ it's allowed to fire at all. The season evaluator's analogous floor is
 season stat already has to clear (proposed rather than inventing a
 separate number: if a player isn't even season-ranked yet, he shouldn't
 get a season form tag either).
+
+**Phase A addition: a second, independent path to last10 "on fire."**
+`classify_last10_form` now takes an optional `streak_qualifies` flag
+(always False except for points_per_60, the only stat a point streak is
+about -- see `metrics/player_metrics.py`, the only caller that ever
+passes True) -- True when this player's CURRENT point streak alone has
+already cleared this league's `streak_form.on_fire_min_streak_games` bar
+(`metrics/streaks.streak_on_fire_qualifies`). "On fire" now fires if
+EITHER the pre-existing rate-based test (percentile + trend, unchanged)
+OR the streak test passes -- the two are genuinely independent checks on
+the same tag, each with its own already-complete gate, so the streak
+path can fire even when the rate side has nothing to say (e.g. too few
+games/events for the per-60 trend check, or below the per-60 min-sample
+TOI floor, while still riding a long real point streak). `basis` on the
+returned `FormResult` records which test(s) actually fired ("rate" /
+"streak" / "both") so the site can say why. "Ice cold" is explicitly
+unchanged -- rate-based only, `basis` is always "rate" when it fires,
+and there is no streak-based cold label.
+
+**Precedence when a streak-qualified on_fire and a rate-based ice_cold
+would otherwise both be true for the same stat/window (possible in
+principle, since the two tests are independent).** `tag` can only ever
+hold one value, so a choice has to be made, and on_fire wins: an actual,
+ongoing point streak is direct, unambiguous evidence against "ice cold"
+(he is, by definition, putting up points right now), so it is not
+treated as an equally-valid conflicting signal -- see
+`test_form.py::TestClassifyLast10FormStreakBasis::
+test_streak_qualified_on_fire_wins_over_a_contradictory_rate_cold_read`.
 """
 
 from __future__ import annotations
@@ -104,6 +132,11 @@ class FormResult:
 
     status: FormStatus
     tag: str | None
+    # last10 on_fire only (Phase A, point streaks): "rate" | "streak" |
+    # "both" | None -- which test(s) produced this tag. Always None for
+    # ice_cold and for every season-scope FormResult (classify_season_form
+    # never sets this). See module docstring.
+    basis: str | None = None
 
 
 def _percentile_vs_pool(
@@ -124,40 +157,64 @@ def classify_last10_form(
     higher_is_better: bool,
     trend_result: TrendResult,
     window_toi_seconds: int,
+    streak_qualifies: bool = False,
 ) -> FormResult:
     """Last-10-vs-season form (scope `SCOPE_LAST10`).
 
     `stat_status` is the stat's own season `status` (e.g. "ranked") --
-    form never fires for a stat that isn't even season-ranked right now.
-    `trend_result` is the ALREADY-COMPUTED trend.classify_direction
-    result for this same stat/window -- reused rather than recomputed,
-    so the two can never silently disagree about whether a real change
-    from the player's own season rate happened. `pool` is the same
-    season-long position pool used for season percentile ranking.
+    the rate-based test never fires for a stat that isn't even
+    season-ranked right now. `trend_result` is the ALREADY-COMPUTED
+    trend.classify_direction result for this same stat/window -- reused
+    rather than recomputed, so the two can never silently disagree about
+    whether a real change from the player's own season rate happened.
+    `pool` is the same season-long position pool used for season
+    percentile ranking. `streak_qualifies` is the Phase A streak test's
+    own, already-decided pass/fail (see module docstring) -- independent
+    of every gate above, so it's checked and can return on_fire on its
+    own even when the rate side's gates aren't cleared.
     """
     if category not in FORM_ELIGIBLE_CATEGORIES:
-        return FormResult("not_applicable", None)
+        return FormResult("not_applicable", None, None)
+
+    # The rate-based test's own gates, in EXACTLY the same order/
+    # precedence this function has always used -- computed into a status
+    # string (not an early return) so the streak path below still gets a
+    # chance to fire regardless of what these say, but the specific
+    # "why not" status is preserved for the fallback at the bottom when
+    # neither test ends up firing.
+    percentile: float | None = None
     if stat_status != "ranked":
-        return FormResult("no_data", None)
-    if trend_result.status == "insufficient_games":
-        return FormResult("insufficient_games", None)
-    if trend_result.status == "insufficient_power":
-        return FormResult("insufficient_power", None)
-    if trend_result.status != "ok":
-        return FormResult("no_data", None)
+        rate_status = "no_data"
+    elif trend_result.status == "insufficient_games":
+        rate_status = "insufficient_games"
+    elif trend_result.status == "insufficient_power":
+        rate_status = "insufficient_power"
+    elif trend_result.status != "ok":
+        rate_status = "no_data"
+    elif window_toi_seconds < MIN_FORM_WINDOW_TOI_SECONDS:
+        rate_status = "insufficient_window_toi"
+    else:
+        percentile = _percentile_vs_pool(rolling_value, pool, higher_is_better=higher_is_better)
+        rate_status = "no_data" if percentile is None else "ok"
 
-    if window_toi_seconds < MIN_FORM_WINDOW_TOI_SECONDS:
-        return FormResult("insufficient_window_toi", None)
+    rate_hot = False
+    rate_cold = False
+    if rate_status == "ok":
+        rate_hot = percentile >= FORM_HOT_PERCENTILE_THRESHOLD and trend_result.direction == "up"
+        rate_cold = percentile <= FORM_COLD_PERCENTILE_THRESHOLD and trend_result.direction == "down"
 
-    percentile = _percentile_vs_pool(rolling_value, pool, higher_is_better=higher_is_better)
-    if percentile is None:
-        return FormResult("no_data", None)
+    if rate_hot and streak_qualifies:
+        return FormResult("ok", TAG_ON_FIRE, "both")
+    if rate_hot:
+        return FormResult("ok", TAG_ON_FIRE, "rate")
+    if streak_qualifies:
+        return FormResult("ok", TAG_ON_FIRE, "streak")
+    if rate_cold:
+        return FormResult("ok", TAG_ICE_COLD, "rate")
 
-    if percentile >= FORM_HOT_PERCENTILE_THRESHOLD and trend_result.direction == "up":
-        return FormResult("ok", TAG_ON_FIRE)
-    if percentile <= FORM_COLD_PERCENTILE_THRESHOLD and trend_result.direction == "down":
-        return FormResult("ok", TAG_ICE_COLD)
-    return FormResult("ok", None)
+    if rate_status == "ok":
+        return FormResult("ok", None, None)
+    return FormResult(rate_status, None, None)
 
 
 def classify_season_form(

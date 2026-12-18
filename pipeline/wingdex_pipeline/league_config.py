@@ -73,6 +73,24 @@ def stat_definitions(league: str) -> list[dict[str, Any]]:
     return league_entry(league)["stat_definitions"]
 
 
+def streak_form_config(league: str) -> dict[str, Any]:
+    """Phase A: this league's `streak_form` thresholds (show_streak_min_games/
+    on_fire_min_streak_games/require_multipoint_game_in_streak) -- see
+    metrics/streaks.py and metrics/form.py.
+    """
+    return league_entry(league)["streak_form"]
+
+
+def team_summary_min_games_played(league: str) -> int:
+    """The minimum games-played floor for a skater to appear on a
+    home-page season-total leader list (config/leagues.json's
+    `team_summary.min_games_played_for_leaders`) -- see that key's own
+    note for why this doesn't apply to the goalie save-percentage list
+    (which uses the existing shots-against floor instead).
+    """
+    return league_entry(league)["team_summary"]["min_games_played_for_leaders"]
+
+
 def publish_league_capabilities() -> None:
     """Copy config/leagues.json (hand-maintained) to data/league_capabilities.json
     (pipeline-published) after validating it, so the site can read stat

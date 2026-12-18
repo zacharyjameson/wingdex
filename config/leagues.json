@@ -23,7 +23,30 @@
         "goalie_shots_against": 250,
         "goalie_shots_against_note": "Roughly 9 starts at the current league-average ~28 shots against per start. Save percentage is a binomial-ish rate around a ~0.900 baseline; at 250 shots the margin of sampling noise on save% is in the same ballpark as the real skill gap between goalies, so below this a single hot or cold stretch can still swing the number a lot. We use shots against rather than a start count for the same reason skaters use TOI rather than GP: it is the actual denominator of the rate stat we're ranking (save %), and a relief appearance of 1 period charges far fewer shots than a full start."
       },
+      "_min_sample_reuse_note": "The four per-game skater stats added 2026-12-17 (points_per_game/shots_per_game/hits_per_game/blocked_shots_per_game) deliberately reuse skater_toi_seconds as their min_sample_key too, rather than introducing a separate games-played floor. Their own small-sample NOISE estimate (trend.py/career.py) correctly uses games as the exposure (Poisson SE on the count), but the season-ranking QUALIFICATION floor is a separate question -- 'has this player played enough to be ranked at all this season' -- and the existing TOI floor already answers that for every skater stat (150 minutes is ~7-10 games). Keeping one qualification bar per player, not two, avoids a player qualifying for one flavor of a stat but not its paired counterpart.",
+      "team_summary": {
+        "min_games_played_for_leaders": 10,
+        "min_games_played_for_leaders_note": "Home-page season-total SKATER leader lists (points/goals/assists/TOI-per-game/hits) require at least this many games played before a player is eligible to lead, so a player with one or two games this season can't top a leaderboard on a tiny sample. 10 matches ROLLING_WINDOW_GAMES (metrics/trend.py) -- about two weeks of a normal schedule -- not a new number invented for this purpose. The GOALIE save-percentage leader list does NOT use this floor: it uses the existing min_sample.goalie_shots_against rule instead (the actual denominator of the rate being led, same reasoning as everywhere else goalies are gated on shots against rather than games)."
+      },
+      "streak_form": {
+        "show_streak_min_games": 3,
+        "on_fire_min_streak_games": 5,
+        "require_multipoint_game_in_streak": false,
+        "_comment": "Phase A: a skater's current POINT streak (metrics/streaks.py) can now also qualify the existing last-10 'on fire' form tag, independent of the pre-existing rate-based (points_per_60 percentile + trend) test -- the tag fires if EITHER test passes (metrics/form.py's classify_last10_form). show_streak_min_games: 3 is the floor for the home page's 'Active point streaks' list and the player page's own streak display to call a streak out as a notable fact at all (a 1- or 2-game streak is unremarkable in an 82-game season). on_fire_min_streak_games: 5 is a materially longer bar than show (not every notable streak should also light up the headline badge) -- NHL already has a validated rate-based on-fire test, so the streak path here is meant to catch a real, sustained point streak that a single 10-game rolling window's rate test might not flag (e.g. a streak that started outside the current 10-game window, or a player whose rate is merely solid-not-spectacular while he's riding a long streak). No multi-point-game requirement for NHL -- length alone is already a meaningful bar at 5 straight games in this league's pace of scoring."
+      },
       "stat_definitions": [
+        {
+          "key": "points_per_game",
+          "label": "Points per game",
+          "applies_to": "forward_defense",
+          "category": "production",
+          "rankable": true,
+          "higher_is_better": true,
+          "headline": false,
+          "min_sample_key": "skater_toi_seconds",
+          "per_60_counterpart": "points_per_60",
+          "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
+        },
         {
           "key": "points_per_60",
           "label": "Points per 60 minutes",
@@ -33,7 +56,19 @@
           "higher_is_better": true,
           "headline": true,
           "min_sample_key": "skater_toi_seconds",
+          "per_game_counterpart": "points_per_game",
           "caveat": "Includes power-play time. A player who gets heavy power-play minutes will look better on this stat than his 5-on-5 play alone would suggest -- it measures total offensive output per minute played, not 5v5 skill in isolation."
+        },
+        {
+          "key": "shots_per_game",
+          "label": "Shots on goal per game",
+          "applies_to": "forward_defense",
+          "category": "production",
+          "rankable": true,
+          "higher_is_better": true,
+          "min_sample_key": "skater_toi_seconds",
+          "per_60_counterpart": "shots_per_60",
+          "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
         },
         {
           "key": "shots_per_60",
@@ -43,7 +78,19 @@
           "rankable": true,
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
+          "per_game_counterpart": "shots_per_game",
           "caveat": null
+        },
+        {
+          "key": "hits_per_game",
+          "label": "Hits per game",
+          "applies_to": "forward_defense",
+          "category": "activity",
+          "rankable": true,
+          "higher_is_better": true,
+          "min_sample_key": "skater_toi_seconds",
+          "per_60_counterpart": "hits_per_60",
+          "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally rack up fewer hits per game regardless of physicality. Hit counts are also recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
         },
         {
           "key": "hits_per_60",
@@ -53,7 +100,19 @@
           "rankable": true,
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
+          "per_game_counterpart": "hits_per_game",
           "caveat": "A style/activity indicator, not a quality ranking. Hit counts are recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building -- fine to track for one player over time, less reliable to compare precisely across players on different teams. A high rate reflects a physical, engaged role, not necessarily a more effective player."
+        },
+        {
+          "key": "blocked_shots_per_game",
+          "label": "Blocked shots per game",
+          "applies_to": "forward_defense",
+          "category": "activity",
+          "rankable": true,
+          "higher_is_better": true,
+          "min_sample_key": "skater_toi_seconds",
+          "per_60_counterpart": "blocked_shots_per_60",
+          "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally block fewer shots per game regardless of willingness to block pucks. Partly reflects how much a player's own team spends defending, too. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
         },
         {
           "key": "blocked_shots_per_60",
@@ -63,6 +122,7 @@
           "rankable": true,
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
+          "per_game_counterpart": "blocked_shots_per_game",
           "caveat": "A style/activity indicator, not a quality ranking. Partly reflects how much a player's own team spends defending (more pucks to block when your team is hemmed in) as well as his own willingness to get in front of shots, so it isn't purely an individual skill number -- a team effect, not just a player one. A high rate is not necessarily better defensive play on its own."
         },
         {
@@ -121,6 +181,12 @@
         "skater_toi_seconds_note": "Not usable for PWHL: confirmed during Phase 0 probing that the HockeyTech feed does not expose per-game skater TOI (only season-aggregate TOI, and full TOI for goalies). A game-level per-60 skater stat is not possible for this league until/unless that changes.",
         "goalie_shots_against": 250,
         "goalie_shots_against_note": "Same reasoning as NHL; not yet used since PWHL ingestion is out of scope beyond the Phase 0 probe."
+      },
+      "streak_form": {
+        "show_streak_min_games": 2,
+        "on_fire_min_streak_games": 1,
+        "require_multipoint_game_in_streak": true,
+        "_comment": "Phase A: wired in now (streaks.py/form.py are league-agnostic), even though no PWHL ingestion pipeline exists yet to ever populate a Clutch player doc with real own_games. PWHL has no per-game skater TOI (see capabilities.skater_game_level_toi above), so it has NO rate-based per-60 last-10 trend/form test to fall back on at all -- the streak test is the ONLY path to a PWHL last-10 'on fire' tag, hence on_fire_min_streak_games=1 (any current point streak qualifies length-wise) gated by require_multipoint_game_in_streak=true (a plain 1-point-game streak is too common to be 'on fire' on its own; it must include at least one multi-point game). show_streak_min_games=2 (lower than NHL's 3) since PWHL games are far scarcer this early in a new league's season -- a 2-game streak is already a larger share of a short season than a 3-game NHL streak is of an 82-game one."
       },
       "stat_definitions": [],
       "_comment": "No PWHL ingestion pipeline exists yet (out of scope for v1 beyond the Phase 0 probe in docs/DATA-SOURCES.md). This entry exists so the capability model is proven league-agnostic now rather than retrofitted later -- adding the Clutch should mean writing pwhl.py and populating stat_definitions with what PWHL data actually supports (no game-level giveaways/takeaways/skater TOI), not restructuring this schema."

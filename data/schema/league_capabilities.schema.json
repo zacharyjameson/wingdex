@@ -61,6 +61,17 @@
             "goalie_shots_against": { "type": ["integer", "null"], "minimum": 0 }
           }
         },
+        "streak_form": {
+          "type": "object",
+          "description": "Phase A: per-league thresholds for point-streak facts and the streak-based path to the existing last-10 'on fire' form tag -- see metrics/streaks.py and metrics/form.py.",
+          "required": ["show_streak_min_games", "on_fire_min_streak_games", "require_multipoint_game_in_streak"],
+          "additionalProperties": true,
+          "properties": {
+            "show_streak_min_games": { "type": "integer", "minimum": 1 },
+            "on_fire_min_streak_games": { "type": "integer", "minimum": 1 },
+            "require_multipoint_game_in_streak": { "type": "boolean" }
+          }
+        },
         "stat_definitions": {
           "type": "array",
           "items": { "$ref": "#/$defs/stat_definition" }

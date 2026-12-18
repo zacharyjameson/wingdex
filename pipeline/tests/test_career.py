@@ -11,6 +11,7 @@ from wingdex_pipeline.metrics.career import (
     CAREER_MIN_PRIOR_GAMES,
     CAREER_MIN_PRIOR_SHOTS_AGAINST,
     CAREER_MIN_PRIOR_TOI_SECONDS,
+    CAREER_SEASON_LO,
     CAREER_TOO_FEW_EVENTS_LABEL,
     NO_PRIOR_SEASONS_LABEL,
     NOT_ENOUGH_CAREER_DATA_LABEL,
@@ -19,6 +20,7 @@ from wingdex_pipeline.metrics.career import (
     classify_career_direction,
     ensure_career_baselines,
     load_existing_career_baselines,
+    previous_season_id,
 )
 from wingdex_pipeline.metrics.rates import GOALIE_RATE_SPECS, SKATER_RATE_SPECS
 from wingdex_pipeline.metrics.trend import NoiseEstimate
@@ -27,43 +29,42 @@ from wingdex_pipeline.schema_version import CURRENT_SCHEMA_VERSION
 from wingdex_pipeline.sources.nhl import FetchedStatsRows
 
 CURRENT_SEASON = "20262027"
+PRIOR_SEASON_HI = previous_season_id(CURRENT_SEASON)  # "20252026"
 
 
-def _skater_summary_row(
-    season_id: int, *, games_played: int, toi_per_game: float, points: int, shots: int, team: str = "DET"
+# These helpers build rows in the NEW name-filtered, isAggregate=true
+# shape (one row per matching player, summing every season/team
+# server-side -- see docs/DATA-SOURCES.md 1.9.3), NOT the old
+# one-row-per-prior-season shape. `build_*_career_document` now expects
+# its FetchedStatsRows.rows to already be filtered down to the target
+# player_id (see metrics/career.py's `_matching_rows` /
+# `ensure_career_baselines`), so every row here carries a `playerId`.
+def _agg_summary_row(
+    player_id: int, *, games_played: int, toi_per_game: float, points: int, shots: int
 ) -> dict:
     return {
-        "seasonId": season_id,
+        "playerId": player_id,
         "gamesPlayed": games_played,
         "timeOnIcePerGame": toi_per_game,
         "points": points,
         "shots": shots,
-        "teamAbbrevs": team,
     }
 
 
-def _skater_realtime_row(season_id: int, *, hits: int, blocked_shots: int) -> dict:
-    return {"seasonId": season_id, "hits": hits, "blockedShots": blocked_shots}
+def _agg_realtime_row(player_id: int, *, hits: int, blocked_shots: int) -> dict:
+    return {"playerId": player_id, "hits": hits, "blockedShots": blocked_shots}
 
 
-def _goalie_summary_row(
-    season_id: int,
-    *,
-    games_played: int,
-    toi_seconds: int,
-    shots_against: int,
-    saves: int,
-    goals_against: int,
-    team: str = "DET",
+def _agg_goalie_row(
+    player_id: int, *, games_played: int, toi_seconds: int, shots_against: int, saves: int, goals_against: int
 ) -> dict:
     return {
-        "seasonId": season_id,
+        "playerId": player_id,
         "gamesPlayed": games_played,
         "timeOnIce": toi_seconds,
         "shotsAgainst": shots_against,
         "saves": saves,
         "goalsAgainst": goals_against,
-        "teamAbbrevs": team,
     }
 
 
@@ -77,24 +78,14 @@ def _fetched(
 
 class TestBuildSkaterCareerDocument:
     def test_qualifying_career_gets_ok_status_and_ratio_of_sums_baseline(self) -> None:
-        # Two prior seasons, well above both thresholds: 90 GP, 90*1200s
-        # = 108000s TOI. 50 prior points over 108000s TOI -> points/60
-        # = 50 / (108000/3600) = 50/30 = 1.6667.
-        summary = _fetched(
-            [
-                _skater_summary_row(20242025, games_played=45, toi_per_game=1200.0, points=25, shots=60),
-                _skater_summary_row(20252026, games_played=45, toi_per_game=1200.0, points=25, shots=60),
-                _skater_summary_row(
-                    int(CURRENT_SEASON), games_played=10, toi_per_game=1200.0, points=20, shots=15
-                ),
-            ]
-        )
+        # One aggregate row (isAggregate=true already summed every prior
+        # season/team server-side -- see docs/DATA-SOURCES.md 1.9.3),
+        # well above both thresholds: 90 GP, 90*1200s = 108000s TOI. 50
+        # prior points over 108000s TOI -> points/60 = 50/(108000/3600)
+        # = 50/30 = 1.6667.
+        summary = _fetched([_agg_summary_row(1, games_played=90, toi_per_game=1200.0, points=50, shots=120)])
         realtime = _fetched(
-            [
-                _skater_realtime_row(20242025, hits=10, blocked_shots=5),
-                _skater_realtime_row(20252026, hits=10, blocked_shots=5),
-                _skater_realtime_row(int(CURRENT_SEASON), hits=3, blocked_shots=1),
-            ],
+            [_agg_realtime_row(1, hits=20, blocked_shots=10)],
             endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
         )
         doc = build_skater_career_document(
@@ -108,8 +99,11 @@ class TestBuildSkaterCareerDocument:
         assert doc["status"] == "ok"
         assert doc["prior_games"] == 90
         assert doc["prior_toi_seconds"] == 108000
-        assert doc["prior_seasons_included"] == [20242025, 20252026]
-        assert int(CURRENT_SEASON) not in doc["prior_seasons_included"]
+        # [season_lo, season_hi] query bound (schema_version 7 meaning
+        # change, see career_baseline.schema.json), NOT an enumerated
+        # per-season list -- the aggregate fetch can't see individual
+        # seasons anymore.
+        assert doc["prior_seasons_included"] == [int(CAREER_SEASON_LO), int(PRIOR_SEASON_HI)]
         points_baseline = doc["baselines"]["points_per_60"]
         assert points_baseline["value"] == round(50 / 30, 3)
         assert points_baseline["numerator_sum"] == 50
@@ -117,15 +111,23 @@ class TestBuildSkaterCareerDocument:
         assert len(doc["sources"]) == 2
         assert all(len(s["raw_response_hash"]) == 64 for s in doc["sources"])
 
+        # Per-game baselines: GAMES (90) as the denominator instead of
+        # TOI seconds -- 50 prior points / 90 prior games.
+        points_per_game_baseline = doc["baselines"]["points_per_game"]
+        assert points_per_game_baseline["numerator_sum"] == 50
+        assert points_per_game_baseline["denominator_sum"] == 90
+        assert points_per_game_baseline["value"] == round(50 / 90, 3)
+        shots_per_game_baseline = doc["baselines"]["shots_per_game"]
+        assert shots_per_game_baseline["denominator_sum"] == 90
+        assert shots_per_game_baseline["numerator_sum"] == 120
+
     def test_short_career_below_both_thresholds_is_not_enough_career_data(self) -> None:
         # 40 GP and ~30000s TOI -- below both CAREER_MIN_PRIOR_GAMES (82)
         # and CAREER_MIN_PRIOR_TOI_SECONDS (60000), the explicit "short
         # career" case the owner asked for.
-        summary = _fetched(
-            [_skater_summary_row(20252026, games_played=40, toi_per_game=750.0, points=10, shots=30)]
-        )
+        summary = _fetched([_agg_summary_row(2, games_played=40, toi_per_game=750.0, points=10, shots=30)])
         realtime = _fetched(
-            [_skater_realtime_row(20252026, hits=5, blocked_shots=2)],
+            [_agg_realtime_row(2, hits=5, blocked_shots=2)],
             endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
         )
         doc = build_skater_career_document(
@@ -138,11 +140,9 @@ class TestBuildSkaterCareerDocument:
         # Both conditions are required (AND), not either -- 82+ GP but
         # under the TOI floor (a lot of very-low-minute games) must
         # still fail the gate.
-        summary = _fetched(
-            [_skater_summary_row(20252026, games_played=90, toi_per_game=600.0, points=10, shots=30)]
-        )
+        summary = _fetched([_agg_summary_row(3, games_played=90, toi_per_game=600.0, points=10, shots=30)])
         realtime = _fetched(
-            [_skater_realtime_row(20252026, hits=5, blocked_shots=2)],
+            [_agg_realtime_row(3, hits=5, blocked_shots=2)],
             endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
         )
         doc = build_skater_career_document(
@@ -153,17 +153,13 @@ class TestBuildSkaterCareerDocument:
         assert doc["status"] == "not_enough_career_data"
 
     def test_zero_prior_rows_is_no_prior_seasons(self) -> None:
-        summary = _fetched(
-            [
-                _skater_summary_row(
-                    int(CURRENT_SEASON), games_played=10, toi_per_game=900.0, points=5, shots=10
-                )
-            ]
-        )
-        realtime = _fetched(
-            [_skater_realtime_row(int(CURRENT_SEASON), hits=2, blocked_shots=1)],
-            endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
-        )
+        # The caller (ensure_career_baselines' _matching_rows) already
+        # filters to our playerId before calling this -- a true rookie
+        # means that filtered list is empty, same as a genuinely empty
+        # API response (`total: 0`, confirmed live for a true rookie --
+        # see docs/DATA-SOURCES.md 1.9.3 round 3).
+        summary = _fetched([])
+        realtime = _fetched([], endpoint="https://api.nhle.com/stats/rest/en/skater/realtime")
         doc = build_skater_career_document(
             summary, realtime, league="nhl", player_id=4, current_season=CURRENT_SEASON, fetched_at="now"
         )
@@ -178,17 +174,13 @@ class TestBuildSkaterCareerDocument:
         toi_per_game = CAREER_MIN_PRIOR_TOI_SECONDS / CAREER_MIN_PRIOR_GAMES
         summary = _fetched(
             [
-                _skater_summary_row(
-                    20252026,
-                    games_played=CAREER_MIN_PRIOR_GAMES,
-                    toi_per_game=toi_per_game,
-                    points=50,
-                    shots=100,
+                _agg_summary_row(
+                    5, games_played=CAREER_MIN_PRIOR_GAMES, toi_per_game=toi_per_game, points=50, shots=100
                 )
             ]
         )
         realtime = _fetched(
-            [_skater_realtime_row(20252026, hits=20, blocked_shots=10)],
+            [_agg_realtime_row(5, hits=20, blocked_shots=10)],
             endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
         )
         doc = build_skater_career_document(
@@ -202,17 +194,13 @@ class TestBuildSkaterCareerDocument:
         toi_per_game = (CAREER_MIN_PRIOR_TOI_SECONDS - 1) / CAREER_MIN_PRIOR_GAMES
         summary = _fetched(
             [
-                _skater_summary_row(
-                    20252026,
-                    games_played=CAREER_MIN_PRIOR_GAMES,
-                    toi_per_game=toi_per_game,
-                    points=50,
-                    shots=100,
+                _agg_summary_row(
+                    6, games_played=CAREER_MIN_PRIOR_GAMES, toi_per_game=toi_per_game, points=50, shots=100
                 )
             ]
         )
         realtime = _fetched(
-            [_skater_realtime_row(20252026, hits=20, blocked_shots=10)],
+            [_agg_realtime_row(6, hits=20, blocked_shots=10)],
             endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
         )
         doc = build_skater_career_document(
@@ -221,21 +209,27 @@ class TestBuildSkaterCareerDocument:
         assert doc["prior_toi_seconds"] == CAREER_MIN_PRIOR_TOI_SECONDS - 1
         assert doc["status"] == "not_enough_career_data"
 
-    def test_multi_team_season_row_sums_fine_without_special_handling(self) -> None:
-        # The API already combines a mid-career-trade season into one
-        # row with totals across both teams (confirmed live -- see
-        # docs/DATA-SOURCES.md 1.8) -- the comma-joined team string
-        # itself is never inspected here, same as the league-wide peer
-        # table.
+    def test_multiple_matched_rows_for_same_player_sum_without_double_counting(self) -> None:
+        # Owner-required case (2026-12-18 review): defensive only, never
+        # observed live -- isAggregate=true with a season range has
+        # always returned exactly one row per matching player in every
+        # live probe (see docs/DATA-SOURCES.md 1.9.3). But
+        # _matching_rows filters on playerId alone, so if the API ever
+        # DID return more than one row for the same player, this proves
+        # they're summed correctly (41+41=82 GP, not silently dropped or
+        # double-counted via some other bug) rather than assumed
+        # impossible.
         summary = _fetched(
             [
-                _skater_summary_row(
-                    20252026, games_played=82, toi_per_game=800.0, points=40, shots=120, team="MTL,DET"
-                )
+                _agg_summary_row(7, games_played=41, toi_per_game=800.0, points=20, shots=60),
+                _agg_summary_row(7, games_played=41, toi_per_game=800.0, points=20, shots=60),
             ]
         )
         realtime = _fetched(
-            [_skater_realtime_row(20252026, hits=30, blocked_shots=10)],
+            [
+                _agg_realtime_row(7, hits=15, blocked_shots=5),
+                _agg_realtime_row(7, hits=15, blocked_shots=5),
+            ],
             endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
         )
         doc = build_skater_career_document(
@@ -243,11 +237,17 @@ class TestBuildSkaterCareerDocument:
         )
         assert doc["status"] == "ok"
         assert doc["prior_games"] == 82
+        assert doc["prior_toi_seconds"] == 41 * 800 * 2
+        assert doc["baselines"]["points_per_60"]["numerator_sum"] == 40
+        assert doc["baselines"]["hits_per_60"]["numerator_sum"] == 30
 
-    def test_season_present_in_summary_but_missing_from_realtime_raises(self) -> None:
-        summary = _fetched(
-            [_skater_summary_row(20252026, games_played=82, toi_per_game=800.0, points=40, shots=120)]
-        )
+    def test_matched_in_summary_but_not_realtime_raises(self) -> None:
+        # The caller already filtered both responses to our playerId --
+        # if summary has a match but realtime doesn't, that's the two
+        # reports disagreeing about this player, the same shape-mismatch
+        # guard the old per-season design had (now keyed on "matched at
+        # all," not on a shared seasonId).
+        summary = _fetched([_agg_summary_row(8, games_played=82, toi_per_game=800.0, points=40, shots=120)])
         realtime = _fetched([], endpoint="https://api.nhle.com/stats/rest/en/skater/realtime")
         with pytest.raises(ValueError, match="skater/realtime"):
             build_skater_career_document(
@@ -259,22 +259,9 @@ class TestBuildGoalieCareerDocument:
     def test_qualifying_career_gets_ok_status(self) -> None:
         summary = _fetched(
             [
-                _goalie_summary_row(
-                    20242025,
-                    games_played=40,
-                    toi_seconds=80000,
-                    shots_against=1200,
-                    saves=1100,
-                    goals_against=100,
-                ),
-                _goalie_summary_row(
-                    int(CURRENT_SEASON),
-                    games_played=5,
-                    toi_seconds=9000,
-                    shots_against=150,
-                    saves=140,
-                    goals_against=10,
-                ),
+                _agg_goalie_row(
+                    10, games_played=40, toi_seconds=80000, shots_against=1200, saves=1100, goals_against=100
+                )
             ],
             endpoint="https://api.nhle.com/stats/rest/en/goalie/summary",
         )
@@ -284,12 +271,13 @@ class TestBuildGoalieCareerDocument:
         assert doc["status"] == "ok"
         assert doc["prior_shots_against"] == 1200
         assert doc["baselines"]["save_pct"]["value"] == round(1100 / 1200, 3)
+        assert doc["prior_seasons_included"] == [int(CAREER_SEASON_LO), int(PRIOR_SEASON_HI)]
 
     def test_exactly_at_shots_against_threshold_is_ok(self) -> None:
         summary = _fetched(
             [
-                _goalie_summary_row(
-                    20242025,
+                _agg_goalie_row(
+                    11,
                     games_played=30,
                     toi_seconds=60000,
                     shots_against=CAREER_MIN_PRIOR_SHOTS_AGAINST,
@@ -307,8 +295,8 @@ class TestBuildGoalieCareerDocument:
     def test_one_below_shots_against_threshold_is_not_enough(self) -> None:
         summary = _fetched(
             [
-                _goalie_summary_row(
-                    20242025,
+                _agg_goalie_row(
+                    12,
                     games_played=30,
                     toi_seconds=60000,
                     shots_against=CAREER_MIN_PRIOR_SHOTS_AGAINST - 1,
@@ -324,24 +312,13 @@ class TestBuildGoalieCareerDocument:
         assert doc["status"] == "not_enough_career_data"
 
     def test_zero_prior_rows_is_no_prior_seasons(self) -> None:
-        summary = _fetched(
-            [
-                _goalie_summary_row(
-                    int(CURRENT_SEASON),
-                    games_played=5,
-                    toi_seconds=9000,
-                    shots_against=150,
-                    saves=140,
-                    goals_against=10,
-                )
-            ],
-            endpoint="https://api.nhle.com/stats/rest/en/goalie/summary",
-        )
+        summary = _fetched([], endpoint="https://api.nhle.com/stats/rest/en/goalie/summary")
         doc = build_goalie_career_document(
             summary, league="nhl", player_id=13, current_season=CURRENT_SEASON, fetched_at="now"
         )
         assert doc["status"] == "no_prior_seasons"
         assert doc["prior_shots_against"] == 0
+        assert doc["prior_seasons_included"] == []
 
 
 class TestClassifyCareerDirection:
@@ -637,28 +614,31 @@ class TestClassifyCareerDirection:
 class TestEnsureCareerBaselines:
     def test_writes_and_validates_a_new_skater_baseline(self, tmp_data_dir: Path) -> None:
         class StubSource:
-            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 return _fetched(
-                    [
-                        _skater_summary_row(
-                            20252026, games_played=82, toi_per_game=1000.0, points=60, shots=150
-                        )
-                    ]
+                    [_agg_summary_row(player_id, games_played=82, toi_per_game=1000.0, points=60, shots=150)]
                 )
 
-            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 return _fetched(
-                    [_skater_realtime_row(20252026, hits=40, blocked_shots=20)],
+                    [_agg_realtime_row(player_id, hits=40, blocked_shots=20)],
                     endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
                 )
 
-            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("not a goalie")
 
         result = ensure_career_baselines(
             StubSource(),
             skater_player_ids=[100],
             goalie_player_ids=[],
+            name_by_player_id={100: "Test Player"},
             current_season=CURRENT_SEASON,
             fetched_at="2026-12-16T00:00:00+00:00",
         )
@@ -697,19 +677,26 @@ class TestEnsureCareerBaselines:
             json.dump(existing, f)
 
         class ExplodingSource:
-            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("should never be called for an already-fetched player")
 
-            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("should never be called for an already-fetched player")
 
-            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("should never be called for an already-fetched player")
 
         result = ensure_career_baselines(
             ExplodingSource(),
             skater_player_ids=[200],
             goalie_player_ids=[],
+            name_by_player_id={200: "Existing Player"},
             current_season=CURRENT_SEASON,
             fetched_at="2026-12-16T00:00:00+00:00",
         )
@@ -754,28 +741,31 @@ class TestEnsureCareerBaselines:
             json.dump(stale, f)
 
         class StubSource:
-            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 return _fetched(
-                    [
-                        _skater_summary_row(
-                            20252026, games_played=82, toi_per_game=1000.0, points=60, shots=150
-                        )
-                    ]
+                    [_agg_summary_row(player_id, games_played=82, toi_per_game=1000.0, points=60, shots=150)]
                 )
 
-            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 return _fetched(
-                    [_skater_realtime_row(20252026, hits=40, blocked_shots=20)],
+                    [_agg_realtime_row(player_id, hits=40, blocked_shots=20)],
                     endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
                 )
 
-            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("not a goalie")
 
         result = ensure_career_baselines(
             StubSource(),
             skater_player_ids=[250],
             goalie_player_ids=[],
+            name_by_player_id={250: "Stale Schema Player"},
             current_season=CURRENT_SEASON,
             fetched_at="2026-12-17T00:00:00+00:00",
         )
@@ -796,23 +786,25 @@ class TestEnsureCareerBaselines:
             def __init__(self) -> None:
                 self.calls = 0
 
-            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 self.calls += 1
                 return _fetched(
-                    [
-                        _skater_summary_row(
-                            20252026, games_played=82, toi_per_game=1000.0, points=60, shots=150
-                        )
-                    ]
+                    [_agg_summary_row(player_id, games_played=82, toi_per_game=1000.0, points=60, shots=150)]
                 )
 
-            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 return _fetched(
-                    [_skater_realtime_row(20252026, hits=40, blocked_shots=20)],
+                    [_agg_realtime_row(player_id, hits=40, blocked_shots=20)],
                     endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
                 )
 
-            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("not a goalie")
 
         source = CountingSource()
@@ -820,12 +812,13 @@ class TestEnsureCareerBaselines:
             source,
             skater_player_ids=[400],
             goalie_player_ids=[],
+            name_by_player_id={400: "Rollover Player"},
             current_season="20262027",
             fetched_at="2026-12-16T00:00:00+00:00",
         )
         assert source.calls == 1
         assert career_doc_path("nhl", "20262027", 400).exists()
-        assert "20262027" not in (
+        assert 20262027 not in (
             json.loads(career_doc_path("nhl", "20262027", 400).read_text())["prior_seasons_included"]
         )
 
@@ -833,6 +826,7 @@ class TestEnsureCareerBaselines:
             source,
             skater_player_ids=[400],
             goalie_player_ids=[],
+            name_by_player_id={400: "Rollover Player"},
             current_season="20272028",
             fetched_at="2027-10-08T00:00:00+00:00",
         )
@@ -846,11 +840,9 @@ class TestEnsureCareerBaselines:
 
 def _ok_skater_fetch(player_id: int) -> tuple[FetchedStatsRows, FetchedStatsRows]:
     return (
+        _fetched([_agg_summary_row(player_id, games_played=82, toi_per_game=1000.0, points=60, shots=150)]),
         _fetched(
-            [_skater_summary_row(20252026, games_played=82, toi_per_game=1000.0, points=60, shots=150)]
-        ),
-        _fetched(
-            [_skater_realtime_row(20252026, hits=40, blocked_shots=20)],
+            [_agg_realtime_row(player_id, hits=40, blocked_shots=20)],
             endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
         ),
     )
@@ -871,21 +863,28 @@ class TestEnsureCareerBaselinesNonBlockingFetchFailures:
         self, tmp_data_dir: Path
     ) -> None:
         class FailsOnOnePlayerSource:
-            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 if player_id == 501:
                     raise RuntimeError("simulated upstream failure for player 501")
                 return _ok_skater_fetch(player_id)[0]
 
-            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 return _ok_skater_fetch(player_id)[1]
 
-            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("not a goalie")
 
         result = ensure_career_baselines(
             FailsOnOnePlayerSource(),
             skater_player_ids=[500, 501, 502],
             goalie_player_ids=[],
+            name_by_player_id={500: "Player 500", 501: "Player 501", 502: "Player 502"},
             current_season=CURRENT_SEASON,
             fetched_at="2026-12-16T00:00:00+00:00",
         )
@@ -915,14 +914,20 @@ class TestEnsureCareerBaselinesNonBlockingFetchFailures:
             def __init__(self) -> None:
                 self.call_count = 0
 
-            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 self.call_count += 1
                 raise RuntimeError("simulated systemic failure (e.g. a 400 from stats/rest)")
 
-            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("summary fails first; realtime should never be reached")
 
-            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("not a goalie")
 
         source = AlwaysFailsSource()
@@ -931,6 +936,7 @@ class TestEnsureCareerBaselinesNonBlockingFetchFailures:
             source,
             skater_player_ids=player_ids,
             goalie_player_ids=[],
+            name_by_player_id={pid: f"Player {pid}" for pid in player_ids},
             current_season=CURRENT_SEASON,
             fetched_at="2026-12-16T00:00:00+00:00",
         )
@@ -950,13 +956,19 @@ class TestEnsureCareerBaselinesNonBlockingFetchFailures:
             def __init__(self) -> None:
                 self.goalie_call_count = 0
 
-            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise RuntimeError("simulated systemic failure")
 
-            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("summary fails first")
 
-            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 self.goalie_call_count += 1
                 raise RuntimeError("should not even be reached once breaker is open")
 
@@ -965,6 +977,13 @@ class TestEnsureCareerBaselinesNonBlockingFetchFailures:
             source,
             skater_player_ids=[700, 701, 702],
             goalie_player_ids=[800, 801],
+            name_by_player_id={
+                700: "Player 700",
+                701: "Player 701",
+                702: "Player 702",
+                800: "Goalie 800",
+                801: "Goalie 801",
+            },
             current_season=CURRENT_SEASON,
             fetched_at="2026-12-16T00:00:00+00:00",
         )
@@ -1012,21 +1031,28 @@ class TestEnsureCareerBaselinesNonBlockingFetchFailures:
             json.dump(existing_doc, f)
 
         class FailsOnNewPlayerSource:
-            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 if player_id == 900:
                     raise AssertionError("900 already has a file -- must never be fetched")
                 raise RuntimeError("simulated upstream failure for player 901")
 
-            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("900 already has a file -- must never be fetched")
 
-            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("not a goalie")
 
         result = ensure_career_baselines(
             FailsOnNewPlayerSource(),
             skater_player_ids=[900, 901],
             goalie_player_ids=[],
+            name_by_player_id={900: "Existing Player", 901: "New Player"},
             current_season=CURRENT_SEASON,
             fetched_at="2026-12-16T00:00:00+00:00",
         )
@@ -1048,18 +1074,27 @@ class TestEnsureCareerBaselinesFailClosedOnBadData:
 
     def test_mismatched_summary_and_realtime_seasons_still_raises(self, tmp_data_dir: Path) -> None:
         class MismatchedReportsSource:
-            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 return _fetched(
-                    [_skater_summary_row(20252026, games_played=82, toi_per_game=800.0, points=40, shots=120)]
+                    [_agg_summary_row(player_id, games_played=82, toi_per_game=800.0, points=40, shots=120)]
                 )
 
-            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
-                # Deliberately empty -- the season present in summary is
-                # missing from realtime, the real shape mismatch
-                # build_skater_career_document guards against.
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
+                # Deliberately empty -- summary matched this player but
+                # realtime didn't, the real shape mismatch
+                # build_skater_career_document guards against. (Not a
+                # NameFilterMismatchError: that's only raised when a
+                # NON-empty response fails to contain our playerId --
+                # here realtime's response is genuinely empty.)
                 return _fetched([], endpoint="https://api.nhle.com/stats/rest/en/skater/realtime")
 
-            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("not a goalie")
 
         with pytest.raises(ValueError, match="skater/realtime"):
@@ -1067,6 +1102,7 @@ class TestEnsureCareerBaselinesFailClosedOnBadData:
                 MismatchedReportsSource(),
                 skater_player_ids=[1000],
                 goalie_player_ids=[],
+                name_by_player_id={1000: "Mismatched Player"},
                 current_season=CURRENT_SEASON,
                 fetched_at="2026-12-16T00:00:00+00:00",
             )
@@ -1076,30 +1112,78 @@ class TestEnsureCareerBaselinesFailClosedOnBadData:
         # recorded as a mere "failed_player_ids" entry.
         assert not career_doc_path("nhl", CURRENT_SEASON, 1000).exists()
 
+    def test_name_filter_mismatch_is_non_blocking_like_any_other_fetch_failure(
+        self, tmp_data_dir: Path
+    ) -> None:
+        # Owner-required case (2026-12-18 review): a non-empty response
+        # whose rows don't contain our playerId at all (the
+        # `likeIgnoreCase "%name%"` substring match found someone else,
+        # or found nobody matching) must be treated exactly like any
+        # other operational fetch failure -- non-blocking, no baseline
+        # written, counted toward the circuit breaker -- NOT a
+        # fail-closed/propagating error the way a build-time mismatch
+        # is (see test_mismatched_summary_and_realtime_seasons_still_raises
+        # above for that other case).
+        class WrongPlayerMatchedSource:
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
+                # Non-empty, but for a DIFFERENT playerId than requested.
+                return _fetched(
+                    [_agg_summary_row(999999, games_played=82, toi_per_game=800.0, points=40, shots=120)]
+                )
+
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
+                raise AssertionError("summary mismatch should be caught before realtime is fetched")
+
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
+                raise AssertionError("not a goalie")
+
+        result = ensure_career_baselines(
+            WrongPlayerMatchedSource(),
+            skater_player_ids=[1002],
+            goalie_player_ids=[],
+            name_by_player_id={1002: "Common Name"},
+            current_season=CURRENT_SEASON,
+            fetched_at="2026-12-16T00:00:00+00:00",
+        )
+        # No exception -- recorded as a non-blocking failure, same as a
+        # network error would be.
+        assert result.failed_player_ids == [1002]
+        assert result.docs == {}
+        assert not career_doc_path("nhl", CURRENT_SEASON, 1002).exists()
+
     def test_a_document_that_fails_schema_validation_still_raises(self, tmp_data_dir: Path) -> None:
         # A successful fetch that somehow produces a document violating
         # its own schema (e.g. a future bug, or a shape change this
         # pipeline's parsing hasn't caught up with) must not be silently
         # treated as "fetch failed" -- it's "got data, but it's wrong."
         class ShapeChangedSource:
-            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
-                # Missing "shots" -- build_skater_career_document itself
-                # tolerates this (defaults to 0 via `.get(...) or 0`),
-                # so instead we directly corrupt what's on the far side
-                # of the fetch boundary: monkeypatch validate_document to
-                # simulate a real schema mismatch without having to
-                # construct one from this module's own builder.
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
+                # monkeypatch validate_document below to simulate a real
+                # schema mismatch without having to construct one from
+                # this module's own builder.
                 return _fetched(
-                    [_skater_summary_row(20252026, games_played=82, toi_per_game=800.0, points=40, shots=120)]
+                    [_agg_summary_row(player_id, games_played=82, toi_per_game=800.0, points=40, shots=120)]
                 )
 
-            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 return _fetched(
-                    [_skater_realtime_row(20252026, hits=20, blocked_shots=10)],
+                    [_agg_realtime_row(player_id, hits=20, blocked_shots=10)],
                     endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
                 )
 
-            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("not a goalie")
 
         import wingdex_pipeline.metrics.career as career_module
@@ -1115,6 +1199,7 @@ class TestEnsureCareerBaselinesFailClosedOnBadData:
                     ShapeChangedSource(),
                     skater_player_ids=[1001],
                     goalie_player_ids=[],
+                    name_by_player_id={1001: "Shape Changed Player"},
                     current_season=CURRENT_SEASON,
                     fetched_at="2026-12-16T00:00:00+00:00",
                 )
@@ -1129,28 +1214,31 @@ class TestLoadExistingCareerBaselines:
 
     def test_loads_every_written_file_keyed_by_player_id(self, tmp_data_dir: Path) -> None:
         class StubSource:
-            def get_skater_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 return _fetched(
-                    [
-                        _skater_summary_row(
-                            20252026, games_played=82, toi_per_game=1000.0, points=60, shots=150
-                        )
-                    ]
+                    [_agg_summary_row(player_id, games_played=82, toi_per_game=1000.0, points=60, shots=150)]
                 )
 
-            def get_skater_realtime_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_skater_realtime_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 return _fetched(
-                    [_skater_realtime_row(20252026, hits=40, blocked_shots=20)],
+                    [_agg_realtime_row(player_id, hits=40, blocked_shots=20)],
                     endpoint="https://api.nhle.com/stats/rest/en/skater/realtime",
                 )
 
-            def get_goalie_summary_rows_for_player(self, player_id: int) -> FetchedStatsRows:
+            def get_goalie_summary_rows_for_player(
+                self, player_id: int, name: str, *, season_lo: str, season_hi: str
+            ) -> FetchedStatsRows:
                 raise AssertionError("not a goalie")
 
         ensure_career_baselines(
             StubSource(),
             skater_player_ids=[301, 302],
             goalie_player_ids=[],
+            name_by_player_id={301: "Player 301", 302: "Player 302"},
             current_season=CURRENT_SEASON,
             fetched_at="2026-12-16T00:00:00+00:00",
         )

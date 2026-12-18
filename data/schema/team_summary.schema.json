@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/team_summary.schema.json",
+  "title": "Team overview (home page)",
+  "description": "Added 2026-12-17, replacing the hand-maintained data/lines.yml 'projected lines' home page (see docs/ROADMAP.md). Season leaderboards (top 5 each, games-played-floored) and form-tag highlights, computed entirely by the pipeline from data it already writes -- the league-wide peer tables for leaders, the already-written per-player docs' headline_form for the form lists. Written at data/<league>/<team>/team_summary.json; read-only for the site, which performs NO stat logic of its own when rendering this (see docs/METRICS.md 'Home page: team overview'). Every leaders/form entry carries enough to link to that player's page without the site re-deriving anything.",
+  "type": "object",
+  "required": [
+    "schema_version", "league", "team", "season", "data_source", "generated_at",
+    "min_games_played_for_leaders", "leaders", "form", "active_point_streaks"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "integer", "minimum": 1 },
+    "league": { "type": "string", "minLength": 1 },
+    "team": { "type": "string", "minLength": 1 },
+    "season": { "type": "string", "minLength": 1 },
+    "data_source": {
+      "type": "string",
+      "enum": ["live", "fixtures"],
+      "description": "Taken verbatim from the pipeline's own --source flag for the run that wrote this file -- see player_metrics.schema.json's data_source field for the full rationale (same convention, same site banner)."
+    },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "min_games_played_for_leaders": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Echo of config/leagues.json's team_summary.min_games_played_for_leaders -- applies to every skater leader list below (points/goals/assists/ice_time/hits), NOT to save_pct (which uses its own existing shots-against floor instead -- see that list's own min_shots_against field)."
+    },
+    "leaders": {
+      "type": "object",
+      "description": "Top 5 (or fewer, if fewer qualify) in each category, already sorted best-first. Every list can legitimately be shorter than 5, or empty, if fewer players clear the qualifying floor -- the site must render however many there are, never pad or error.",
+      "required": ["points", "goals", "assists", "ice_time", "hits", "save_pct"],
+      "additionalProperties": false,
+      "properties": {
+        "points": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/skater_leader_entry" } },
+        "goals": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/skater_leader_entry" } },
+        "assists": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/skater_leader_entry" } },
+        "ice_time": {
+          "type": "array",
+          "maxItems": 5,
+          "description": "Average time on ice PER GAME, in seconds (value) -- the site formats this as MM:SS; never stored pre-formatted so the site owns all display formatting, per the pipeline/site boundary contract.",
+          "items": { "$ref": "#/$defs/skater_leader_entry" }
+        },
+        "hits": {
+          "type": "array",
+          "maxItems": 5,
+          "description": "value = season TOTAL hits (sorted on this); per_game = hits / games_played, shown alongside per the owner's 'total, show per game' instruction.",
+          "items": { "$ref": "#/$defs/hits_leader_entry" }
+        },
+        "save_pct": {
+          "type": "object",
+          "required": ["min_shots_against", "entries"],
+          "additionalProperties": false,
+          "description": "A different shape from the other five lists (object, not a bare array) because its qualifying floor is a different number (min_shots_against, not min_games_played_for_leaders) and the site needs to know which one applied to show the right caveat.",
+          "properties": {
+            "min_shots_against": {
+              "type": ["integer", "null"],
+              "description": "Echo of config/leagues.json's min_sample.goalie_shots_against -- the EXISTING rule (same one every goalie page already uses), not a new floor invented for this list."
+            },
+            "entries": {
+              "type": "array",
+              "maxItems": 5,
+              "items": { "$ref": "#/$defs/goalie_leader_entry" }
+            }
+          }
+        }
+      }
+    },
+    "form": {
+      "type": "object",
+      "description": "Highlights drawn STRAIGHT from each player's already-computed headline_form (metrics/player_metrics.py) -- no new thresholds, no new classification logic. heating_up/cooling_off read headline_form.last10; standout_season/down_year read headline_form.season. Each list must be empty (never omitted, never padded) when no one currently qualifies -- the site renders an explicit 'no one is flagged right now' state in that case, per the project's 'never present a noisy number as a verdict, never show filler' principle.",
+      "required": ["heating_up", "cooling_off", "standout_season", "down_year"],
+      "additionalProperties": false,
+      "properties": {
+        "heating_up": { "type": "array", "items": { "$ref": "#/$defs/form_entry" } },
+        "cooling_off": { "type": "array", "items": { "$ref": "#/$defs/form_entry" } },
+        "standout_season": { "type": "array", "items": { "$ref": "#/$defs/form_entry" } },
+        "down_year": { "type": "array", "items": { "$ref": "#/$defs/form_entry" } }
+      }
+    },
+    "active_point_streaks": {
+      "type": "array",
+      "maxItems": 5,
+      "description": "Phase A, point streaks: top 5 (or fewer) skaters by CURRENT point streak length, floored at this league's streak_form.show_streak_min_games (config/leagues.json) -- a direct read of each player doc's already-computed streaks.current_point_streak (metrics/streaks.py). Empty (never omitted) when no one currently qualifies, same 'explicit empty state' convention as every other list on this document.",
+      "items": { "$ref": "#/$defs/active_point_streak_entry" }
+    }
+  },
+  "$defs": {
+    "skater_leader_entry": {
+      "type": "object",
+      "required": ["player_id", "name", "position", "value", "games_played"],
+      "additionalProperties": false,
+      "properties": {
+        "player_id": { "type": "integer" },
+        "name": { "type": "string", "minLength": 1 },
+        "position": { "type": "string", "minLength": 1 },
+        "value": { "type": "number" },
+        "games_played": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "hits_leader_entry": {
+      "type": "object",
+      "required": ["player_id", "name", "position", "value", "games_played", "per_game"],
+      "additionalProperties": false,
+      "properties": {
+        "player_id": { "type": "integer" },
+        "name": { "type": "string", "minLength": 1 },
+        "position": { "type": "string", "minLength": 1 },
+        "value": { "type": "number", "description": "Season total hits -- the list is sorted on this." },
+        "games_played": { "type": "integer", "minimum": 0 },
+        "per_game": { "type": ["number", "null"] }
+      }
+    },
+    "goalie_leader_entry": {
+      "type": "object",
+      "required": ["player_id", "name", "position", "value", "games_played", "shots_against"],
+      "additionalProperties": false,
+      "properties": {
+        "player_id": { "type": "integer" },
+        "name": { "type": "string", "minLength": 1 },
+        "position": { "type": "string", "minLength": 1 },
+        "value": { "type": "number", "description": "Save percentage (0-1) -- the list is sorted on this." },
+        "games_played": { "type": "integer", "minimum": 0 },
+        "shots_against": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "form_entry": {
+      "type": "object",
+      "description": "One player's headline_form badge, scoped to whichever one list this entry appears in -- 'scope' and 'tag' are redundant with which list this is (heating_up is always last10/on_fire) but included explicitly so the site never has to infer them from the array it's iterating.",
+      "required": ["player_id", "name", "position", "role", "scope", "tag", "stat_key", "stat_label", "basis", "streak_games"],
+      "additionalProperties": false,
+      "properties": {
+        "player_id": { "type": "integer" },
+        "name": { "type": "string", "minLength": 1 },
+        "position": { "type": "string", "minLength": 1 },
+        "role": { "type": "string", "enum": ["skater", "goalie"] },
+        "scope": { "type": "string", "enum": ["last10", "season"] },
+        "tag": { "type": "string", "enum": ["on_fire", "ice_cold"] },
+        "stat_key": { "type": "string", "minLength": 1 },
+        "stat_label": { "type": "string", "minLength": 1 },
+        "basis": {
+          "type": ["string", "null"],
+          "enum": ["rate", "streak", "both", null],
+          "description": "Echo of this player's headline_form[scope].basis (Phase A, point streaks) -- see player_metrics.schema.json's form_entry.basis. Always null except for a last10/on_fire entry."
+        },
+        "streak_games": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "This player's current point streak length, ONLY present for a last10/on_fire entry whose basis is 'streak' or 'both' -- lets the heating_up list say why, the same way the player page's own 'why' text does. Null otherwise."
+        }
+      }
+    },
+    "active_point_streak_entry": {
+      "type": "object",
+      "required": ["player_id", "name", "position", "games", "goals", "assists", "points", "start_date"],
+      "additionalProperties": false,
+      "properties": {
+        "player_id": { "type": "integer" },
+        "name": { "type": "string", "minLength": 1 },
+        "position": { "type": "string", "minLength": 1 },
+        "games": { "type": "integer", "minimum": 1 },
+        "goals": { "type": "integer", "minimum": 0 },
+        "assists": { "type": "integer", "minimum": 0 },
+        "points": { "type": "integer", "minimum": 0 },
+        "start_date": { "type": ["string", "null"], "format": "date" }
+      }
+    }
+  }
+}

@@ -44,15 +44,16 @@ def _stat(
     career_reason: str | None = None,
     career_value: float | None = 1.9,
     season_value_for_comparison: float | None = 2.0,
-    prior_seasons_count: int = 5,
     prior_games: int = 400,
     headline: bool = False,
     last10_form_status: str = "ok",
     last10_form_tag: str | None = None,
     last10_form_label: str | None = None,
+    last10_form_basis: str | None = None,
     season_form_status: str = "ok",
     season_form_tag: str | None = None,
     season_form_label: str | None = None,
+    season_form_basis: str | None = None,
 ) -> dict[str, Any]:
     return {
         "key": key,
@@ -78,11 +79,13 @@ def _stat(
                 "status": last10_form_status,
                 "tag": last10_form_tag,
                 "label": last10_form_label,
+                "basis": last10_form_basis,
             },
             "season": {
                 "status": season_form_status,
                 "tag": season_form_tag,
                 "label": season_form_label,
+                "basis": season_form_basis,
             },
         },
         "career": {
@@ -92,7 +95,6 @@ def _stat(
             "reason": career_reason,
             "career_value": career_value,
             "season_value_for_comparison": season_value_for_comparison,
-            "prior_seasons_count": prior_seasons_count,
             "prior_games": prior_games,
         },
     }
@@ -112,6 +114,7 @@ def _player_doc(
     meets_min_sample: bool = True,
     stats: list[dict[str, Any]] | None = None,
     style: dict[str, Any] | None = None,
+    streaks: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     not_applicable_style_entry = {
         "status": "not_applicable",
@@ -121,8 +124,53 @@ def _player_doc(
         "toi_percentile": None,
         "relative_plus_minus_per_60": None,
     }
+    not_applicable_streaks_entry = {
+        "status": "not_applicable",
+        "current_point_streak": None,
+        "longest_point_streak": None,
+        "current_pointless_streak": None,
+    }
+    ok_streaks_entry = {
+        "status": "ok",
+        "current_point_streak": {"games": 0, "goals": 0, "assists": 0, "points": 0, "start_date": None},
+        "longest_point_streak": {"games": 0, "start_date": None, "end_date": None},
+        "current_pointless_streak": {"games": 0},
+    }
     resolved_stats = stats if stats is not None else [_stat("points_per_60", "Points per 60 minutes")]
     headline_stat = next((s for s in resolved_stats if s["headline"]), None)
+    skater_totals = {
+        "games": games_played_with_team,
+        "goals": 0,
+        "assists": 0,
+        "points": 0,
+        "shots": 0,
+        "hits": 0,
+        "blocked_shots": 0,
+        "plus_minus": 0,
+        "pim": 0,
+        "avg_toi_seconds": 1000.0 if games_played_with_team > 0 else None,
+        "shots_against": None,
+        "saves": None,
+        "goals_against": None,
+        "save_pct": None,
+    }
+    goalie_totals = {
+        "games": games_played_with_team,
+        "goals": None,
+        "assists": None,
+        "points": None,
+        "shots": None,
+        "hits": None,
+        "blocked_shots": None,
+        "plus_minus": None,
+        "pim": None,
+        "avg_toi_seconds": 3600.0 if games_played_with_team > 0 else None,
+        "shots_against": 0,
+        "saves": 0,
+        "goals_against": 0,
+        "save_pct": None,
+    }
+    totals = skater_totals if role == "skater" else goalie_totals
     return {
         "schema_version": 1,
         "league": "nhl",
@@ -138,6 +186,16 @@ def _player_doc(
         "games_played_with_team": games_played_with_team,
         "meets_min_sample": meets_min_sample,
         "min_sample": {"metric": "skater_toi_seconds", "threshold": 9000, "actual": 9000},
+        "last10_window": {
+            "games_count": games_played_with_team,
+            "start_date": "2026-11-01" if games_played_with_team > 0 else None,
+            "end_date": "2026-12-01" if games_played_with_team > 0 else None,
+            "is_full_window": games_played_with_team >= 10,
+        },
+        "last10_totals": totals,
+        "season_totals_with_team": totals,
+        "last10_games": [],
+        "data_source": "fixtures",
         "generated_at": "2026-12-01T00:00:00+00:00",
         "stats": resolved_stats,
         "style": style
@@ -156,6 +214,11 @@ def _player_doc(
             }
             if headline_stat is not None
             else None
+        ),
+        "streaks": (
+            streaks
+            if streaks is not None
+            else (ok_streaks_entry if role == "skater" else not_applicable_streaks_entry)
         ),
     }
 
@@ -345,7 +408,7 @@ class TestFormatPlayerDetail:
         assert "Caveats:" in text
         assert "Includes power-play time." in text
 
-    def test_career_column_shows_direction_label_and_prior_seasons_count(self) -> None:
+    def test_career_column_shows_direction_label_and_prior_games(self) -> None:
         doc = _player_doc(
             stats=[
                 _stat(
@@ -354,14 +417,14 @@ class TestFormatPlayerDetail:
                     career_status="ok",
                     career_direction="up",
                     career_direction_label="above his career norm",
-                    prior_seasons_count=7,
+                    prior_games=553,
                 )
             ]
         )
         text = format_player_detail(doc)
         assert "Career" in text
         assert "above his career norm" in text
-        assert "vs 7 prior seasons" in text
+        assert "vs 553 prior games" in text
 
     def test_career_column_no_prior_seasons(self) -> None:
         doc = _player_doc(

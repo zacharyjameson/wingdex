@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from wingdex_pipeline.cli import main
+from wingdex_pipeline.cli import build_source, main
 from wingdex_pipeline.io_paths import (
     game_file_path,
     goalie_peers_path,
@@ -52,8 +52,31 @@ def test_running_twice_is_idempotent_for_games(tmp_data_dir: Path, capsys) -> No
     assert "wrote 0 new game(s), skipped 1 already-ingested game(s)" in out
 
 
+class TestBuildSource:
+    def test_live_without_max_calls_uses_the_session_default(self) -> None:
+        source = build_source("live")
+        assert source._http._max_calls_per_run == 300
+
+    def test_live_with_max_calls_caps_the_session(self) -> None:
+        source = build_source("live", max_calls=70)
+        assert source._http._max_calls_per_run == 70
+
+    def test_fixtures_ignores_max_calls(self) -> None:
+        # No RateLimitedSession at all for fixtures -- nothing to cap.
+        source = build_source("fixtures", max_calls=70)
+        assert not hasattr(source, "_http")
+
 def test_defaults_to_fixtures_source_and_det_team(tmp_data_dir: Path) -> None:
     exit_code = main(["run"])
+    assert exit_code == 0
+    assert game_file_path("nhl", "DET", 2026020521).exists()
+
+
+def test_max_calls_flag_is_accepted_and_ignored_for_fixtures(tmp_data_dir: Path) -> None:
+    # --max-calls only matters for --source live (RateLimitedSession's
+    # budget); against fixtures there's no network call to cap, so this
+    # just confirms the flag parses and the run still succeeds.
+    exit_code = main(["run", "--source", "fixtures", "--team", "DET", "--max-calls", "70"])
     assert exit_code == 0
     assert game_file_path("nhl", "DET", 2026020521).exists()
 
@@ -184,3 +207,24 @@ class TestInspectCommands:
         err = capsys.readouterr().err
         assert exit_code == 1
         assert "different position pools" in err
+
+
+class TestMigrateCareerBaselinesCommand:
+    def test_reports_no_files_for_an_empty_season_directory(
+        self, tmp_data_dir: Path, capsys
+    ) -> None:
+        exit_code = main(["migrate-career-baselines", "--season", "99999999"])
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert "no career baseline files found" in out
+
+    def test_reports_already_current_for_freshly_generated_baselines(
+        self, tmp_data_dir: Path, capsys
+    ) -> None:
+        main(["run", "--source", "fixtures", "--team", "DET"])
+        capsys.readouterr()
+        exit_code = main(["migrate-career-baselines", "--season", "20262027", "--dry-run"])
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert "already_current" in out
+        assert "dry run" in out

@@ -134,6 +134,87 @@ class TestClassifyLast10FormTagging:
         assert result.status == "ok"
         assert result.tag is None
 
+    def test_on_fire_basis_is_rate_when_only_the_rate_test_fires(self) -> None:
+        result = _last10(rolling_value=95.0, trend_result=_OK_UP)
+        assert result.tag == TAG_ON_FIRE
+        assert result.basis == "rate"
+
+    def test_ice_cold_basis_is_always_rate_when_streak_does_not_qualify(self) -> None:
+        result = _last10(rolling_value=5.0, trend_result=_OK_DOWN)
+        assert result.tag == TAG_ICE_COLD
+        assert result.basis == "rate"
+
+    def test_no_tag_has_no_basis(self) -> None:
+        result = _last10(rolling_value=50.0, trend_result=_OK_NO_CHANGE)
+        assert result.tag is None
+        assert result.basis is None
+
+
+class TestClassifyLast10FormStreakBasis:
+    """Phase A, point streaks: a second, independent path to "on fire,"
+    via `streak_qualifies` -- see metrics/streaks.py's
+    streak_on_fire_qualifies and metrics/form.py's module docstring.
+    """
+
+    def test_streak_alone_qualifies_on_fire_with_basis_streak(self) -> None:
+        # Rate side clearly NOT hot (trend no_clear_change) -- only the
+        # streak test fires.
+        result = _last10(rolling_value=50.0, trend_result=_OK_NO_CHANGE, streak_qualifies=True)
+        assert result.status == "ok"
+        assert result.tag == TAG_ON_FIRE
+        assert result.basis == "streak"
+
+    def test_rate_and_streak_both_qualify_basis_is_both(self) -> None:
+        result = _last10(rolling_value=95.0, trend_result=_OK_UP, streak_qualifies=True)
+        assert result.tag == TAG_ON_FIRE
+        assert result.basis == "both"
+
+    def test_streak_qualifies_overrides_an_insufficient_games_rate_status(self) -> None:
+        # The streak path doesn't need ANY of the rate test's own gates
+        # cleared -- a long real point streak can still be "on fire" even
+        # when the rolling-window trend itself can't be evaluated at all
+        # (e.g. too few games with this team yet).
+        result = _last10(trend_result=_INSUFFICIENT_GAMES, streak_qualifies=True)
+        assert result.status == "ok"
+        assert result.tag == TAG_ON_FIRE
+        assert result.basis == "streak"
+
+    def test_streak_qualifies_overrides_insufficient_power(self) -> None:
+        result = _last10(trend_result=_INSUFFICIENT_POWER, streak_qualifies=True)
+        assert result.status == "ok"
+        assert result.tag == TAG_ON_FIRE
+        assert result.basis == "streak"
+
+    def test_streak_qualifies_overrides_unranked_stat_status(self) -> None:
+        result = _last10(stat_status="limited_sample", streak_qualifies=True)
+        assert result.status == "ok"
+        assert result.tag == TAG_ON_FIRE
+        assert result.basis == "streak"
+
+    def test_streak_qualifies_overrides_insufficient_window_toi(self) -> None:
+        result = _last10(
+            window_toi_seconds=MIN_FORM_WINDOW_TOI_SECONDS - 1, streak_qualifies=True
+        )
+        assert result.status == "ok"
+        assert result.tag == TAG_ON_FIRE
+        assert result.basis == "streak"
+
+    def test_streak_does_not_qualify_by_default(self) -> None:
+        # Sanity check: streak_qualifies defaults to False, so an
+        # otherwise-unremarkable rate read stays untagged.
+        result = _last10(rolling_value=50.0, trend_result=_OK_NO_CHANGE)
+        assert result.tag is None
+
+    def test_streak_qualified_on_fire_wins_over_a_contradictory_rate_cold_read(self) -> None:
+        # There is no streak-based cold label, and a streak-qualified
+        # on_fire takes precedence over a simultaneous rate-based cold
+        # read -- a real, ongoing point streak directly contradicts "ice
+        # cold" (he is, by definition, not cold right now), so the two
+        # are not treated as equally valid and conflicting: on_fire wins.
+        result = _last10(rolling_value=5.0, trend_result=_OK_DOWN, streak_qualifies=True)
+        assert result.tag == TAG_ON_FIRE
+        assert result.basis == "streak"
+
     def test_hot_threshold_is_inclusive(self) -> None:
         assert FORM_HOT_PERCENTILE_THRESHOLD == 80
         # 80.5 is not in POOL: count_less=80, count_equal=0 -> pct == 80.0

@@ -1,0 +1,987 @@
+# Player metrics, home page, and data limitations
+
+Moved out of the main README (2026-12-18) to keep that file short --
+see README.md "Links" for the pointer back here. Nothing in this file
+was rewritten in the move; headings and content are exactly what they
+were in the README.
+
+## Home page: team overview
+
+**Replaces the removed hand-maintained `data/lines.yml` "projected lines"
+page (owner-approved 2026-12-17).** The projected-lines idea is deferred,
+not abandoned -- see `docs/ROADMAP.md`. The home page is now a fully
+pipeline-computed **team overview**: season leaderboards and form-tag
+highlights, with **no stat logic in the site** -- every number the home
+page shows arrives from `data/nhl/<team>/team_summary.json` already
+sorted, floored, and formatted-ready.
+
+`metrics/team_summary.py` builds this from data the pipeline already has:
+
+- **Leaders** (top 5 each): points, goals, assists (season totals), ice
+  time (average per game), hits (total, shown with per-game alongside),
+  and save percentage (goalies). Read straight from the league-wide peer
+  tables, filtered to this team's current roster (every `player_id` with
+  an already-written player doc).
+- **Minimum games floor.** Skater leader lists require
+  `config/leagues.json`'s `team_summary.min_games_played_for_leaders`
+  (currently 10, matching the rolling-window size) so a one- or two-game
+  call-up can't top a leaderboard on a tiny sample. The goalie
+  save-percentage list does **not** use this floor -- it uses the
+  existing `min_sample.goalie_shots_against` rule instead, the same one
+  every goalie's own page already enforces (shots against is the actual
+  denominator of the rate being led, same reasoning as everywhere else a
+  goalie is gated on shots rather than games).
+- **Form highlights** (heating up / cooling off / standout season vs.
+  career / down year vs. career): read straight from each player doc's
+  already-computed `headline_form` -- **no new tag, no new threshold**.
+  "Heating up" is exactly `headline_form.last10.tag == on_fire`; the
+  other three lists are the analogous (last10/ice_cold),
+  (season/on_fire), (season/ice_cold) reads. Ordered within a list by the
+  headline stat's own season percentile (an existing number, not a new
+  composite score) -- strongest read first.
+- **Active point streaks** (top 5, floored at
+  `config/leagues.json`'s `streak_form.show_streak_min_games`): name,
+  position, current point-streak length, and its G/A/P breakdown --
+  see "Point streaks" under "Player metrics" below for the full
+  writeup (what counts as a streak, the streak-based "On fire" rule,
+  and the real-data threshold calibration).
+- **Explicit empty states, never omission.** Every leader list and every
+  form list is present even when empty (e.g. right now, with only one
+  real game ever ingested into this dev dataset, every form list is
+  genuinely empty) -- the site renders "No one is flagged right now"
+  rather than hiding the section or showing filler.
+
+This is computed automatically as part of `wingdex-pipeline run` (no
+separate command) and validated against
+`data/schema/team_summary.schema.json` the same way every other derived
+document is.
+
+
+## Data and limitations
+
+- **Both APIs are unofficial and undocumented.** The NHL's
+  `api-web.nhle.com` / `api.nhle.com` endpoints and the PWHL's
+  HockeyTech/LeagueStat feed are not publicly documented products; they
+  can change shape or disappear without notice. Everything this pipeline
+  assumes about their schemas was verified by calling them live and is
+  recorded in `docs/DATA-SOURCES.md` -- that file is the source of truth,
+  not this README, for exact endpoints and field names.
+
+- **Small samples are noisy, and this pipeline is built around that.**
+  A single game, or even a handful of games, tells you very little about
+  a hockey player -- the sport is low-scoring and high-variance. That's
+  why ranking thresholds are based on *ice time* (actual exposure to a
+  stat's denominator), not games played or appearances:
+
+  - **Skaters** need **150 minutes of total ice time this season** (about
+    7-10 games depending on role) before any per-60 rate stat is shown as
+    a ranked comparison; below that, the eventual player page will show
+    "limited sample" instead of a rank. A flat games-played cutoff was
+    rejected because a 4th-line forward and a top-pair defenseman
+    accumulate very different ice time in the same number of games --
+    using total TOI (the actual denominator of a per-60 rate) treats
+    every role fairly instead of penalizing low-minutes players or
+    over-trusting high-minutes ones at the same game count.
+  - **Goalies** need **250 shots faced this season** before save
+    percentage is shown as a ranked comparison. Computed from this
+    season's real league data (all 81 NHL goalies, pulled 2026-12-15):
+    goalies have faced 27.14 shots per start on average this season, so
+    **250 shots-against is roughly equivalent to 9.2 starts**. Shots
+    faced, not a start count, because a relief appearance of one period
+    faces far fewer shots than a full start, and save percentage's
+    actual denominator is shots, not games or starts.
+
+  Both thresholds live in `config/leagues.json` (`min_sample`), not
+  hardcoded in Python, so they can be tuned without a code change.
+
+- **Per-game headline, per-60 detail (owner-approved 2026-12-17).** Every
+  skater's four rate stats (points, shots, hits, blocked shots) now have
+  BOTH a per-game version and a per-60 version, each a fully separate,
+  independently-ranked `stat_definitions` entry in
+  `config/leagues.json` -- same ratio-of-sums and Poisson-noise machinery
+  as every other rate stat, just with GAMES as the exposure instead of
+  TOI seconds (`metrics/rates.py`'s `game_count` denominator field). The
+  player page shows the **per-game number as the headline row** ("what he
+  actually produces per game dressed" -- the plain, eye-test-friendly
+  number) with the **per-60 number as a labeled secondary line**
+  ("Adjusted for ice time: X per 60 minutes (Nth percentile)") directly
+  underneath, including the power-play-time caveat. Each row's rank,
+  trend, form, and career comparison come from **that row's own
+  computation** -- the per-game and per-60 versions of the same raw stat
+  are never the same number twice, and a UI never shows one's status
+  borrowed from the other's.
+
+  Two deliberate reuse decisions, so this addition didn't quietly retune
+  anything already validated against real data:
+  - The four new per-game stats reuse the **existing** TOI-based
+    `skater_toi_seconds` qualification floor (150 minutes), not a new
+    games-played floor -- see `config/leagues.json`'s
+    `_min_sample_reuse_note`. The TOI floor already implies roughly
+    7-10 games; introducing a second, separate games-played floor just
+    for the per-game stats would let a player qualify for one flavor of
+    a stat but not its paired counterpart, which would be confusing for
+    no real benefit.
+  - **Style labels, form tags, headline-form logic, and their
+    thresholds are computed off the per-60 stats only, unchanged.** The
+    80th/20th percentile form-tag bar, the `FORM_HOT_PERCENTILE_THRESHOLD`
+    constants, `points_per_60` as the skater headline stat -- none of
+    that was retuned or re-pointed at a per-game number. Those thresholds
+    were validated against real league-wide data before this change
+    (see `config/labels.json`'s "LOCKED 2026-12-17" comment) and adding a
+    per-game display option is a presentation change, not a reason to
+    reopen a validated statistical decision. The four new per-game stats
+    still get their own full `form`/`career` treatment (required by the
+    same generic per-stat machinery every stat gets), but nothing reads
+    them for a style archetype or the player-level headline badge.
+
+- **"Last 10 games" always means the player's own last games, with the
+  window shown explicitly (owner-approved 2026-12-17).** The rolling
+  window (`metrics/player_metrics.py`'s `own_games[-ROLLING_WINDOW_GAMES:]`)
+  was already, and remains, THIS PLAYER's own last up to 10 games with
+  this team, sorted chronologically -- never the team's last 10 calendar
+  games, which could include games he missed (scratch, injury, call-up).
+  What changed: every player doc now carries a top-level `last10_window`
+  (`games_count`, `start_date`, `end_date`, `is_full_window`), and the
+  player page states it explicitly ("1 game in window, Dec 12, 2026 --
+  not yet a full 10-game look") rather than leaving a reader to guess
+  whether "last 10" really means 10. This was prompted by an investigation
+  into why Lucas Raymond's last-10 window looked thin: the real,
+  committed dev dataset (`pipeline/tests/fixtures/nhl/`) has only ever
+  ingested **one** real DET regular-season boxscore (the other two
+  schedule rows in that fixture are preseason games, correctly excluded
+  by `list_finished_games`'s `gameType == 2` filter) -- so every player's
+  rolling window in this dataset genuinely has 1 game in it, honestly
+  reported, not a bug. A real nightly run against the live API across a
+  full season would accumulate a true 10-game window the same way; this
+  fixture set is intentionally tiny for fast, offline, deterministic
+  tests.
+
+- **What each stat does and does not mean** (see `config/leagues.json`
+  for the authoritative, machine-readable version of this, republished
+  unchanged to `data/league_capabilities.json` for the site to read):
+
+  - **Points per 60 minutes** includes power-play time. A player who
+    gets heavy power-play minutes will look better on this stat than his
+    5-on-5 play alone would suggest -- it measures total offensive output
+    per minute played, not 5-on-5 skill in isolation.
+  - **Shots on goal per 60** is a volume/shot-generation stat, not a
+    finishing or skill stat on its own.
+  - **Hits per 60 and blocked shots per 60 are two separate
+    style/activity indicators, not a quality ranking, and not a combined
+    "physicality" number.** They used to be one combined
+    `hits_blocks_per_60` stat; split (2026-12-17) because "hits a lot"
+    (a physical, engaged forward or d-man) and "blocks a lot" (a
+    positional, shot-suppressing d-man) are different roles that a
+    combined number blurred together -- see `metrics/style.py`'s
+    separate "physical" and "shot-blocking" axes, which read exactly
+    these two stats. Neither is a quality ranking: a high rate reflects
+    an active role, not necessarily a more effective player, and some
+    very good players post low numbers on either because they play a
+    low-contact, positionally disciplined game. Two further honesty
+    caveats, specific to each:
+    - **Hits are recorded by an in-arena scorer**, and scoring
+      tendencies vary noticeably from building to building -- fine to
+      track for one player over time, less reliable to compare
+      precisely across players on different teams (same reasoning as
+      the takeaway/giveaway differential below, though hits are still
+      shown as a percentile rank, unlike that stat).
+    - **Blocked shots partly reflect how much a player's own team
+      spends defending**, not just his own willingness to get in front
+      of pucks -- a player on a team that's hemmed in a lot will have
+      more opportunities to rack up blocks regardless of his individual
+      shot-blocking skill. A team effect layered on top of an
+      individual one, not purely the latter.
+  - **Takeaway-giveaway differential is shown as a raw count, never a
+    percentile rank**, and is labeled "scorer-dependent, not comparable
+    across arenas." Giveaways and takeaways are recorded by an in-arena
+    scorer, and scoring tendencies vary noticeably from building to
+    building -- fine to track for one player over time, not reliable to
+    rank across players on different teams.
+  - **Save percentage is the headline goalie stat; goals-against average
+    is secondary context.** GAA depends heavily on the team's defense in
+    front of the goalie, not just the goalie's own play -- a goalie
+    behind a weak defense can post a worse GAA than their save percentage
+    would suggest, and vice versa.
+
+- **How league-wide position peers are sourced, and why call volume stays
+  low.** Peers come from exactly three NHL stats-host report types, each
+  paginated at a hard 100-rows-per-call cap the API enforces regardless of
+  the `limit` requested (see `docs/DATA-SOURCES.md` section 1.5):
+
+  | Report | Gives us | Calls needed (this season) |
+  |---|---|---|
+  | `skater/summary` | goals/assists/points/shots/faceoff%/TOI-per-game | ~9 (826 skaters) |
+  | `skater/realtime` | hits/blocked shots/giveaways/takeaways | ~9 (826 skaters) |
+  | `goalie/summary` | wins/losses/save%/GAA/shutouts/TOI | 1 (81 goalies) |
+
+  Skater rows from the first two reports are merged by `playerId` in
+  `pipeline/wingdex_pipeline/peers.py`. That's roughly 19 calls per
+  pipeline run for the *entire league*, regardless of how many Red Wings
+  games are being ingested that night -- deliberately cheap, and it's why
+  the peer tables are always fully refreshed rather than incrementally
+  updated (season-to-date totals for 826 players change every game
+  night; there's no "only the new part changed" shortcut, and at ~19
+  calls it doesn't need one).
+
+  One quirk worth knowing if you're reading the peer data directly: NHL's
+  `teamAbbrevs` field is a comma-separated string (e.g. `"MTL,DET"`) for a
+  player traded mid-season (real example this season: Kirby Dach) --
+  the pipeline stores it as-is rather than guessing which team "counts."
+  That's a **season-aggregate** quirk specific to the league-wide peer
+  table; it does not affect per-game trend data. Every file under
+  `data/nhl/det/games/` is scoped to one team (ingestion only ever fetches
+  one team's own schedule and boxscores), so every skater row inside it
+  is already "that player, as a Detroit player, in that specific game" --
+  a rolling trend built by reading every game file for a given player is
+  automatically "games with Detroit," with no extra trade-filtering logic
+  needed. See `parse_boxscore`'s docstring in `sources/nhl.py` and
+  `test_mid_season_trade_does_not_contaminate_per_game_team_scoping` in
+  `test_nhl_parsing.py`.
+
+- **Position peers are grouped by position code**, not by role or
+  deployment: NHL forwards (`C`/`L`/`R`) are one pool, defense (`D`)
+  another, goalies (`G`) their own pool always. This mapping is config,
+  not hardcoded -- see `config/leagues.json` `position_groups` per league.
+
+- **A career baseline is not age-adjusted, era-adjusted, or
+  role-adjusted.** The "season vs. career baseline" view (see "Player
+  metrics" above) compares this season's rate against one flat number
+  summed across however many prior seasons a player has -- it does not
+  attempt to account for:
+  - **Aging.** A career baseline mixes a 22-year-old's rookie numbers
+    in with his age-30 numbers, if he's been around that long. A
+    younger player who's genuinely still developing will tend to look
+    "above his career norm" just from normal growth, not necessarily a
+    hot stretch -- and an aging veteran's decline can show up as
+    "below his career norm" for the same, unremarkable reason.
+  - **Scoring-era drift.** League-wide scoring rates move over time
+    (rule changes, era-level shifts in pace and style) independent of
+    any individual player getting better or worse. A long career's
+    baseline silently blends seasons from different scoring
+    environments into one number.
+  - **Role changes.** A player moved from a bottom-six to a top-line
+    role (or the reverse), or from 5-on-5 minutes to real power-play
+    time, will see his rate stats shift for reasons that have nothing
+    to do with how well he's playing his current role.
+
+  None of this makes the career view wrong to show -- it's still a
+  real, honestly-computed long-run number, with its own sample-size
+  floor (see above) so it's never shown from a thin career. It just
+  isn't the same claim as "better or worse than he used to play," and
+  the site should frame it that way. A shorter window -- comparing
+  against, say, just the last 3 seasons instead of the full career --
+  would reduce (not eliminate) all three effects, at the cost of a
+  smaller, noisier baseline; this is a plausible later variant (see
+  `docs/ROADMAP.md`), not built.
+
+- **Schema migrations for career baselines, not a forced refetch
+  (added 2026-12-17).** `data/nhl/career/<season>/<player_id>.json`
+  files are expensive to refetch (one NHL career-history call per
+  skater's two report types, per goalie's one) and that endpoint has a
+  confirmed history of breaking independently of the league-wide peer
+  endpoint (`docs/DATA-SOURCES.md` 1.9.3). Rather than bump
+  `schema_version` and force every career file to be refetched on the
+  next live run -- which would fail outright while that endpoint is
+  broken -- `pipeline/wingdex_pipeline/migrations.py` walks a career
+  file forward one version at a time through a chain of pure,
+  in-memory "bridge" functions (`BRIDGES: dict[int, Callable]`, one
+  entry per version step), each one either deriving any new field from
+  data the file already has (e.g. the four new per-game baseline
+  fields are pure arithmetic on the existing `numerator_sum` /
+  `prior_games` already stored -- no raw per-season rows needed) or
+  doing pure bookkeeping (a version bump with no shape change). A file
+  with no further bridge available reports `needs_refetch` instead of
+  silently guessing. Run it explicitly, separately from `run`:
+
+  ```sh
+  uv run wingdex-pipeline migrate-career-baselines --season 20262027 --dry-run   # report only
+  uv run wingdex-pipeline migrate-career-baselines --season 20262027             # write
+  ```
+
+  Every migrated file is validated against the current
+  `career_baseline.schema.json` before being written -- a migration
+  that would produce an invalid document fails loudly instead of
+  writing it. Confirmed 2026-12-17 against the 7 real career files that
+  existed: all were one version-step bridge away (`migrate_any_role_baseline_v5_to_v6`,
+  pure bookkeeping, no new fields needed), migrated with **zero live
+  calls**, before this session's `data_source` field addition would
+  otherwise have required them to look stale. Before running any
+  migration against real data, back up `data/nhl/career/` to somewhere
+  outside the repo first -- this tooling is tested, but "the one
+  season of expensive-to-refetch data" is exactly the thing not to
+  find out the hard way isn't recoverable.
+
+- **A completeness invariant that fails the run closed, not open
+  (added 2026-12-17).** Two checks, both in
+  `pipeline/wingdex_pipeline/completeness.py`:
+  - `check_schedule_completeness` -- after ingesting games, the set of
+    finished-regular-season game IDs the schedule reports must exactly
+    match the set of game files actually on disk under
+    `data/<league>/<team>/games/`. A missing or an orphaned-extra game
+    ID raises `CompletenessError` naming it directly, rather than
+    silently publishing a season that's quietly missing a game.
+  - `check_player_games_reconciliation` -- for every player appearing
+    in our own per-game files, "games played" counted our own way
+    (TOI > 0 in a game we ingested) must equal "games played" as the
+    league-wide peer table reports it for that player. The one
+    documented exception: a player traded mid-season
+    (`multi_team_season: true`, detected from a comma in the peer
+    table's `team` field) is allowed to have *fewer* games with us
+    than his season total (he played some of them elsewhere) -- but
+    never *more*, which would still be an impossible, loudly-reported
+    state. Any other mismatch raises `CompletenessError` naming the
+    player.
+
+  **Both checks are gated by `--source`, not always-on**:
+  `cli.py`'s `run()` only enables them for `--source live`
+  (`check_completeness=True`). The committed dev fixtures
+  (`pipeline/tests/fixtures/nhl/`) deliberately pair a single ingested
+  game with a full real season of peer-table totals -- a real,
+  documented, by-design asymmetry (see "Last 10 games" above) that
+  these invariants would otherwise correctly, but uselessly, reject
+  every time the offline test suite runs. The invariant exists to
+  catch a genuinely incomplete *live* pull, not to validate that a
+  deliberately tiny test fixture looks like a full season. Both are
+  tested in `pipeline/tests/test_completeness.py`, including a
+  deliberately-missing game and a deliberately-mismatched player.
+  **Confirmed clean against the real live 2026-27 season, 2026-12-17:**
+  both checks passed on the first real `--source live` run with no
+  exceptions invoked.
+
+- **A `data_source` field on every player and team-summary document,
+  and a "SAMPLE DATA" site banner driven by it (added 2026-12-17).**
+  Every `data/<league>/players/<id>.json` and
+  `data/<league>/<team>/team_summary.json` document now carries a
+  top-level `data_source: "live" | "fixtures"`, written verbatim from
+  the CLI's own `--source` flag at generation time -- never inferred
+  or guessed downstream. The site reads this field directly: whenever
+  any page's data has `data_source: "fixtures"`, that page renders a
+  visible banner (`site/src/components/SampleDataBanner.astro`, text
+  from `config/labels.json`'s `sample_data_banner`) reading "SAMPLE
+  DATA, not real stats." This matters because `site/sample-data/` (the
+  tiny, offline, committed fallback dataset used for the deployed demo
+  build) is fixtures-derived and will otherwise look indistinguishable
+  from a real nightly pull to a visitor. Confirmed both ways by
+  building against both datasets and checking `dist/`: the banner
+  renders on every page (home, players index, player page) when built
+  from `site/sample-data`, and is absent on all three when built from
+  a real `--source live` pull.
+
+
+## Player metrics
+
+`pipeline/wingdex_pipeline/metrics/` turns the per-game files and peer
+tables above into one validated JSON file per player, at
+`data/nhl/players/<player_id>.json` (schema:
+`data/schema/player_metrics.schema.json`). This is the data a future
+player page (Phase 3) will read; nothing here renders anything yet.
+
+A few statistical ideas show up for the first time in this stage. Each
+is explained here in plain language once; the code comments where
+they're implemented point back to this section rather than repeating
+the explanation.
+
+- **Per-60 rate.** "Points per 60 minutes" isn't a player's actual
+  scoring pace -- it's a way to compare players who get very different
+  amounts of ice time on a level footing. A player who scores 1 point in
+  10 minutes and one who scores 6 points in 60 minutes have the *same*
+  rate (6 per 60), even though their raw totals look wildly different.
+  **Rule that matters for correctness:** a rate over several games is
+  always `sum(the stat across all those games) / sum(ice time across
+  those same games) * 60`, computed once over the whole window --
+  **never** the average of each game's own individually-computed rate.
+  Averaging per-game rates would let a 3-minute shift with a lucky bounce
+  swing the result exactly as much as a full 20-minute game, which is
+  backwards: a low-TOI game is where a per-60 number is noisiest, so it
+  should count for *less* of the total, not an equal share. This is
+  implemented once, in `metrics/rates.py`'s `ratio_of_sums`, and reused
+  for both the rolling window and the season-with-this-team baseline
+  described below. `pipeline/tests/test_rates.py` has a test built
+  specifically to fail if this is ever "simplified" into an average by
+  mistake.
+
+- **Percentile rank.** A percentile says *where* a player sits among his
+  position peers this season, as a share: the 70th percentile means his
+  season value is at or above about 70% of qualifying peers at that
+  stat. It says nothing about the *size* of the gap -- a tightly bunched
+  stat can produce big percentile swings from tiny real differences, and
+  vice versa. Ties get equal credit (the standard "mean rank" rule: a
+  tied value is treated as sitting at the middle of its tie group) so
+  two players with the identical number never get arbitrarily ranked
+  above or below each other -- see `metrics/percentiles.py`.
+
+  **Direction matters, and it isn't automatic.** `metrics/percentiles.py`'s
+  `percentile_rank` always answers "what share of the pool is at or below
+  this value" -- correct as-is for a higher-is-better stat (more
+  points/60 is better, so a higher raw value should get a higher
+  percentile), but exactly backwards for a lower-is-better one like GAA
+  (fewer goals against is better, so the *lowest* GAA in the pool should
+  get the *highest* percentile). This was a real bug caught in the
+  owner's Phase 2b review: a goalie with a well-below-average 3.40 GAA
+  (league GAA for qualified goalies that season ran roughly 1.7-4.9,
+  median ~2.94) was showing at the 81.9th percentile, as if a high GAA
+  were a good thing. Every `stat_definition` in `config/leagues.json`
+  now declares `higher_is_better` explicitly (`true` for points/shots/
+  hits+blocks/save_pct, `false` for GAA), and `metrics/player_metrics.py`
+  flips the percentile for a lower-is-better stat before it's written
+  out: `100 - percentile_rank(value, pool)`. That flip is exact, not
+  approximate -- for a pool of size n, "share of peers with a strictly
+  worse (higher) value, plus half of any tied" is identically `100 -
+  percentile_rank(value, pool)`, which falls straight out of the
+  mean-rank formula (`count(x>v) = n - count(x<v) - count(x==v)`). Every
+  player document also carries the stat's own `higher_is_better` flag,
+  so a consumer never has to re-derive it, but **`percentile` itself is
+  always oriented the same way regardless** -- higher percentile is
+  always better, for every stat, once it's in the player document.
+
+- **Minimum sample / "limited sample" status.** A player below the
+  Phase 1 ice-time (skaters) or shots-against (goalies) threshold never
+  gets a numeric rank for a rankable stat -- the player document reports
+  `"status": "limited_sample"` with `percentile: null` instead. A handful
+  of games is too small a sample to say anything reliable about where a
+  player really stands; showing a precise-looking percentile from 20
+  minutes of ice time would be a false sense of confidence; refusing to
+  rank it and saying so plainly is the honest alternative.
+
+- **Rolling trend and the noise threshold.** The "trend" on each stat
+  compares a rolling last-10-games value against the player's
+  season-with-this-team value (both computed via ratio-of-sums, as
+  above). A small sample bounces around by chance alone -- a real
+  player's last 10 games will drift above and below his season number
+  even if nothing about how he's playing has actually changed, the same
+  way 10 coin flips don't always come out 5-5 even with a fair coin.
+  Reporting every such bounce as "trending up" or "trending down" would
+  be reporting noise as if it were signal.
+
+  To avoid that, a direction is only assigned when the rolling-vs-season
+  gap clears **2.0 standard errors of the rolling window's own sampling
+  noise** (`NOISE_THRESHOLD_SE_MULTIPLIER = 2.0` in `metrics/trend.py`).
+  This replaced an earlier version (caught in the owner's Phase 2
+  review) that sized the threshold off of half a *between-player*
+  standard deviation -- how much players typically differ *from each
+  other* this season. That answers a different question than "did this
+  player's own number move more than a 10-game sample of his own games
+  would wobble by chance," and the review's label-stability check (next
+  paragraph) showed it in practice: a league where everyone happens to
+  be bunched together produced a threshold so tight it flagged noise as
+  a trend constantly, regardless of how volatile the rolling window
+  actually was.
+
+  The replacement estimates each stat's *own* sampling noise directly
+  from its underlying event counts, using the standard small-sample
+  tools for that:
+  - **Counting stats** (points, shots, hits+blocks, goals against) are
+    modeled as **Poisson** -- the standard model for "how many times did
+    a comparatively rare, roughly independent event happen in a fixed
+    span." A Poisson count's variance is just the count itself, so the
+    standard error of a `count / exposure` rate is `sqrt(count) /
+    exposure`. A flat zero events across 10 games doesn't mean the true
+    rate is exactly zero, just that there isn't enough data to tell --
+    so rather than let a zero count collapse the threshold to a
+    meaningless zero width, a standard continuity correction treats zero
+    observed events as carrying as much uncertainty as half an event
+    would (`POISSON_CONTINUITY_CORRECTION = 0.5`).
+  - **Save percentage** is modeled as **binomial** instead -- a
+    hit-or-miss rate, not a count of rare events. Its standard error is
+    `sqrt(p*(1-p)/n)`. The same small-sample problem shows up (a shutout
+    or a leaky stretch would otherwise produce a zero-width threshold),
+    fixed with the standard Agresti-Coull adjustment: compute `p` and
+    `n` as if two extra saves and two extra goals against had happened
+    (`AGRESTI_COULL_PSEUDO_SUCCESSES = 2`).
+  - Only the rolling window's own noise is modeled, not the season
+    baseline's -- a deliberate simplification justified by the season
+    value almost always coming from more games than the window (see
+    "not enough games yet," next).
+
+  **The multiplier was chosen by simulation, and revised once in the
+  owner's Phase 2b review after the first simulation turned out to
+  measure the wrong question.** The original simulation re-evaluated a
+  simulated stable player's label after every game across a season: the
+  old between-player threshold flipped the label on about **29% of
+  those re-evaluations**; a within-player threshold at 1.5 standard
+  errors cut that to about **4%**. That's a real number, but it measures
+  something gentler than it sounds -- consecutive 10-game windows share
+  9 of their 10 games, so they're highly correlated and rarely cross a
+  threshold boundary from one night to the next *no matter how loose the
+  threshold is*. It answers "how often does this label flicker night to
+  night," not "how often would a single trend check, looked at in
+  isolation, be wrong" -- which is the question that actually matters
+  for trusting a label the first time you see it. Measured directly (by
+  Monte Carlo, independent single-window draws at realistic event
+  counts, not a correlated season sequence), that single-check
+  false-positive rate at 1.5 standard errors is actually **~13-17%**,
+  not ~4% -- roughly 1-in-7, because +/-1.5 SE only brackets ~87% of a
+  stable distribution under a normal approximation. Given this project's
+  "never present a noisy number as a verdict" principle,
+  `NOISE_THRESHOLD_SE_MULTIPLIER` was raised to **2.0**, bringing the
+  single-check false-positive rate down to a more conventional **~4-7%**
+  -- at a real, accepted cost in detection power: a genuine, sustained
+  +50% rate increase over a 10-game window, for a stat with a realistic
+  event count, is caught well under half the time. Hockey counting
+  stats over 10 games are genuinely noisy; this threshold is
+  deliberately conservative about calling that noise a "trend," not a
+  promise it will catch every real hot or cold stretch quickly.
+  `pipeline/tests/test_label_stability.py` locks a smaller, deterministic
+  version of the season-flip check into the test suite. Like the
+  constant it replaced, this is a judgment call, not a law of
+  statistics -- written down here, in the code, and nowhere else.
+
+  **"Too few events to call a trend."** The same simulation showed that
+  below a certain event count, the test has essentially no power at
+  all -- even a wildly unrealistic +80% spike is barely ever detected,
+  and the false-positive rate itself becomes erratic (Poisson's
+  discreteness at tiny counts, compounded by the noise estimate being
+  computed from the same tiny count it's judging). Reporting "no clear
+  change" in that regime would be dishonest: it reads as "checked, no real change"
+  when the truth is "not enough signal to say anything." Below
+  `POISSON_MIN_EVENTS_FOR_TREND_POWER` (6) raw events in the rolling
+  window for a counting stat, or `BINOMIAL_MIN_TRIALS_FOR_TREND_POWER`
+  (60) shots faced for save percentage, `trend.status` is
+  `"insufficient_power"` (`direction_label: "too few events to call a
+  trend"`) instead of ever computing a direction. This shows up most
+  often for `points_per_60` on lower-ice-time players -- exactly the
+  case the review called out -- and rarely for the other stats, which
+  accumulate much larger counts over a 10-game window.
+
+  The label wording depends on the stat's category, not the stat itself
+  (`metrics/trend.py`'s `DIRECTION_LABELS`, driven by `category` in
+  `config/leagues.json`): production and goaltending stats get
+  "trending up/down," hits+blocks (an activity stat, not a quality one)
+  gets "more/less active" instead -- never "better" or "worse." The
+  takeaway-giveaway differential's category (`puck_management`) is
+  deliberately absent from that table, so it **never** gets a direction
+  label at all (`trend.status: "not_applicable"`), on top of never
+  getting a percentile rank -- it stays a plain raw-count differential,
+  exactly as described above.
+
+- **"Not enough games yet" is its own trend status, not a quiet
+  "no clear change."** A rolling window with fewer than 10 games -- a
+  recent call-up, a return from injury, or (the real case in the
+  fixtures) a player freshly traded in with 1 game for this team --
+  isn't a "last 10 games" sample at all. An earlier version of this code
+  computed a direction from however many games were available, which
+  meant a single game with no change from itself would silently report
+  "no clear change" -- a precise-looking label from essentially no data,
+  which is exactly
+  the kind of false confidence this project avoids elsewhere (see
+  "limited sample" above). Every stat's `trend` object now carries a
+  `status` field -- `"ok"` (a direction was evaluated), `"insufficient_games"`
+  (fewer than `ROLLING_WINDOW_GAMES` games; `direction` is `null` and
+  `direction_label` plainly says `"not enough games yet"`),
+  `"insufficient_power"` (enough games, but too few underlying events --
+  or, for save_pct, shots faced -- for the noise estimate to have any
+  real ability to tell a change from chance; `direction_label` says
+  `"too few events to call a trend"`; see "the noise threshold" above),
+  `"no_data"` (enough games, but the rate or noise estimate still
+  couldn't be computed), or `"not_applicable"` (this category never
+  gets a trend, e.g. puck_management). Only `"ok"` ever carries a real
+  up/down/no_clear_change direction.
+
+- **Season vs. career baseline -- a second comparison, alongside the
+  rolling trend, never instead of it.** Every rankable stat also
+  carries a `career` object: where this season's own rate sits relative
+  to the player's **ratio-of-sums rate across every prior completed
+  regular season** (never the one in progress), computed once per
+  player in `metrics/career.py` and stored at
+  `data/nhl/career/<player_id>.json` (schema:
+  `data/schema/career_baseline.schema.json`). This answers a different
+  question than the rolling trend: "is this season unusual for *him*,
+  over his whole career" rather than "has he moved recently relative to
+  his own season so far."
+
+  **Minimum career sample, so a thin history never gets compared.**
+  Skaters need **both** 82+ prior games **and** 60,000+ seconds (1,000+
+  minutes) of prior ice time; goalies need **1,000+ prior shots
+  against** (the actual denominator of save percentage, same reasoning
+  as the single-season minimum-sample rule above). Below that, the
+  career view reports `"not_enough_career_data"` instead of a
+  comparison. A player with literally zero prior regular-season rows
+  (a true rookie) gets a distinct `"no_prior_seasons"` status -- "never
+  played before" is a more certain fact than "played, but not enough of
+  a sample yet," and the two are worth telling apart.
+
+  **Both sides' noise are combined, unlike the rolling trend.** The
+  rolling-vs-season comparison above deliberately ignores the season
+  baseline's own sampling noise, because the season is normally *much*
+  bigger than a 10-game window. That simplification doesn't hold here:
+  the *current* season (the smaller side of this comparison) can itself
+  be a fairly thin sample relative to a whole career, so this comparison
+  computes a Poisson/binomial standard error for **both** sides and
+  combines them as `sqrt(season_se**2 + career_se**2)` -- the standard
+  formula for the standard error of a difference between two independent
+  estimates. A direction is only assigned when the gap clears `2.0`
+  combined standard errors, the same `NOISE_THRESHOLD_SE_MULTIPLIER`
+  the rolling trend uses. Both sides also get their own
+  "enough raw events to have any power" check (the same
+  `POISSON_MIN_EVENTS_FOR_TREND_POWER`/`BINOMIAL_MIN_TRIALS_FOR_TREND_POWER`
+  floors as the rolling trend) -- clearing the games/TOI/shots-against
+  minimums above guarantees enough *games*, but a long, quiet career can
+  still have very few actual events of a specific kind (a real-world
+  example: a physical, low-event-rate forward can rack up 200+ career
+  games with single-digit career points), so `"insufficient_power"` can
+  still apply even to an otherwise-qualifying career. When this happens,
+  a `"reason"` field says which side was too thin: `"season_thin"` (the
+  common case -- a short or recent-call-up season, e.g. Kirby Dach's
+  real 1-game-with-Detroit sample), `"career_thin"` (the low-event-rate
+  veteran case above), or `"both"`.
+
+  **Immutable only *within* a season, not forever.** A completed prior
+  season's own totals never change, but *which* seasons count as
+  "prior" does -- once the in-progress season finishes, it becomes a
+  prior season and every baseline that excluded it is stale. Career
+  files are therefore keyed by the season they were built "as of":
+  `data/nhl/career/<as_of_season>/<player_id>.json`. At season
+  rollover, the new season simply has no directory yet, so
+  `ensure_career_baselines` rebuilds every player from scratch under
+  it rather than reusing last season's numbers; the old season's
+  directory is left on disk (gitignored, regenerable, never deleted by
+  the pipeline) rather than cleaned up automatically.
+
+  **A career baseline can also be `"career_baseline_unavailable"` --
+  distinct from both the statuses above.** This is a *run-level*
+  operational state, not a fact about the player's career: his career
+  may well be long enough to qualify, but this run's live fetch for him
+  failed (see "Career baseline fetches are non-blocking" above) and he
+  has no existing baseline from an earlier run to fall back on. It's
+  deliberately a different claim from `"not_enough_career_data"` (we
+  successfully fetched, and his career really is short) and from the
+  generic `"no_data"` -- a reader should be told "we couldn't check this
+  tonight," not something that reads like a fact about the player
+  himself.
+
+  **Labels describe the number, not a verdict, same as the rolling
+  trend** -- "above/below his career norm" for production and
+  goaltending stats, "more/less active than his career norm" for hits
+  per 60 and blocked shots per 60, "in line with his career norm" when
+  the gap doesn't clear the threshold. These are deliberately different
+  wording from the
+  rolling trend's "trending up/down" (a recent-trajectory phrase that
+  would be the wrong framing for "where does this season sit versus his
+  whole career"), defined separately in `metrics/career.py`'s
+  `CAREER_DIRECTION_LABELS`. `puck_management` (the takeaway/giveaway
+  differential) is absent from that table too, for the same reason it's
+  absent from the rolling trend's labels.
+
+  **Known limitations** (see "Data and limitations" below for the full
+  writeup): a career-long baseline mixes together however much a
+  player has aged, how NHL scoring rates have drifted over a long
+  career, and any role changes along the way -- it is not a
+  age-adjusted or era-adjusted number.
+
+- **Form tags ("On fire" / "Ice cold") -- TWO independent evaluators per
+  rankable stat, computed in `metrics/form.py`.** A form tag is a
+  stronger, narrower claim than either comparison this document already
+  makes: percentile alone isn't enough (a player can rank near the top
+  while sitting exactly where he always does), and a noise-cleared move
+  alone isn't enough (a real move off a low base is still a
+  below-average player). Both evaluators require BOTH a percentile bar
+  AND a noise-cleared directional gap from a baseline -- they just use
+  different baselines, and **never read each other's result**:
+  - **`last10` scope**: his last-10 rolling value ranks at/above the
+    80th percentile (hot) or at/below the 20th (cold) of his position
+    pool (`FORM_HOT_PERCENTILE_THRESHOLD`/`FORM_COLD_PERCENTILE_THRESHOLD`),
+    AND the rolling trend above already cleared its own noise threshold
+    in that same direction against his OWN SEASON rate (reuses
+    `trend.direction` exactly, never recomputed). A minimum window ice
+    time (`MIN_FORM_WINDOW_TOI_SECONDS`, 6000s/100 min) applies on top
+    of the trend's own gates.
+  - **`season` scope**: his season percentile ranks at/above 80 or
+    at/below 20, AND the career comparison above already cleared its
+    own combined-noise threshold in that same direction against his OWN
+    CAREER baseline (reuses `career.direction` exactly). The sample
+    floor is the player's existing season min-sample gate
+    (`meets_min_sample` -- proposed rather than inventing a new number:
+    if he isn't even season-ranked, he shouldn't get a season form tag
+    either). **Never shown without a usable career baseline** -- if the
+    career comparison's own status is `no_prior_seasons`,
+    `not_enough_career_data`, `career_baseline_unavailable`, or
+    `insufficient_power`, the season form status passes that exact
+    reason through rather than collapsing it into a generic "no tag."
+    Concretely: a star sitting at the 99th percentile but exactly in
+    line with his own career norm gets **no** season tag -- percentile
+    alone was never enough.
+
+  Because the two scopes are genuinely independent, a player can be
+  `"on_fire"` this season (a career year) while `"ice_cold"` the last 10
+  games (a recent cold stretch off that career year), or the reverse --
+  both are real, honest, simultaneously-true claims, not a contradiction
+  to resolve. Each stat's `form` object is now `{"last10": {...},
+  "season": {...}}`, each with its own `status`/`tag`/`label`. The
+  display text names the scope (`config/labels.json`), **locked as
+  proposed**: **"On fire (last 10)"** / **"Ice cold (last 10)"** vs.
+  **"Hot season"** / **"Cold season"**.
+
+  **Headline form (locked as proposed, one tag per player per scope,
+  not just per stat).** For a home-page badge or similar, a single
+  player-level tag is more useful than scrolling every stat's own form
+  -- `headline_form` at the top of the document is literally a copy of
+  whichever stat is this role's designated headline stat's own `form`
+  field (never a separate computation): `points_per_60` for a skater,
+  `save_pct` for a goalie (both now flagged `"headline": true` in
+  `config/leagues.json` -- `points_per_60` wasn't before this change).
+  Because it's just a copy with no indication of which stat it's about,
+  `headline_form` also carries `stat_key` and a tooltip-style
+  `stat_label` resolved from `config/labels.json`'s new `headline`
+  section -- **"Scoring form"** for a skater's `points_per_60`-based
+  badge, **"Save percentage form"** for a goalie's `save_pct`-based one
+  -- so a UI showing just the badge can still say what it's a badge of.
+
+  **Known simplification (last10 only), same one `style` makes:** the
+  last-10 rolling value is ranked against the SEASON-long position
+  pool, because no separate "last-10 league-wide" pool exists (no other
+  team's last-10 window is in this pipeline's data).
+
+- **Point streaks -- a plain count, not a rate, computed in
+  `metrics/streaks.py`.** A point streak is simply how many *consecutive
+  games a skater appeared in* with at least one point. "Appeared in"
+  matters: a game he didn't dress for (healthy scratch, injury,
+  call-up gap) neither extends nor breaks the streak -- it's just
+  invisible to it, the same way `trend.py`'s rolling window already
+  only ever looks at games he actually played. Unlike every other
+  number on this page, a streak carries **no noise gating, no
+  percentile, no minimum-sample floor** -- it's a fact anyone could
+  verify by counting box scores by hand, so there's nothing to gate.
+  Three facts, computed over the player's full season (not just the
+  last-10 window above):
+  - **Current point streak**: games, and the goals/assists/points
+    totals and start date over that run. Zero (not missing) if his most
+    recent game had no point.
+  - **Longest point streak this season**: the single longest such run
+    anywhere in the season so far -- may or may not be the current one.
+  - **Current pointless streak**: the mirror image, shown only when
+    nonzero. Exactly one of the current point/pointless streaks is ever
+    nonzero at a time.
+
+  Goalies get `streaks.status: "not_applicable"` -- a point streak
+  isn't a meaningful goalie concept.
+
+  **Streak-based "On fire," alongside the rate-based test above, never
+  replacing it.** `config/leagues.json`'s per-league `streak_form` block
+  (`show_streak_min_games`, `on_fire_min_streak_games`,
+  `require_multipoint_game_in_streak`) adds a second, independent way to
+  earn the `last10`-scope "On fire" tag: a current point streak at or
+  above `on_fire_min_streak_games` games (with, for a league that
+  requires it, at least one multi-point game somewhere in that streak).
+  The two tests are combined with OR -- either one alone is enough --
+  and each `form` entry now carries a `basis` field (`"rate"` /
+  `"streak"` / `"both"` / `null`) recording which test(s) actually
+  fired, so the site's "why" text can say something concrete ("On fire:
+  active 7-game point streak") instead of only the generic label.
+  **"Ice cold" is unaffected** -- there is no streak-based cold test,
+  and a streak-qualified "On fire" always wins over a contradictory
+  rate-based "Ice cold" read for the same player/window (being on an
+  active point streak directly contradicts "ice cold"; see
+  `metrics/form.py`'s module docstring and
+  `test_streak_qualified_on_fire_wins_over_a_contradictory_rate_cold_read`
+  in `pipeline/tests/test_form.py`).
+
+  **NHL calibration (owner-approved 2026-12-17 thresholds, checked
+  against real 2026-27 DET data, no live calls -- replayed the 34
+  already-ingested games/27 skaters/612 player-games in
+  `data/nhl/det/games/`):**
+
+  | `on_fire_min_streak_games` | skaters who ever cleared it | share of player-games flagged |
+  |---:|---:|---:|
+  | 3 | 7 of 27 (25.9%) | 26 of 612 (4.2%) |
+  | 4 | 7 of 27 (25.9%) | 9 of 612 (1.5%) |
+  | 5 | 1 of 27 (3.7%) | 1 of 612 (0.2%) |
+  | 6 | 0 of 27 (0%) | 0 of 612 (0%) |
+
+  5 stays the NHL `on_fire_min_streak_games` -- it fired exactly once
+  all season (L. Raymond's real 5-game streak), which is the right
+  shape for a tag meant to flag something rare and real rather than a
+  common occurrence. 6 never fired even once in 34 games, which reads
+  as too strict rather than as evidence 5 is wrong. `show_streak_min_games`
+  (3) is a *display* floor only -- it decides when the plain streak facts
+  start showing up in the home page's "Active point streaks" list, not
+  when "On fire" can fire.
+
+  **PWHL's `streak_form` values are set now** (`show_streak_min_games`
+  2, `on_fire_min_streak_games` 1, `require_multipoint_game_in_streak`
+  true) but not wired into any PWHL pipeline yet -- see "Open items."
+  PWHL has no per-game skater ice time, so it has no rate-based form
+  test at all; streak-based "On fire" is the *only* form signal that
+  league will ever have for skaters, which is why its bar requires an
+  actual multi-point game rather than just any 1-game streak (almost
+  every played game would otherwise qualify).
+
+  **Home page: "Active point streaks."** A top-5 list (current streak
+  length, name, position, G/A/P), read straight from
+  `team_summary.active_point_streaks` -- same "no stat logic on the
+  home page" rule as every other list there, floored at
+  `show_streak_min_games` and sorted by streak length (ties broken by
+  name).
+
+- **Style archetypes -- what KIND of game a skater plays, never how
+  good he is at it, computed in `metrics/style.py`.** Nine
+  plain-language archetypes, in priority order (first match wins).
+  **Locked 2026-12-17** after the real-data check below, with ONE
+  explicit exception called out where it applies:
+  1. `offensive_menace` -- `offense` (points_per_60 percentile) >=
+     `STYLE_HIGH_PERCENTILE_THRESHOLD` (70).
+  2. `defense_first` -- `blocks` (blocked_shots_per_60 percentile) >= 70.
+  3. `just_punching_things` -- `hits` (hits_per_60 percentile) >= 70.
+  4. `offensive_black_hole` -- `shots` (shots_per_60 percentile) >= 70
+     AND `offense` <= `STYLE_UNDER_THE_RADAR_CEILING` (40) -- shoots a
+     lot, it isn't translating into points.
+  5. `offensive_minded` -- `offense` >=
+     `STYLE_MODERATE_PERCENTILE_THRESHOLD` (55) -- leans offensive
+     without clearing the full "menace" bar.
+  6. Low-activity branch -- `offense`, `shots`, `hits`, AND `blocks` all
+     <= 40:
+     - `defensive_black_hole` (**last10 only**) -- regular ice time
+       (`toi_percentile` >= `REGULAR_TOI_PERCENTILE_FLOOR`, 40) AND his
+       on-ice goal differential relative to his own teammates over the
+       identical games (`relative_plus_minus_per_60`) is at/below
+       `DEFENSIVE_BLACK_HOLE_RELATIVE_PLUS_MINUS_CEILING` (-1.0 goals/60
+       -- **PROVISIONAL, the one constant in this whole rule that is
+       NOT locked**; see the real-data check below for why). The SAME
+       quiet profile with a neutral/positive relative +/- is
+       `cardio_merchant` instead -- a milder read, not a black hole.
+     - `cardio_merchant` -- regular ice time, otherwise (always this one
+       at `season` scope -- there's no season-scope black hole check).
+     - `under_the_radar` -- NOT regular ice time (a limited/part-time
+       role, not just a quiet one).
+  7. `balanced_presence` -- everything else.
+
+  `offense`/`shots`/`hits`/`blocks` are four separate percentiles now
+  (changed from three, where `offense` used to average points and
+  shots together) -- splitting them out is what makes
+  `offensive_black_hole` visible at all: a high-shots/low-points player
+  used to get averaged into an unremarkable middling "offense" number.
+  All four read stats that are already first-class ranked stats
+  elsewhere in the document. **`relative_plus_minus_per_60`** (last10
+  only, always `null` at season scope) is this player's own plus/minus
+  per 60 over his rolling window, minus his teammates' (every other DET
+  skater who played in the identical games, pooled by ratio-of-sums,
+  excluding the player himself) plus/minus per 60 over that same exact
+  set of games -- comparing against teammates over the SAME games
+  controls for how the team as a whole did over that stretch. It is a
+  raw rate (goals/60), not a percentile -- there's no natural pool for a
+  team-relative number. **Plus/minus itself is known to reflect
+  goaltending, teammates, and matchups, not just this player** -- see
+  `config/labels.json`'s `defensive_black_hole`/`cardio_merchant`
+  descriptions, which say this explicitly. `toi_percentile` (this
+  player's TOI-per-game, ranked against his position's TOI-per-game
+  distribution) decides `cardio_merchant`/`defensive_black_hole` vs.
+  `under_the_radar` but isn't itself one of the four axis bars.
+  `"Defense first"` is the one label for a shot-blocking-heavy profile
+  (a near-synonym "Defensive minded" was considered and rejected, to
+  avoid two labels for the same thing). **`"Defensive pylon"`** (a
+  genuinely weak defensive player, not just a quiet one) is **not
+  implemented** -- it needs on-ice/shift data this pipeline doesn't
+  have; see `docs/ROADMAP.md`.
+
+  **Two separate reads, not one: `season` and `last10`**, same reasoning
+  as form above.
+
+  **Real-data check the lock-in decision was based on.** The committed
+  fixtures only have 5 skaters -- nowhere near enough -- so this was
+  checked against one real live pull (within an owner-given 60-call
+  budget): the full real league-wide skater peer table (828 skaters)
+  and all 33 of DET's real finished games this season. Season-scope,
+  across the REAL league-wide pool (the statistically meaningful number
+  -- 547 qualifying forwards, 281 defense): every archetype stayed
+  comfortably under the ~40% target (`offensive_menace` highest at
+  23-25%; `under_the_radar`/`cardio_merchant` each under 2.5%). On the
+  strength of that, **`STYLE_HIGH_PERCENTILE_THRESHOLD` (70),
+  `STYLE_UNDER_THE_RADAR_CEILING` (40), `STYLE_MODERATE_PERCENTILE_THRESHOLD`
+  (55), and `REGULAR_TOI_PERCENTILE_FLOOR` (40) are locked** (owner
+  decision, 2026-12-17). `defensive_black_hole` did fire on real data (a
+  real DET forward hit it in 2 of his 24 real last-10 windows this
+  season), so the mechanism isn't dead on arrival, but DET alone is too
+  small a sample (1 team, 27 skaters) to calibrate
+  `DEFENSIVE_BLACK_HOLE_RELATIVE_PLUS_MINUS_CEILING` with confidence --
+  **that one constant stays explicitly PROVISIONAL, not locked, pending
+  a check against other teams' real data before public launch; no
+  further live pulls are planned until then.** A real game-by-game
+  flicker check (sliding the last-10 window across each DET regular's
+  actual 20-33 game log) found a 20.2% overall flip rate across 17 real
+  players/332 real transitions, ranging from 0% (a few players whose
+  profile never left one bucket all season) to ~44-50% for players who
+  sit near a threshold most of the time -- the same "flickers more near
+  an edge" pattern any threshold read has, not a sign of a broken rule
+  on its own.
+
+  **Goalies never get a style read** -- these axes are skater-specific
+  by construction (`not_applicable` for both windows).
+
+  Every player document's top-level `style` object carries `season` and
+  `last10`, each with `status`, `archetype`, `label`, `axes`
+  (`offense`/`shots`/`hits`/`blocks`, each a percentile or `null`),
+  `toi_percentile`, and `relative_plus_minus_per_60`.
+
+- **Form/style display text lives in `config/labels.json`, not in
+  Python, on purpose.** Unlike the rolling trend's and career
+  baseline's up/down wording (hardcoded in `metrics/trend.py`/
+  `metrics/career.py` -- a stable, small vocabulary that's part of the
+  statistical design), form tags and style archetypes are closer to a
+  product/copy decision -- their wording should be tunable without
+  touching classification logic. `config/labels.json` is hand-maintained
+  (same pattern as `config/leagues.json`), validated against
+  `data/schema/labels.schema.json`, and republished verbatim to
+  `data/labels.json` by `wingdex-pipeline run`. `metrics/form.py` and
+  `metrics/style.py` never read it themselves -- they return a plain
+  tag/archetype key (and, for form, a scope), and
+  `metrics/player_metrics.py` resolves the display text via
+  `labels_config.py` before writing it into the player document (the
+  same place `config/leagues.json`'s per-stat `label`/`caveat` text
+  already gets embedded). `headline_form`'s `stat_label` tooltip is
+  resolved the same way, from `config/labels.json`'s separate
+  `headline` section (keyed by stat_key rather than tag/archetype) --
+  see "Headline form" above. **These labels describe activity, style, and
+  on-ice results relative to teammates only, never defensive quality or
+  overall player quality** -- see each description in
+  `config/labels.json` for the exact wording (including, for the two
+  black-hole archetypes, an explicit note that plus/minus reflects
+  factors outside a player's control), and the hits/blocked-shots
+  caveats above for why a high rate isn't automatically "good."
+
+- **Regression to the mean, informally.** This is *why* small-sample
+  numbers bounce around and shouldn't be over-read: an unusually hot or
+  cold short stretch is disproportionately likely to include some good
+  or bad luck mixed in with real play, and luck doesn't persist --
+  so the next stretch tends to land closer to a player's true underlying
+  level than the hot/cold stretch did. It's not a force pulling players
+  back to average; it's a consequence of variance being real. The
+  "limited sample" status and the noise-threshold trend labels above are
+  both, in effect, ways of not over-reacting to this.
+
+- **Two different "seasons," on purpose.** A traded player (the real
+  example this season is Kirby Dach, MTL -> DET) has a full-season,
+  all-teams total in the league-wide peer table, and a Detroit-only
+  subset of games in this team's own per-game files. **Ranking** uses
+  the full-season all-team total, matching how the league itself
+  aggregates him. **Rolling trend and its season baseline** use only
+  this team's games, because that's all the per-game files for this team
+  ever contain (see "How league-wide position peers are sourced" above)
+  -- mixing the two would silently compare numbers from two different
+  scopes. Every player document carries `"multi_team_season": true/false`
+  so the site can show a "with Detroit" note on the trend chart rather
+  than inferring it from a team-name string.
+
+- **Forwards are one combined position pool in v1.** Centers, left
+  wings, and right wings are ranked together as a single `forward` pool
+  (`config/leagues.json`'s `position_groups`), not split into separate
+  C/LW/RW pools. This is a known v1 simplification, not an oversight --
+  splitting further would shrink each pool's sample size and is
+  deferred; see `docs/ROADMAP.md`.
+
+- **Output.** One file per player at `data/nhl/players/<player_id>.json`
+  (not one combined blob), each validated against
+  `data/schema/player_metrics.schema.json` with `additionalProperties:
+  false`, matching the strict-schema convention from Phase 1. Career
+  baselines are a second, separate output at
+  `data/nhl/career/<as_of_season>/<player_id>.json` (schema:
+  `data/schema/career_baseline.schema.json`) -- written **once per
+  player per season**, and never rewritten while that season is the
+  one in progress, because a prior, already-completed season's totals
+  don't change. A player who already has a career file *for the
+  current season* is never refetched on a later run (see
+  `metrics/career.ensure_career_baselines`); only a player's first-ever
+  game with this team, a true rookie's first-ever NHL game, the season
+  itself rolling over, or a `schema_version` bump (an existing file
+  from before a breaking shape change, e.g. the hits/blocked-shots
+  split -- see `wingdex_pipeline/schema_version.py` -- is treated
+  exactly like a missing file) costs a fetch.
+

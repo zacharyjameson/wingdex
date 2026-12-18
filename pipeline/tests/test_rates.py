@@ -59,6 +59,64 @@ class TestRatioOfSums:
         assert ratio_of_sums(games, blocks_spec) == 3.0
 
 
+class TestKnownRealExample:
+    """Regression test against a real player's real season totals (owner
+    requested this explicitly during the 2026-12-17 points/60
+    verification pass): Lucas Raymond, 20262027 season, from the
+    committed league_capabilities/skater_summary fixture --
+    pipeline/tests/fixtures/nhl/skater_summary.json's raymond row has
+    gamesPlayed=32, points=30, timeOnIcePerGame=1191.875 (seconds,
+    confirmed against docs/DATA-SOURCES.md -- NHL's skater/summary
+    report gives per-game TOI in SECONDS, not minutes, unlike the
+    per-game boxscore's own "MM:SS" string that sources/nhl.py parses
+    separately). Total season TOI = 1191.875 * 32 = 38140 seconds exactly
+    -- this also matches the real data/nhl/players/8482078.json's
+    min_sample.actual=38140.
+
+    This pins the EXACT expected points_per_60 so a future seconds/minutes
+    mixup (e.g. someone "fixing" a TOI field to look like minutes, or
+    swapping SECONDS_PER_HOUR for 60) fails loudly here instead of only
+    producing a subtly-wrong percentile three layers away.
+    """
+
+    RAYMOND_SEASON_POINTS = 30
+    RAYMOND_SEASON_TOI_SECONDS = 38140  # 1191.875 * 32, seconds (not minutes)
+    RAYMOND_SEASON_GAMES = 32
+
+    def test_points_per_60_matches_hand_computed_value_from_seconds(self) -> None:
+        games = [{"points": self.RAYMOND_SEASON_POINTS, "toi_seconds": self.RAYMOND_SEASON_TOI_SECONDS}]
+        spec = SKATER_RATE_SPECS["points_per_60"]
+        result = ratio_of_sums(games, spec)
+        # 30 * 3600 / 38140 = 2.83168... -> rounded to 3 places by
+        # ratio_of_sums, matching the real player doc's season_value.
+        assert result == 2.832
+        # A seconds/minutes mixup would be off by a factor of 60 in one
+        # direction: computing this as if toi_seconds were already
+        # minutes (i.e. dividing by 60 again) would give a wildly
+        # different, much smaller number -- assert we're nowhere near it.
+        minutes_mixup_value = round(
+            self.RAYMOND_SEASON_POINTS * 3600 / (self.RAYMOND_SEASON_TOI_SECONDS * 60), 3
+        )
+        assert result != minutes_mixup_value
+        assert minutes_mixup_value < 0.1  # sanity: confirms the mixup really is way off
+
+    def test_points_per_game_matches_hand_computed_value_from_games(self) -> None:
+        # The per-game counterpart (2026-12-17 addition): GAMES as the
+        # exposure, not TOI seconds -- a completely different denominator
+        # field (game_count), so this also guards against the two rate
+        # families' denominators getting crossed.
+        games = [
+            {"points": self.RAYMOND_SEASON_POINTS, "game_count": self.RAYMOND_SEASON_GAMES}
+        ]
+        spec = SKATER_RATE_SPECS["points_per_game"]
+        result = ratio_of_sums(games, spec)
+        # 30 / 32 = 0.9375 -> rounded to 3 places; matches the real NHL
+        # API's own precomputed "pointsPerGame": 0.9375 field for Raymond,
+        # an independent cross-check that this isn't just internally
+        # self-consistent but actually right.
+        assert result == 0.938
+
+
 class TestRawSum:
     def test_sums_a_single_field(self) -> None:
         games = [{"takeaways": 1}, {"takeaways": 3}]

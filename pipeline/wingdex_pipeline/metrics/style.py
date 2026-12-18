@@ -1,6 +1,6 @@
 """Style archetypes: a plain-language read of WHAT KIND of game a skater
 plays, not how good he is at it -- never a quality judgment. See
-config/labels.json's descriptions and the README's "Style archetypes"
+config/labels.json's descriptions and docs/METRICS.md's "Style archetypes"
 section for why, and why the same principle already applies to the raw
 hits_per_60/blocked_shots_per_60 stats this reads (an activity
 indicator, not a quality ranking -- see config/leagues.json's caveats on
@@ -27,7 +27,7 @@ All four read stats that are already first-class ranked stats elsewhere
 in the player document -- style introduces no new rate computation for
 these, only a second percentile lookup for the rolling (last10) read.
 Takeaways/giveaways are deliberately never used (scorer-dependent, not
-comparable across arenas -- see README).
+comparable across arenas -- see docs/METRICS.md).
 
 **Two more inputs, used only for the ordering logic below, not
 exposed as a fifth "axis" (the owner asked for exactly four axis bars):**
@@ -133,7 +133,7 @@ REGULAR_TOI_PERCENTILE_FLOOR = 40
 # results he has to be, over a last-10 window, to be called a defensive
 # black hole rather than a cardio merchant. A raw, interpretable rate
 # (not a percentile, since there's no natural "pool" for a team-relative
-# number) -- see the README for why +/- is noisy and team-dependent in
+# number) -- see docs/METRICS.md for why +/- is noisy and team-dependent in
 # the first place, and why one team's real data (two real firings all
 # season) wasn't enough to validate this number with confidence.
 DEFENSIVE_BLACK_HOLE_RELATIVE_PLUS_MINUS_CEILING = -1.0

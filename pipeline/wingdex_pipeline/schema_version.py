@@ -37,8 +37,94 @@ Bumped once more the same day: top-level `headline_form` gained
 `stat_key`/`stat_label` (a tooltip naming which stat the badge is about
 -- "Scoring form"/"Save percentage form" -- since it's otherwise just a
 bare copy of one stat's `form` with no indication of which stat).
+
+Bumped again 2026-12-17 (Raymond last-10-window investigation + per-game
+stats): a player doc gains a top-level `last10_window` field (games_count/
+start_date/end_date/is_full_window for the rolling window actually used),
+and `stats` gains four new entries for skaters (`points_per_game`/
+`shots_per_60`/`hits_per_60`/`blocked_shots_per_60`'s already-existing
+per-60 keys are unchanged; the new ones are their per-game counterparts --
+see metrics/rates.py's SKATER_RATE_SPECS and config/leagues.json). Each new
+per-game stat_definition carries its own full stat_entry shape (percentile,
+trend, form, career) -- nothing new in the schema's own shape there, just
+more entries in an already-open-ended array. This bump's REAL effect is on
+career_baseline.schema.json's `baselines` dict: a baseline file written
+before this change has no `points_per_game`/`shots_per_game`/
+`hits_per_game`/`blocked_shots_per_game` keys, and
+`ensure_career_baselines` must treat that as stale (rebuild, not reuse) so
+those four stats' career comparisons don't silently show
+"no data" forever for a player whose baseline predates this change.
+
+Bumped again 2026-12-18 (last-10 box-score table, round 2 of the
+Raymond investigation): a player doc gains three top-level fields --
+`last10_totals`/`season_totals_with_team` (plain, unranked box-score
+sums over the rolling window and the season-with-team window,
+respectively -- goals/assists/points/shots/hits/blocked_shots/
+plus_minus/pim/avg_toi_seconds for a skater, shots_against/saves/
+goals_against/save_pct/avg_toi_seconds for a goalie, the other role's
+fields always null, same flat-shape convention `style_entry` already
+established) and `last10_games` (the same rolling window, one entry
+per game: game_id/game_date/opponent/home_away plus that one game's
+own numbers, role-nulled the same way). None of this replaces the
+existing per-stat `trend`/`form`/`career` machinery -- it's a parallel,
+plain-counts view for the "what actually happened" table at the top of
+a player page, not a new ranking. See metrics/player_metrics.py's
+`_skater_totals_block`/`_goalie_totals_block`/`_skater_game_entry`/
+`_goalie_game_entry`.
+
+Bumped again 2026-12-18 (first real `--source live` run, "SAMPLE DATA"
+site banner): player-metrics and team-summary documents gain a
+top-level `data_source` field (`"live"` or `"fixtures"`, taken verbatim
+from the pipeline's own `--source` flag) so the site can render a
+visible "SAMPLE DATA, not real stats" banner driven by data, not by
+which directory happened to be read -- see docs/ARCHITECTURE.md "Site
+data directory: real vs. sample" and
+`site/src/components/SampleDataBanner.astro`.
+`career_baseline.schema.json` itself does NOT change shape for this bump
+-- career baselines are internal pipeline state, never read by the site,
+so they have no `data_source` to carry. The shared counter still moves
+(see this module's own docstring on why), which is exactly the case
+`wingdex_pipeline/migrations.py`'s `migrate_any_role_baseline_v5_to_v6`
+exists for: a pure schema_version bump, no data change, so it never
+needs the (currently broken, see docs/DATA-SOURCES.md 1.9.3) live career
+endpoint.
+
+Bumped again 2026-12-18 (docs/DATA-SOURCES.md 1.9.3 resolved -- the
+name-filtered, `isAggregate=true` career fetch): `career_baseline.
+schema.json`'s `prior_seasons_included` field changes MEANING, not just
+presence. The old playerId-filtered fetch returned one row per prior
+season, so this field used to be the exact list of season ids actually
+summed. The new fetch asks the API to pre-aggregate every matching
+season into a SINGLE row (confirmed live -- a real multi-season,
+multi-team career collapses to one row, not one row per season), which
+means this pipeline can no longer see which individual seasons
+contributed. The field is now `[]` for `no_prior_seasons`, or
+`[season_lo, season_hi]` (the two-element query bound actually used,
+e.g. `[19171918, 20252026]`) otherwise -- NOT an enumerated list. No
+live refetch is strictly required to represent old data under this
+new meaning (an old file's own `prior_seasons_included` could be
+collapsed to `[min, max]` in place), but since the career endpoint is
+no longer broken, every file is simply refetched fresh rather than
+migrated -- see `ensure_career_baselines`' normal staleness path and
+the 2026-12-18 full-roster backfill.
+
+Bumped again (Phase A, point streaks): a player doc gains a top-level
+`streaks` field for skaters (`current_point_streak`/`longest_point_streak`/
+`current_pointless_streak`, `status: "not_applicable"` with every
+sub-block null for a goalie) -- see `metrics/streaks.py` and
+`docs/METRICS.md` "Point streaks." A stat_entry's `form.last10` entry
+also gains a `basis` field ("rate" | "streak" | "both" | null): the
+existing last-10 "on fire" tag can now fire from a streak test as well
+as the pre-existing rate-based test (see `metrics/form.py`'s
+`classify_last10_form` and `config/leagues.json`'s new `streak_form`
+block), and `basis` records which test(s) actually fired so the site
+can say why ("On fire: 7-game point streak"). `career_baseline.schema.json`
+does NOT change shape for this bump -- streaks are computed purely from
+this season's own per-game rows, never a career baseline -- so this is
+pure schema_version bookkeeping for that file, the same situation the
+5 -> 6 bump was in (see `migrations.py`'s `migrate_any_role_baseline_v8_to_v9`).
 """
 
 from __future__ import annotations
 
-CURRENT_SCHEMA_VERSION = 4
+CURRENT_SCHEMA_VERSION = 9

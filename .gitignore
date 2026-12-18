@@ -38,18 +38,29 @@ __pycache__/
 *.so
 
 # Distribution / packaging
+#
+# Anchored to the repo root (2026-12-17 fix): this is a generic Python
+# packaging template, and Python's own distutils/setuptools build tooling
+# only ever produces these directories at a project's root. Unanchored,
+# `lib/` matched at ANY depth -- including `site/src/lib/`, this being a
+# mixed-language monorepo -- which meant that entire directory (every
+# data loader, format helper, and the ajv validation wrapper under
+# site/src/lib/) was NEVER tracked by git despite looking like ordinary
+# committed source. Anchoring preserves the original intent (ignore a
+# stray root-level `lib/` from `python setup.py build`) without silently
+# swallowing real site source two directories deeper.
 .Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
+/build/
+/develop-eggs/
+/dist/
+/downloads/
+/eggs/
 .eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
+/lib/
+/lib64/
+/parts/
+/sdist/
+/var/
 wheels/
 share/python-wheels/
 *.egg-info/

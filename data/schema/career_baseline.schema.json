@@ -28,7 +28,7 @@
     "prior_seasons_included": {
       "type": "array",
       "items": { "type": "integer" },
-      "description": "Every prior regular-season seasonId actually summed into this baseline, oldest first. Empty for a true rookie (status=no_prior_seasons)."
+      "description": "Empty for a true rookie (status=no_prior_seasons). Otherwise the two-element [season_lo, season_hi] bound actually queried (e.g. [19171918, 20252026]) -- NOT an enumerated list of seasons the player actually played. Changed 2026-12-18 (schema_version 7, see wingdex_pipeline/schema_version.py): the career fetch now asks the API to pre-aggregate every matching season into one row server-side (isAggregate=true), so this pipeline can no longer see which individual seasons contributed, only the range it asked for."
     },
     "status": {
       "type": "string",

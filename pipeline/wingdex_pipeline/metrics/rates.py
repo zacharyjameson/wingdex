@@ -117,6 +117,23 @@ SKATER_RATE_SPECS: dict[str, RatioStatSpec] = {
     "blocked_shots_per_60": RatioStatSpec(
         "blocked_shots_per_60", ("blocked_shots",), "toi_seconds", SECONDS_PER_HOUR
     ),
+    # Per-game counterparts (owner-approved 2026-12-17): same ratio-of-sums
+    # machinery, same Poisson noise model, but GAMES as the exposure
+    # instead of TOI seconds -- "how many of this event per game dressed,"
+    # not "per minute played." `game_count` is not a field the raw
+    # per-game schema carries; collect_player_game_rows annotates each
+    # per-game row with `game_count: 1` specifically so this spec can sum
+    # it like any other denominator field (sum of 1s over N games = N),
+    # and metrics/career.py's per-season rows carry `game_count:
+    # games_played` for the same reason (one row = one season there, not
+    # one game). scale=1.0: a per-game rate needs no unit conversion, same
+    # as save_pct's ratio below.
+    "points_per_game": RatioStatSpec("points_per_game", ("points",), "game_count", 1.0),
+    "shots_per_game": RatioStatSpec("shots_per_game", ("shots_on_goal",), "game_count", 1.0),
+    "hits_per_game": RatioStatSpec("hits_per_game", ("hits",), "game_count", 1.0),
+    "blocked_shots_per_game": RatioStatSpec(
+        "blocked_shots_per_game", ("blocked_shots",), "game_count", 1.0
+    ),
 }
 
 GOALIE_RATE_SPECS: dict[str, RatioStatSpec] = {

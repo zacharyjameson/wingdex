@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from wingdex_pipeline.sources.nhl import build_league_stats_page_url, build_player_stats_url
+from wingdex_pipeline.sources.nhl import build_league_stats_page_url, build_name_filtered_career_url
 
 
 class TestBuildLeagueStatsPageUrl:
@@ -63,30 +63,94 @@ class TestBuildLeagueStatsPageUrl:
             assert keys[-1] == {"property": "playerId", "direction": "ASC"}, report
 
 
-class TestBuildPlayerStatsUrl:
-    """UNCONFIRMED as of 2026-12-17 (see docs/DATA-SOURCES.md 1.9 and
-    build_player_stats_url's own docstring) -- this pins down the
-    CURRENT shape (so a future change is deliberate, not accidental),
-    not a live-confirmed contract the way the league-wide builder's
-    golden test above is.
+class TestBuildNameFilteredCareerUrl:
+    """Golden tests: both URLs below are byte-for-byte what round 3's
+    live isolation probe actually sent and got a real 200 back for (see
+    docs/DATA-SOURCES.md 1.9.3) -- Lucas Raymond (skater/summary) and
+    John Gibson (goalie/summary), both with our real production season
+    bounds (prior seasons only: 19171918-20252026, excluding the
+    in-progress 20262027 season). If either of these ever fails after a
+    code change, that change altered the one thing we have direct, live
+    confirmation of for this shape.
     """
 
-    def test_current_shape_has_no_season_filter(self) -> None:
-        # A seasonId range alongside playerId was tried (both clause
-        # orders) and confirmed to fail live -- this asserts we didn't
-        # silently reintroduce it in the cayenneExp (sort-by-seasonId,
-        # unrelated and unaffected, is expected and fine).
-        url = build_player_stats_url("skater/summary", 8481523)
-        cayenne_exp = url.split("cayenneExp=", 1)[1]
-        assert "seasonId" not in cayenne_exp
+    SKATER_CONFIRMED_WORKING_URL = (
+        "https://api.nhle.com/stats/rest/en/skater/summary?"
+        "isAggregate=true&isGame=false&"
+        "sort=%5B%7B%22property%22%3A%22points%22%2C%22direction%22%3A%22DESC%22%7D%2C"
+        "%7B%22property%22%3A%22goals%22%2C%22direction%22%3A%22DESC%22%7D%2C"
+        "%7B%22property%22%3A%22assists%22%2C%22direction%22%3A%22DESC%22%7D%2C"
+        "%7B%22property%22%3A%22playerId%22%2C%22direction%22%3A%22ASC%22%7D%5D&"
+        "start=0&limit=50&"
+        "cayenneExp=gameTypeId%3D2%20and%20seasonId%3C%3D20252026%20and%20"
+        "seasonId%3E%3D19171918%20and%20skaterFullName%20likeIgnoreCase%20"
+        "%22%25Lucas%20Raymond%25%22"
+    )
+    GOALIE_CONFIRMED_WORKING_URL = (
+        "https://api.nhle.com/stats/rest/en/goalie/summary?"
+        "isAggregate=true&isGame=false&"
+        "sort=%5B%7B%22property%22%3A%22wins%22%2C%22direction%22%3A%22DESC%22%7D%2C"
+        "%7B%22property%22%3A%22playerId%22%2C%22direction%22%3A%22ASC%22%7D%5D&"
+        "start=0&limit=50&"
+        "cayenneExp=gameTypeId%3D2%20and%20goalieFullName%20likeIgnoreCase%20"
+        "%22%25John%20Gibson%25%22%20and%20seasonId%3C%3D20252026%20and%20"
+        "seasonId%3E%3D19171918"
+    )
 
-    def test_current_shape_uses_percent_encoding_not_plus(self) -> None:
-        url = build_player_stats_url("skater/summary", 8481523)
-        assert "+" not in url
-        assert "%20" in url
+    def test_skater_shape_matches_the_confirmed_working_request_exactly(self) -> None:
+        url = build_name_filtered_career_url(
+            "skater/summary",
+            name_field="skaterFullName",
+            name="Lucas Raymond",
+            season_lo="19171918",
+            season_hi="20252026",
+        )
+        assert url == self.SKATER_CONFIRMED_WORKING_URL
 
-    def test_current_shape_filters_by_player_and_game_type(self) -> None:
-        url = build_player_stats_url("goalie/summary", 8480193)
-        decoded = url.replace("%3D", "=").replace("%20", " ")
-        assert "playerId=8480193" in decoded
-        assert "gameTypeId=2" in decoded
+    def test_goalie_shape_matches_the_confirmed_working_request_exactly(self) -> None:
+        url = build_name_filtered_career_url(
+            "goalie/summary",
+            name_field="goalieFullName",
+            name="John Gibson",
+            season_lo="19171918",
+            season_hi="20252026",
+        )
+        assert url == self.GOALIE_CONFIRMED_WORKING_URL
+
+    def test_skater_clause_order_is_gametype_season_name(self) -> None:
+        # Alphabetical: gameTypeId < seasonId < skaterFullName.
+        url = build_name_filtered_career_url(
+            "skater/summary", name_field="skaterFullName", name="X", season_lo="1", season_hi="2"
+        )
+        decoded = url.split("cayenneExp=", 1)[1]
+        for marker in ("gameTypeId%3D", "seasonId%3C", "seasonId%3E", "skaterFullName"):
+            assert marker in decoded
+        assert decoded.index("gameTypeId%3D") < decoded.index("seasonId%3C")
+        assert decoded.index("seasonId%3C") < decoded.index("seasonId%3E")
+        assert decoded.index("seasonId%3E") < decoded.index("skaterFullName")
+
+    def test_goalie_clause_order_is_gametype_name_season(self) -> None:
+        # Alphabetical: gameTypeId < goalieFullName < seasonId.
+        url = build_name_filtered_career_url(
+            "goalie/summary", name_field="goalieFullName", name="X", season_lo="1", season_hi="2"
+        )
+        decoded = url.split("cayenneExp=", 1)[1]
+        assert decoded.index("gameTypeId%3D") < decoded.index("goalieFullName")
+        assert decoded.index("goalieFullName") < decoded.index("seasonId%3C")
+        assert decoded.index("seasonId%3C") < decoded.index("seasonId%3E")
+
+    def test_uses_like_ignore_case_wildcard_not_exact_equality(self) -> None:
+        # The confirmed-working operator (docs/DATA-SOURCES.md 1.9.3) --
+        # a bare "=" for a text field was rejected live with 400 (VALUE).
+        url = build_name_filtered_career_url(
+            "skater/summary", name_field="skaterFullName", name="Dach", season_lo="1", season_hi="2"
+        )
+        decoded = url.split("cayenneExp=", 1)[1]
+        assert "likeIgnoreCase" in decoded
+        assert "%25" in decoded  # the wildcard "%", percent-encoded
+
+    def test_is_aggregate_true_not_false(self) -> None:
+        url = build_name_filtered_career_url(
+            "skater/summary", name_field="skaterFullName", name="Dach", season_lo="1", season_hi="2"
+        )
+        assert "isAggregate=true" in url

@@ -3,7 +3,7 @@ within his position pool (or an honest "limited sample"/"unranked"
 status instead of a rank), and a rolling-10-games-vs-season trend.
 
 Two different "season" numbers are used on purpose, for two different
-jobs -- see the Phase 1 README section on mid-season trades for the
+jobs -- see docs/METRICS.md's "Two different seasons" bullet for the
 real Kirby Dach case this is built around:
 
 - **Ranking** uses the league-wide peer table's season value, which is
@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from wingdex_pipeline.completeness import check_player_games_reconciliation
 from wingdex_pipeline.io_paths import (
     games_dir,
     goalie_peers_path,
@@ -34,7 +35,7 @@ from wingdex_pipeline.io_paths import (
     skater_peers_path,
 )
 from wingdex_pipeline.labels_config import form_label, headline_label, load_labels_config
-from wingdex_pipeline.league_config import min_sample, stat_definitions
+from wingdex_pipeline.league_config import min_sample, stat_definitions, streak_form_config
 from wingdex_pipeline.metrics.career import classify_career_direction, ensure_career_baselines
 from wingdex_pipeline.metrics.form import (
     SCOPE_LAST10,
@@ -50,6 +51,12 @@ from wingdex_pipeline.metrics.rates import (
     RatioStatSpec,
     giveaway_takeaway_diff_sum,
     ratio_of_sums,
+    raw_sum,
+)
+from wingdex_pipeline.metrics.streaks import (
+    compute_point_streaks,
+    not_applicable_streaks,
+    streak_on_fire_qualifies,
 )
 from wingdex_pipeline.metrics.style import build_skater_style, not_applicable_style
 from wingdex_pipeline.metrics.trend import (
@@ -74,6 +81,15 @@ SKATER_STAT_KEY_TO_PEER_FIELD: dict[str, str] = {
     "hits_per_60": "hits_per_60",
     "blocked_shots_per_60": "blocked_shots_per_60",
     "giveaway_takeaway_diff": "takeaway_giveaway_diff",
+    # Per-game counterparts (owner-approved 2026-12-17): the peer field
+    # names on the right only exist because _with_derived_peer_fields
+    # augments every peer row with them below -- they are never written
+    # to the committed peer table file/schema, same pattern already used
+    # for toi_per_game (a derived, in-memory-only field style.py needs).
+    "points_per_game": "points_per_game",
+    "shots_per_game": "shots_per_game",
+    "hits_per_game": "hits_per_game",
+    "blocked_shots_per_game": "blocked_shots_per_game",
 }
 
 MIN_SAMPLE_KEY_TO_PEER_FIELD: dict[str, str] = {
@@ -112,20 +128,163 @@ def collect_player_game_rows(
     game_docs: list[dict[str, Any]],
 ) -> tuple[dict[int, list[dict[str, Any]]], dict[int, list[dict[str, Any]]]]:
     """(skater_rows_by_player_id, goalie_rows_by_player_id). Each row is
-    the original per-game stat dict plus `game_id`/`game_date`, and rows
-    for a given player are in chronological order because `game_docs`
-    already is (see `load_team_game_documents`).
+    the original per-game stat dict plus `game_id`/`game_date`/
+    `opponent`/`home_away` (the last two added 2026-12-18 so the
+    last-10-games game-by-game table can say who each game was against
+    and whether it was home or away, without a second lookup back into
+    the game doc), and rows for a given player are in chronological
+    order because `game_docs` already is (see `load_team_game_documents`).
     """
     skater_rows: dict[int, list[dict[str, Any]]] = {}
     goalie_rows: dict[int, list[dict[str, Any]]] = {}
     for doc in game_docs:
         for row in doc["skaters"]:
-            annotated = {**row, "game_id": doc["game_id"], "game_date": doc["game_date"]}
+            # game_count: 1 is not part of the raw per-game schema -- it's
+            # added here so rates.py's per-game RatioStatSpecs
+            # (points_per_game etc.) can sum it like any other denominator
+            # field (sum of 1s over N games = N games), the exact same
+            # ratio-of-sums machinery toi_seconds already uses for the
+            # per-60 stats. See metrics/rates.py's SKATER_RATE_SPECS
+            # comment.
+            annotated = {
+                **row,
+                "game_id": doc["game_id"],
+                "game_date": doc["game_date"],
+                "opponent": doc["opponent"],
+                "home_away": doc["home_away"],
+                "game_count": 1,
+            }
             skater_rows.setdefault(row["player_id"], []).append(annotated)
         for row in doc["goalies"]:
-            annotated = {**row, "game_id": doc["game_id"], "game_date": doc["game_date"]}
+            annotated = {
+                **row,
+                "game_id": doc["game_id"],
+                "game_date": doc["game_date"],
+                "opponent": doc["opponent"],
+                "home_away": doc["home_away"],
+            }
             goalie_rows.setdefault(row["player_id"], []).append(annotated)
     return skater_rows, goalie_rows
+
+
+def _skater_totals_block(games: list[dict[str, Any]]) -> dict[str, Any]:
+    """Plain, unranked box-score sums over `games` -- the same numbers a
+    box score shows, not a rate -- used for both `last10_totals`
+    (rolling_games) and `season_totals_with_team` (own_games), see
+    `build_player_document`. Reuses `rates.raw_sum` so "plain sum
+    across games" is implemented exactly once in this codebase.
+
+    Goalie-only fields are always null on a skater's block: one flat
+    shape for both roles (never two different shapes the schema would
+    need a conditional for), same convention already established by
+    `style_entry`/`not_applicable_style` for the goalie-has-no-style
+    case.
+
+    `avg_toi_seconds` is the plain mean of each game's own toi_seconds
+    (sum / games played), NOT a ratio-of-sums rate stat -- there's no
+    per-60 framing here, just "how many minutes a game, on average, did
+    he play."
+    """
+    games_count = len(games)
+    toi_sum = raw_sum(games, "toi_seconds")
+    avg_toi_seconds = round(toi_sum / games_count, 1) if toi_sum is not None and games_count > 0 else None
+    return {
+        "games": games_count,
+        "goals": raw_sum(games, "goals"),
+        "assists": raw_sum(games, "assists"),
+        "points": raw_sum(games, "points"),
+        "shots": raw_sum(games, "shots_on_goal"),
+        "hits": raw_sum(games, "hits"),
+        "blocked_shots": raw_sum(games, "blocked_shots"),
+        "plus_minus": raw_sum(games, "plus_minus"),
+        "pim": raw_sum(games, "pim"),
+        "avg_toi_seconds": avg_toi_seconds,
+        "shots_against": None,
+        "saves": None,
+        "goals_against": None,
+        "save_pct": None,
+    }
+
+
+def _goalie_totals_block(games: list[dict[str, Any]]) -> dict[str, Any]:
+    """Goalie counterpart of `_skater_totals_block` -- see that
+    function's docstring for the flat-shape/null-the-other-role
+    convention. `save_pct` here IS a ratio-of-sums rate (saves / shots
+    against over the window), reusing the exact same GOALIE_RATE_SPECS
+    spec every other save-percentage number in this document uses, so
+    this total agrees with how save_pct is computed everywhere else.
+    """
+    games_count = len(games)
+    toi_sum = raw_sum(games, "toi_seconds")
+    avg_toi_seconds = round(toi_sum / games_count, 1) if toi_sum is not None and games_count > 0 else None
+    return {
+        "games": games_count,
+        "goals": None,
+        "assists": None,
+        "points": None,
+        "shots": None,
+        "hits": None,
+        "blocked_shots": None,
+        "plus_minus": None,
+        "pim": None,
+        "avg_toi_seconds": avg_toi_seconds,
+        "shots_against": raw_sum(games, "shots_against"),
+        "saves": raw_sum(games, "saves"),
+        "goals_against": raw_sum(games, "goals_against"),
+        "save_pct": ratio_of_sums(games, GOALIE_RATE_SPECS["save_pct"]),
+    }
+
+
+def _skater_game_entry(row: dict[str, Any]) -> dict[str, Any]:
+    """One row of the last-10-games game-by-game table: no aggregation,
+    just `row` (already annotated with game_id/game_date/opponent/
+    home_away by `collect_player_game_rows`) renamed/selected to match
+    `_skater_totals_block`'s field names (`shots`, not the raw
+    schema's `shots_on_goal`), with the goalie-only fields nulled --
+    same flat-shape convention as the totals blocks above.
+    """
+    return {
+        "game_id": row.get("game_id"),
+        "game_date": row.get("game_date"),
+        "opponent": row.get("opponent"),
+        "home_away": row.get("home_away"),
+        "goals": row.get("goals"),
+        "assists": row.get("assists"),
+        "points": row.get("points"),
+        "shots": row.get("shots_on_goal"),
+        "hits": row.get("hits"),
+        "blocked_shots": row.get("blocked_shots"),
+        "plus_minus": row.get("plus_minus"),
+        "pim": row.get("pim"),
+        "toi_seconds": row.get("toi_seconds"),
+        "shots_against": None,
+        "saves": None,
+        "goals_against": None,
+        "save_pct": None,
+    }
+
+
+def _goalie_game_entry(row: dict[str, Any]) -> dict[str, Any]:
+    """Goalie counterpart of `_skater_game_entry` -- see its docstring."""
+    return {
+        "game_id": row.get("game_id"),
+        "game_date": row.get("game_date"),
+        "opponent": row.get("opponent"),
+        "home_away": row.get("home_away"),
+        "goals": None,
+        "assists": None,
+        "points": None,
+        "shots": None,
+        "hits": None,
+        "blocked_shots": None,
+        "plus_minus": None,
+        "pim": None,
+        "toi_seconds": row.get("toi_seconds"),
+        "shots_against": row.get("shots_against"),
+        "saves": row.get("saves"),
+        "goals_against": row.get("goals_against"),
+        "save_pct": row.get("save_pct"),
+    }
 
 
 def _min_sample_key_for(stat_defs: list[dict[str, Any]]) -> str:
@@ -165,19 +324,51 @@ def build_pool(
     return pool
 
 
-def _with_toi_per_game(peer_players: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Season-long peer rows, augmented with a derived `toi_per_game`
-    field (`toi_seconds / games_played`) that style.py's "regular ice
-    time" check needs but that isn't itself a ranked stat (no
-    stat_definitions entry, no trend/career tracking) -- computed once
-    here so `build_pool` (already generic) can build a real pool for it
-    the same way it does for every ranked stat's pool.
+PER_GAME_RAW_FIELD: dict[str, str] = {
+    "points_per_game": "points",
+    "shots_per_game": "shots",
+    "hits_per_game": "hits",
+    "blocked_shots_per_game": "blocked_shots",
+}
+
+
+def _with_derived_peer_fields(peer_players: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Season-long peer rows, augmented with derived fields that are
+    ratios of two fields the committed peer table already has, but
+    aren't themselves written to that file/schema:
+
+    - `toi_per_game` (`toi_seconds / games_played`) -- style.py's
+      "regular ice time" check needs this but it isn't itself a ranked
+      stat (no stat_definitions entry, no trend/career tracking).
+    - `points_per_game`/`shots_per_game`/`hits_per_game`/
+      `blocked_shots_per_game` (owner-approved 2026-12-17) -- the
+      per-game counterparts of the four per-60 skater rate stats, added
+      as real stat_definitions entries in config/leagues.json. These
+      ARE ranked stats, but their season value is still just
+      `raw_total / games_played` on numbers the peer table already
+      carries (points, shots, hits, blocked_shots, games_played) --
+      adding a precomputed field to the committed peer table/schema for
+      this would be pure duplication, so it's derived here instead, the
+      same pattern toi_per_game already established.
+
+    Computed once here so `build_pool` (already generic) can build a
+    real pool for each of these the same way it does for every other
+    ranked stat's pool, and so `season_value` lookups
+    (SKATER_STAT_KEY_TO_PEER_FIELD) find these fields on the peer row
+    exactly like a stat whose field really does live in the file.
     """
     augmented = []
     for p in peer_players:
         row = dict(p)
         games_played = p.get("games_played") or 0
         row["toi_per_game"] = p["toi_seconds"] / games_played if games_played > 0 else None
+        for stat_key, raw_field in PER_GAME_RAW_FIELD.items():
+            raw_value = p.get(raw_field)
+            row[stat_key] = (
+                round(raw_value / games_played, 3)
+                if games_played > 0 and raw_value is not None
+                else None
+            )
         augmented.append(row)
     return augmented
 
@@ -210,6 +401,7 @@ def _build_stat_entry(
     career_doc: dict[str, Any] | None,
     career_fetch_failed: bool,
     labels_config: dict[str, Any],
+    streak_qualifies: bool = False,
 ) -> dict[str, Any]:
     key = stat_def["key"]
     rankable = stat_def["rankable"]
@@ -257,6 +449,7 @@ def _build_stat_entry(
         higher_is_better=higher_is_better,
         trend_result=trend_result,
         window_toi_seconds=window_toi_seconds,
+        streak_qualifies=streak_qualifies,
     )
 
     career_result = classify_career_direction(
@@ -302,11 +495,13 @@ def _build_stat_entry(
                 "status": last10_form.status,
                 "tag": last10_form.tag,
                 "label": form_label(last10_form.tag, labels_config, SCOPE_LAST10),
+                "basis": last10_form.basis,
             },
             "season": {
                 "status": season_form.status,
                 "tag": season_form.tag,
                 "label": form_label(season_form.tag, labels_config, SCOPE_SEASON),
+                "basis": season_form.basis,
             },
         },
         "career": {
@@ -316,7 +511,15 @@ def _build_stat_entry(
             "reason": career_result.reason,
             "career_value": career_baseline["value"] if career_baseline else None,
             "season_value_for_comparison": season_with_team_value,
-            "prior_seasons_count": len(career_doc["prior_seasons_included"]) if career_doc else 0,
+            # NOT "prior_seasons_count" (removed 2026-12-18): schema_version
+            # 7's isAggregate=true career fetch (docs/DATA-SOURCES.md 1.9.3)
+            # collapses every prior season into one row server-side, so the
+            # actual number of seasons played is no longer visible -- a
+            # count derived from len(prior_seasons_included) would always
+            # read 2 (the [season_lo, season_hi] query bound's length), a
+            # silently wrong number dressed up as real data. prior_games is
+            # still a true, directly-summed count and is the honest sample
+            # size to show instead.
             "prior_games": career_doc.get("prior_games", 0) if career_doc else 0,
         },
     }
@@ -334,6 +537,7 @@ def _skater_stat_entry(
     career_doc: dict[str, Any] | None,
     career_fetch_failed: bool,
     labels_config: dict[str, Any],
+    streak_qualifies: bool = False,
 ) -> dict[str, Any]:
     key = stat_def["key"]
     peer_field = SKATER_STAT_KEY_TO_PEER_FIELD[key]
@@ -371,6 +575,10 @@ def _skater_stat_entry(
         career_doc=career_doc,
         career_fetch_failed=career_fetch_failed,
         labels_config=labels_config,
+        # Only points_per_60 is a points stat a point streak is about
+        # (see metrics/streaks.py/form.py) -- every other skater
+        # stat_definition never gets a streak-qualified on_fire.
+        streak_qualifies=streak_qualifies if key == "points_per_60" else False,
     )
 
 
@@ -426,6 +634,7 @@ def build_player_document(
     min_sample_value: int | None,
     min_sample_field: str,
     generated_at: str,
+    data_source: str,
     career_doc: dict[str, Any] | None = None,
     career_fetch_failed: bool = False,
     labels_config: dict[str, Any] | None = None,
@@ -444,7 +653,39 @@ def build_player_document(
     window_toi_seconds = sum(g.get("toi_seconds") or 0 for g in rolling_games)
     multi_team_season = "," in peer_row["team"]
 
+    # The rolling window's own date range (owner-approved 2026-12-17,
+    # Raymond last-10 investigation): "last 10 games" always means THIS
+    # PLAYER's own last ROLLING_WINDOW_GAMES games with this team --
+    # own_games is already built that way (collect_player_game_rows,
+    # sorted chronologically by load_team_game_documents) -- never the
+    # team's last 10 calendar games, which could include games this
+    # player missed (healthy scratch, injury, call-up). A short season
+    # (new call-up, early-season team, or -- the real case found during
+    # this investigation -- a dev/test dataset with only one ingested
+    # game) simply has fewer than 10 games in the window; games_count
+    # below says exactly how many, and the site shows it explicitly
+    # rather than silently implying a full 10-game look.
+    last10_window = {
+        "games_count": len(rolling_games),
+        "start_date": rolling_games[0]["game_date"] if rolling_games else None,
+        "end_date": rolling_games[-1]["game_date"] if rolling_games else None,
+        "is_full_window": len(rolling_games) >= ROLLING_WINDOW_GAMES,
+    }
+
     if role == "skater":
+        # Point streaks (Phase A): computed over EVERY game with this
+        # team this season (own_games), not just the rolling window --
+        # see metrics/streaks.py's module docstring. streak_qualifies_points
+        # feeds the ONE stat a point streak is about (points_per_60) as a
+        # second, independent path to a last10 "on fire" tag, per this
+        # league's config/leagues.json streak_form thresholds.
+        streaks_result = compute_point_streaks(own_games)
+        streak_cfg = streak_form_config(league)
+        streak_qualifies_points = streak_on_fire_qualifies(
+            streaks_result.current_point_streak,
+            on_fire_min_streak_games=streak_cfg["on_fire_min_streak_games"],
+            require_multipoint_game_in_streak=streak_cfg["require_multipoint_game_in_streak"],
+        )
         stats = [
             _skater_stat_entry(
                 sd,
@@ -457,6 +698,7 @@ def build_player_document(
                 career_doc=career_doc,
                 career_fetch_failed=career_fetch_failed,
                 labels_config=labels_config,
+                streak_qualifies=streak_qualifies_points,
             )
             for sd in stat_defs
         ]
@@ -471,7 +713,11 @@ def build_player_document(
             game_docs_by_id=game_docs_by_id or {},
             labels_config=labels_config,
         )
+        last10_totals = _skater_totals_block(rolling_games)
+        season_totals_with_team = _skater_totals_block(own_games)
+        last10_games = [_skater_game_entry(g) for g in rolling_games]
     else:
+        streaks_result = not_applicable_streaks()
         stats = [
             _goalie_stat_entry(
                 sd,
@@ -490,6 +736,9 @@ def build_player_document(
         position = "G"
         position_group = "goalie"
         style = not_applicable_style(labels_config)
+        last10_totals = _goalie_totals_block(rolling_games)
+        season_totals_with_team = _goalie_totals_block(own_games)
+        last10_games = [_goalie_game_entry(g) for g in rolling_games]
 
     min_sample_key = _min_sample_key_for(stat_defs)
 
@@ -534,16 +783,50 @@ def build_player_document(
             "threshold": min_sample_value,
             "actual": actual_sample,
         },
+        "last10_window": last10_window,
+        "last10_totals": last10_totals,
+        "season_totals_with_team": season_totals_with_team,
+        "last10_games": last10_games,
+        "data_source": data_source,
         "generated_at": generated_at,
         "stats": stats,
         "style": style,
         "headline_form": headline_form,
+        "streaks": streaks_result.to_dict(),
     }
 
 
 def compute_and_write_player_metrics(
-    *, source: NHLSource, league: str = "nhl", team: str, season: str
+    *,
+    source: NHLSource,
+    league: str = "nhl",
+    team: str,
+    season: str,
+    data_source: str,
+    check_completeness: bool = True,
 ) -> PlayerMetricsResult:
+    """`data_source` is written verbatim into every player doc (`"live"`
+    or `"fixtures"`, matching `wingdex_pipeline.cli`'s own `--source`
+    flag) -- see player_metrics.schema.json's `data_source` field and
+    docs/ARCHITECTURE.md "Site data directory: real vs. sample". Required,
+    no default: every caller must say explicitly which kind of data this
+    run produced, the same way `check_completeness` is never silently
+    guessed either.
+
+    `check_completeness=True` (the default) runs
+    `completeness.check_player_games_reconciliation` before doing any
+    further work -- see completeness.py's module docstring. Pass `False`
+    only against a dataset that's known, by design, not to satisfy that
+    invariant: the committed dev/test fixtures in
+    pipeline/tests/fixtures/nhl/ deliberately pair a trimmed, one-game
+    `games/` directory with REAL, full-season league peer totals for the
+    same players (see pipeline/tests/fixtures/nhl/README.md) specifically
+    so trend/percentile tests have meaningful, realistic season-scale
+    numbers to rank against -- that pairing is a deliberate test-fixture
+    design choice, not something a real `--source live` run should ever
+    produce. `wingdex_pipeline.cli.run` passes `check_completeness=
+    (source_name == "live")` for exactly this reason.
+    """
     all_stat_defs = stat_definitions(league)
     skater_stat_defs = [
         sd for sd in all_stat_defs if sd["applies_to"] in ("forward_defense", "forward", "defense")
@@ -564,8 +847,30 @@ def compute_and_write_player_metrics(
 
     skater_peer_doc = _read_json(skater_peers_path(league, season))
     goalie_peer_doc = _read_json(goalie_peers_path(league, season))
-    skater_peers_by_id = {p["player_id"]: p for p in skater_peer_doc["players"]}
+    # Augmented once, with derived fields (toi_per_game, and the four
+    # per-game rate stats) that are ratios of fields the real peer row
+    # already has -- see _with_derived_peer_fields. Used everywhere a
+    # skater peer row is read from here down (both pool-building AND the
+    # per-player `peer_row` lookup below), so a per-game stat's
+    # season_value lookup finds its field exactly like a stat whose
+    # field really does live in the committed peer file.
+    skater_peers_augmented = _with_derived_peer_fields(skater_peer_doc["players"])
+    skater_peers_by_id = {p["player_id"]: p for p in skater_peers_augmented}
     goalie_peers_by_id = {p["player_id"]: p for p in goalie_peer_doc["players"]}
+
+    # Fail-closed completeness check (owner-approved 2026-12-18, added
+    # before the first real --source live run): reconcile our own
+    # per-game files against the league-wide peer table BEFORE spending
+    # any further work (career fetches, pool-building) on data that might
+    # be wrong -- see completeness.py's module docstring for what this
+    # does and doesn't catch.
+    if check_completeness:
+        check_player_games_reconciliation(
+            skater_rows_by_player=skater_rows,
+            goalie_rows_by_player=goalie_rows,
+            skater_peers_by_id=skater_peers_by_id,
+            goalie_peers_by_id=goalie_peers_by_id,
+        )
 
     skater_min_key = _min_sample_key_for(skater_stat_defs) if skater_stat_defs else None
     goalie_min_key = _min_sample_key_for(goalie_stat_defs) if goalie_stat_defs else None
@@ -578,14 +883,9 @@ def compute_and_write_player_metrics(
         MIN_SAMPLE_KEY_TO_PEER_FIELD[goalie_min_key] if goalie_min_key else "shots_against"
     )
 
-    # Augmented once, with a derived toi_per_game field style.py's
-    # "regular ice time" check needs (see _with_toi_per_game) -- every
-    # other field stays exactly as the real peer row has it.
-    skater_peers_with_toi_per_game = _with_toi_per_game(skater_peer_doc["players"])
-
     forward_pools = {
         sd["key"]: build_pool(
-            skater_peer_doc["players"],
+            skater_peers_augmented,
             stat_field=SKATER_STAT_KEY_TO_PEER_FIELD[sd["key"]],
             min_sample_field=skater_min_field,
             min_sample_value=skater_min_value,
@@ -594,7 +894,7 @@ def compute_and_write_player_metrics(
         for sd in skater_stat_defs
     }
     forward_pools["toi_per_game"] = build_pool(
-        skater_peers_with_toi_per_game,
+        skater_peers_augmented,
         stat_field="toi_per_game",
         min_sample_field=skater_min_field,
         min_sample_value=skater_min_value,
@@ -602,7 +902,7 @@ def compute_and_write_player_metrics(
     )
     defense_pools = {
         sd["key"]: build_pool(
-            skater_peer_doc["players"],
+            skater_peers_augmented,
             stat_field=SKATER_STAT_KEY_TO_PEER_FIELD[sd["key"]],
             min_sample_field=skater_min_field,
             min_sample_value=skater_min_value,
@@ -611,7 +911,7 @@ def compute_and_write_player_metrics(
         for sd in skater_stat_defs
     }
     defense_pools["toi_per_game"] = build_pool(
-        skater_peers_with_toi_per_game,
+        skater_peers_augmented,
         stat_field="toi_per_game",
         min_sample_field=skater_min_field,
         min_sample_value=skater_min_value,
@@ -629,10 +929,24 @@ def compute_and_write_player_metrics(
 
     generated_at = now_iso()
     labels_config = load_labels_config()
+    # The career fetch is now NAME-filtered, not playerId-filtered (see
+    # docs/DATA-SOURCES.md 1.9.3) -- it needs each player's real full
+    # name, which must come from the league peer table's own `name`
+    # field (copied verbatim from the API's `skaterFullName`/
+    # `goalieFullName` -- see peers.py), NOT from a per-game boxscore
+    # row. A per-game row's `name` is an ABBREVIATED "F. Last" form
+    # (e.g. "K. Dach") -- confirmed the wrong thing to filter by during
+    # the 2026-12-18 investigation; using it here would silently break
+    # the name-filtered fetch for every player.
+    name_by_player_id = {
+        **{pid: p["name"] for pid, p in skater_peers_by_id.items()},
+        **{pid: p["name"] for pid, p in goalie_peers_by_id.items()},
+    }
     career_result = ensure_career_baselines(
         source,
         skater_player_ids=list(skater_rows),
         goalie_player_ids=list(goalie_rows),
+        name_by_player_id=name_by_player_id,
         league=league,
         current_season=season,
         fetched_at=generated_at,
@@ -662,6 +976,7 @@ def compute_and_write_player_metrics(
             min_sample_value=skater_min_value,
             min_sample_field=skater_min_field,
             generated_at=generated_at,
+            data_source=data_source,
             career_doc=career_docs.get(player_id),
             career_fetch_failed=player_id in career_failed_ids,
             labels_config=labels_config,
@@ -690,6 +1005,7 @@ def compute_and_write_player_metrics(
             min_sample_value=goalie_min_value,
             min_sample_field=goalie_min_field,
             generated_at=generated_at,
+            data_source=data_source,
             career_doc=career_docs.get(player_id),
             career_fetch_failed=player_id in career_failed_ids,
             labels_config=labels_config,
