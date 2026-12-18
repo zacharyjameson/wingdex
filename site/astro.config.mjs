@@ -11,7 +11,7 @@ const base = process.env.WINGDEX_BASE_PATH ?? "/";
 export default defineConfig({
   base,
   trailingSlash: "always",
-  // No UI framework integration on purpose (see README "Run the site
+  // No UI framework integration on purpose (see README.md "Run it
   // locally" -- Phase 3 ships zero client-side JS; every page is plain
   // server-rendered-at-build-time HTML).
   integrations: [],

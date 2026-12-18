@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 // Replaces the removed lines.test.ts (data/lines.yml is gone -- see
-// docs/ROADMAP.md and README "Home page: team overview"). This is the
+// docs/ROADMAP.md and docs/METRICS.md "Home page: team overview"). This is the
 // home page's only data source now; the site performs no stat logic of
 // its own when rendering it.
 describe("loadTeamSummary — build-time validation (fail closed)", () => {

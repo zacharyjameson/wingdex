@@ -22,10 +22,49 @@ export interface SampleDataBannerText {
   text: string;
 }
 
+export interface Last10TableLabels {
+  explainer: string;
+  row_labels: {
+    last10: string;
+    season: string;
+  };
+  columns: {
+    games: string;
+    goals: string;
+    assists: string;
+    points: string;
+    shots: string;
+    hits: string;
+    blocked_shots: string;
+    plus_minus: string;
+    pim: string;
+    avg_toi_seconds: string;
+    shots_against: string;
+    saves: string;
+    goals_against: string;
+    save_pct: string;
+  };
+  game_table_columns: {
+    date: string;
+    opponent: string;
+    home_away: string;
+  };
+}
+
+export interface PositionLabels {
+  C: string;
+  L: string;
+  R: string;
+  D: string;
+  G: string;
+}
+
 export interface LabelsDoc {
+  positions: PositionLabels;
   per60_detail: Per60DetailText;
   home: HomeText;
   sample_data_banner: SampleDataBannerText;
+  last10_table: Last10TableLabels;
   headline: {
     points_per_60: TagText;
     save_pct: TagText;

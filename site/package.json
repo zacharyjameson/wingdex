@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "version": "0.1.0",
-  "description": "Static Astro site that renders wingdex pipeline output. Reads data/, writes nothing. See README.md 'Run the site locally'.",
+  "description": "Static Astro site that renders wingdex pipeline output. Reads data/, writes nothing. See README.md 'Run it locally'.",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Scans built HTML for any reference to an external script, stylesheet,
 // font, or image host. This site ships zero third-party scripts/fonts/
-// CDNs/analytics/trackers by design (see README "Run the site locely" /
-// the project's CSP section) -- this is the automated check that a future
+// CDNs/analytics/trackers by design (see README.md "Fail closed" /
+// docs/ARCHITECTURE.md) -- this is the automated check that a future
 // change (an added library, a copy-pasted <script src> from a tutorial)
 // doesn't silently reintroduce one. Outbound footer attribution links are
 // allowed only against an explicit allowlist, since those are anchors a

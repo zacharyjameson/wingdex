@@ -1,7 +1,7 @@
 ---
 import type { StyleEntry } from "../types/player.js";
 import type { ResolvedStyle } from "../lib/format/style.js";
-import { ordinal } from "../lib/format/percentileTier.js";
+import { ordinal, percentileBarStep } from "../lib/format/percentileTier.js";
 
 export interface Props {
   style: StyleEntry;
@@ -42,7 +42,7 @@ const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
               ) : (
                 <>
                   <div class="bar-track" role="img" aria-label={`${label}: ${ordinal(value)} percentile`}>
-                    <div class="bar-fill" style={`width: ${value}%`} />
+                    <div class={`bar-fill pbar-w-${percentileBarStep(value)}`} />
                   </div>
                   <span class="axis-value">{ordinal(value)} pct</span>
                 </>
@@ -67,7 +67,14 @@ const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
 
 <style>
   .style-block {
-    margin: 0.5rem 0 1rem;
+    margin: var(--space-3) 0 var(--space-4);
+    padding: var(--space-4);
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+  .style-label {
+    margin: 0 0 var(--space-1);
   }
   .style-label .scope {
     font-weight: 400;
@@ -75,33 +82,35 @@ const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
   }
   .axes {
     list-style: none;
-    margin: 0.5rem 0;
+    margin: var(--space-2) 0;
     padding: 0;
   }
   .axes li {
     display: grid;
     grid-template-columns: 11rem 1fr 4.5rem;
     align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.4rem;
-    font-size: 0.85rem;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+    font-size: var(--font-size-sm);
   }
   .bar-track {
     background: var(--color-chip-bg);
-    border-radius: 3px;
-    height: 0.6rem;
+    border-radius: 999px;
+    height: 0.5rem;
     overflow: hidden;
   }
   .bar-fill {
     background: var(--color-accent);
     height: 100%;
+    border-radius: 999px;
   }
   .axis-value {
     text-align: right;
     color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
   }
   .rel-plusminus {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--color-text-muted);
   }
   @media (max-width: 30rem) {

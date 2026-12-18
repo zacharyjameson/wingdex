@@ -22,17 +22,32 @@ import path from "node:path";
 // build bundles this module into dist/.prerender/chunks/ during
 // `astro build`, which would change what "relative to this file" means at
 // build time vs. dev time. Every site npm script (dev/build/check/test) is
-// documented to run with site/ as the working directory (see README "Run
-// the site locally"), so process.cwd() is the stable anchor here.
+// documented to run with site/ as the working directory (see README.md
+// "Run it locally"), so process.cwd() is the stable anchor here.
 const SITE_ROOT = process.cwd();
 const REPO_ROOT = path.resolve(SITE_ROOT, "..");
 
+// Printed once per process, the first time any page/test asks for the data
+// dir, so "which data is this build/dev-server actually reading?" is always
+// answered in the terminal that launched it -- not just inferable from a
+// SAMPLE DATA banner a reader might not notice. A stray WINGDEX_DATA_DIR set
+// in one shell's environment (and never unset) is the single easiest way to
+// have a long-running `astro dev` silently keep serving the committed
+// sample-data fixture after real data changes underneath it; this makes
+// that state visible instead of requiring a process inspection to find it.
+let announced = false;
+
 export function dataDir(): string {
   const override = process.env.WINGDEX_DATA_DIR;
-  if (override && override.trim() !== "") {
-    return path.resolve(SITE_ROOT, override);
+  const resolved =
+    override && override.trim() !== "" ? path.resolve(SITE_ROOT, override) : path.resolve(SITE_ROOT, "../data");
+  if (!announced) {
+    announced = true;
+    const source = override && override.trim() !== "" ? `WINGDEX_DATA_DIR=${override}` : "default (../data)";
+    // eslint-disable-next-line no-console -- deliberate startup diagnostic, not debug noise
+    console.log(`[wingdex] reading data from ${resolved} (${source})`);
   }
-  return path.resolve(SITE_ROOT, "../data");
+  return resolved;
 }
 
 export function schemaDir(): string {

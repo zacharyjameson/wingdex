@@ -10,7 +10,6 @@ function career(overrides: Partial<CareerEntry>): CareerEntry {
     reason: null,
     career_value: null,
     season_value_for_comparison: null,
-    prior_seasons_count: 0,
     prior_games: 0,
     ...overrides,
   };

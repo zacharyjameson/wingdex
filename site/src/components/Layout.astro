@@ -1,12 +1,22 @@
 ---
 import Footer from "./Footer.astro";
+import Header from "./Header.astro";
+import SampleDataBanner from "./SampleDataBanner.astro";
 import "../styles/global.css";
 
 export interface Props {
   title: string;
   lastUpdated?: string | null;
+  // Computed by each page from its own data's data_source field (never
+  // guessed here) -- see types/player.ts's DataSource. Rendered as a
+  // full-width, high-contrast strip ABOVE <main> (a direct child of
+  // <body>, outside main's max-width container) so it's genuinely
+  // impossible to miss on every page, not just a boxed note buried in
+  // page content -- see SampleDataBanner.astro.
+  isSampleData?: boolean;
+  sampleDataText?: string;
 }
-const { title, lastUpdated = null } = Astro.props;
+const { title, lastUpdated = null, isSampleData = false, sampleDataText = "" } = Astro.props;
 
 // Strict CSP, no inline scripts. GitHub Pages can't set HTTP response
 // headers, so this is a <meta http-equiv> fallback -- weaker than a real
@@ -35,8 +45,20 @@ const csp = [
     <meta name="description" content="wingdex: an unaffiliated fan analytics site for the Detroit Red Wings." />
   </head>
   <body>
+    {/*
+      Real accessibility skip link, not a cosmetic one: the target
+      (<main id="main" tabindex="-1">) is focusable via tabindex="-1" so
+      activating this link actually moves keyboard focus there, not just
+      the URL hash -- tabindex="-1" makes an element a valid fragment-nav
+      focus target without adding it to the normal tab order. Visually
+      hidden until it receives keyboard focus (.skip-link in global.css);
+      href="#main" already respects the configurable base path because
+      it's a same-page fragment, never an absolute path.
+    */}
     <a class="skip-link" href="#main">Skip to main content</a>
-    <main id="main">
+    <Header />
+    {isSampleData && <SampleDataBanner text={sampleDataText} />}
+    <main id="main" tabindex="-1">
       <slot />
     </main>
     <Footer lastUpdated={lastUpdated} />

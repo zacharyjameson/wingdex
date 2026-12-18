@@ -1,5 +1,5 @@
 {
-  "schema_version": 7,
+  "schema_version": 8,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8481523,
@@ -23,8 +23,61 @@
     "end_date": "2026-12-12",
     "is_full_window": false
   },
+  "last10_totals": {
+    "games": 1,
+    "goals": 0,
+    "assists": 0,
+    "points": 0,
+    "shots": 0,
+    "hits": 2,
+    "blocked_shots": 2,
+    "plus_minus": -1,
+    "pim": 0,
+    "avg_toi_seconds": 746.0,
+    "shots_against": null,
+    "saves": null,
+    "goals_against": null,
+    "save_pct": null
+  },
+  "season_totals_with_team": {
+    "games": 1,
+    "goals": 0,
+    "assists": 0,
+    "points": 0,
+    "shots": 0,
+    "hits": 2,
+    "blocked_shots": 2,
+    "plus_minus": -1,
+    "pim": 0,
+    "avg_toi_seconds": 746.0,
+    "shots_against": null,
+    "saves": null,
+    "goals_against": null,
+    "save_pct": null
+  },
+  "last10_games": [
+    {
+      "game_id": 2026020521,
+      "game_date": "2026-12-12",
+      "opponent": "FLA",
+      "home_away": "home",
+      "goals": 0,
+      "assists": 0,
+      "points": 0,
+      "shots": 0,
+      "hits": 2,
+      "blocked_shots": 2,
+      "plus_minus": -1,
+      "pim": 0,
+      "toi_seconds": 746,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    }
+  ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-17T21:47:17+00:00",
+  "generated_at": "2026-12-18T15:45:57+00:00",
   "stats": [
     {
       "key": "points_per_game",

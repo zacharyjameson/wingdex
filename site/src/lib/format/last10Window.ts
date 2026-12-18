@@ -8,11 +8,14 @@ import type { Last10Window } from "../../types/player.js";
 // yet) can genuinely have fewer than 10 games in the window -- this is
 // shown explicitly rather than silently implied.
 
-function formatDate(isoDate: string): string {
-  // "2026-12-12" -> "Dec 12, 2026". Parsed as UTC explicitly (appending
-  // T00:00:00Z) so this never shifts a day depending on the machine's
-  // local timezone -- the pipeline's game_date is already a plain
-  // calendar date, not a timestamp.
+/** "2026-12-12" -> "Dec 12, 2026". Parsed as UTC explicitly (appending
+ * T00:00:00Z) so this never shifts a day depending on the machine's
+ * local timezone -- the pipeline's game_date is already a plain
+ * calendar date, not a timestamp. Exported for the last-10-games
+ * game-by-game table (Last10GamesTable.astro), which formats each
+ * row's own date the same way this module already formats the window's
+ * start/end dates. */
+export function formatDate(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00Z`);
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }

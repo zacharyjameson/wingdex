@@ -2,8 +2,8 @@ import type { StyleEntry } from "../../types/player.js";
 import type { LabelsDoc } from "../../types/labels.js";
 
 // Style archetypes describe WHAT KIND of game a skater plays (role/
-// activity), never how good he is at it -- see README "Style archetypes"
-// and config/labels.json's descriptions, each of which says this
+// activity), never how good he is at it -- see docs/METRICS.md "Style
+// archetypes" and config/labels.json's descriptions, each of which says this
 // explicitly for its own archetype. Goalies never get a style read
 // (status "not_applicable" for both season and last10, by construction).
 const STATUS_FALLBACK: Record<string, string> = {

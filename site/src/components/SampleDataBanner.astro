@@ -1,11 +1,20 @@
 ---
-// Shown on every page whenever that page's own data carries
+// Rendered by Layout.astro, above <main> and outside its max-width
+// container, on EVERY page whenever that page's own data carries
 // data_source="fixtures" (see types/player.ts's DataSource, written by
 // the pipeline from its own --source flag -- never guessed by the site
-// from which directory it happened to read, see README "Sample data vs.
-// real data"). Text is config-driven (config/labels.json
+// from which directory it happened to read, see docs/ARCHITECTURE.md
+// "Site data directory: real vs. sample"). Text is config-driven
+// (config/labels.json
 // sample_data_banner.text), not hardcoded here, same convention as
 // every other display string in this codebase.
+//
+// Deliberately a full-bleed, high-contrast strip (solid warning color,
+// bold, edge-to-edge) rather than a boxed note tucked into page
+// content -- "impossible to miss" (owner-requested 2026-12-18): a
+// reader skimming past a quiet rounded box could plausibly not notice
+// it, a solid-color strip spanning the full viewport width at the very
+// top of the page is much harder to scroll past unseen.
 export interface Props {
   text: string;
 }
@@ -16,13 +25,14 @@ const { text } = Astro.props;
 
 <style>
   .sample-data-banner {
-    margin: 0 0 1.25rem 0;
-    padding: 0.6rem 0.9rem;
-    border: 1px solid var(--color-warning-border);
-    background: var(--color-warning-bg);
-    color: var(--color-warning-text);
-    border-radius: 4px;
-    font-weight: 600;
-    font-size: 0.9rem;
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-banner-bg);
+    color: var(--color-banner-text);
+    border-bottom: 3px solid var(--color-warning-text);
+    font-weight: 700;
+    font-size: var(--font-size-base);
+    text-align: center;
+    line-height: 1.4;
   }
 </style>

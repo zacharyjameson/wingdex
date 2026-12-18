@@ -131,6 +131,53 @@ export interface Last10Window {
   is_full_window: boolean;
 }
 
+// Flat, role-agnostic box-score shape shared by last10_totals and
+// season_totals_with_team: a skater's goalie-only fields
+// (shots_against/saves/goals_against/save_pct) are always null, and a
+// goalie's skater-only fields (goals/assists/points/shots/hits/
+// blocked_shots/plus_minus/pim) are always null -- see
+// player_metrics.schema.json's totals_entry. avg_toi_seconds is a
+// plain mean (sum of each game's toi_seconds / games played), not a
+// per-60 rate.
+export interface TotalsEntry {
+  games: number;
+  goals: number | null;
+  assists: number | null;
+  points: number | null;
+  shots: number | null;
+  hits: number | null;
+  blocked_shots: number | null;
+  plus_minus: number | null;
+  pim: number | null;
+  avg_toi_seconds: number | null;
+  shots_against: number | null;
+  saves: number | null;
+  goals_against: number | null;
+  save_pct: number | null;
+}
+
+// One game of last10_games -- same role-nulled flat shape as
+// TotalsEntry, but this single game's own numbers, no aggregation.
+export interface GameEntry {
+  game_id: number;
+  game_date: string;
+  opponent: string | null;
+  home_away: "home" | "away" | null;
+  goals: number | null;
+  assists: number | null;
+  points: number | null;
+  shots: number | null;
+  hits: number | null;
+  blocked_shots: number | null;
+  plus_minus: number | null;
+  pim: number | null;
+  toi_seconds: number | null;
+  shots_against: number | null;
+  saves: number | null;
+  goals_against: number | null;
+  save_pct: number | null;
+}
+
 // "fixtures" means this document was built from the committed dev/test
 // fixtures (pipeline/tests/fixtures/nhl/), not a real live NHL API call
 // -- the site shows a "SAMPLE DATA, not real stats" banner whenever it
@@ -161,6 +208,9 @@ export interface PlayerDoc {
   meets_min_sample: boolean;
   min_sample: MinSample;
   last10_window: Last10Window;
+  last10_totals: TotalsEntry;
+  season_totals_with_team: TotalsEntry;
+  last10_games: GameEntry[];
   data_source: DataSource;
   generated_at: string;
   stats: StatEntry[];

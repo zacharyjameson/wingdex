@@ -5,10 +5,12 @@
    to add a toggle. */
 :root {
   --color-bg: #ffffff;
+  --color-bg-card: #f7f5f5;
   --color-text: #1a1a1a;
   --color-text-muted: #595959;
   --color-border: #d9d9d9;
   --color-accent: #8a1538; /* a dark red, incidental -- not a team logo/mark */
+  --color-accent-contrast: #ffffff;
   --color-chip-bg: #f0f0f0;
   --color-chip-hot-bg: #fde7df;
   --color-chip-hot-text: #7a2e04;
@@ -17,16 +19,46 @@
   --color-warning-bg: #fff6d9;
   --color-warning-border: #c99a00;
   --color-warning-text: #5c4600;
+  /* Full-width SAMPLE DATA strip (SampleDataBanner.astro): a solid,
+     higher-contrast pair, separate from the warning-* trio above
+     (sized/tuned for a small boxed note), since this strip fills the
+     full viewport width and needs to read clearly from a glance. */
+  --color-banner-bg: #c99a00;
+  --color-banner-text: #1a1200;
   --max-width: 52rem;
+
+  /* Spacing scale (rem). One scale, used everywhere, instead of each
+     component inventing its own rem values -- the "restrained,
+     data-journalism-clean" brief. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Type scale (rem). */
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.85rem;
+  --font-size-base: 1rem;
+  --font-size-md: 1.15rem;
+  --font-size-lg: 1.4rem;
+  --font-size-xl: 1.85rem;
+
+  --radius-sm: 4px;
+  --radius-md: 10px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --color-bg: #121212;
+    --color-bg-card: #1b1b1b;
     --color-text: #f0f0f0;
     --color-text-muted: #b0b0b0;
     --color-border: #3a3a3a;
     --color-accent: #e07a94;
+    --color-accent-contrast: #1a1a1a;
     --color-chip-bg: #262626;
     --color-chip-hot-bg: #3a2016;
     --color-chip-hot-text: #ffb088;
@@ -35,6 +67,8 @@
     --color-warning-bg: #3a2f00;
     --color-warning-border: #8a6d00;
     --color-warning-text: #ffd76a;
+    --color-banner-bg: #8a6d00;
+    --color-banner-text: #fff6d9;
   }
 }
 
@@ -57,7 +91,14 @@ body {
 main {
   max-width: var(--max-width);
   margin: 0 auto;
-  padding: 1rem;
+  padding: var(--space-4);
+}
+main:focus {
+  /* The skip link's target gets focus programmatically (tabindex="-1") --
+     no visible focus ring needed here since the user just activated a
+     link to get here; a ring would be noise, not information. Links and
+     other real interactive elements keep the browser's default ring. */
+  outline: none;
 }
 
 a {
@@ -68,6 +109,41 @@ h1,
 h2,
 h3 {
   line-height: 1.2;
+  font-weight: 700;
+}
+
+h1 {
+  font-size: var(--font-size-xl);
+  margin: 0 0 var(--space-3);
+}
+
+h2 {
+  font-size: var(--font-size-lg);
+  margin: var(--space-6) 0 var(--space-3);
+}
+
+h3 {
+  font-size: var(--font-size-md);
+  margin: 0 0 var(--space-2);
+}
+
+/* Numeric table/stat columns: right-aligned with tabular numerals so
+   digits line up vertically column to column, the standard treatment
+   for a table of numbers (see Last10Table.astro, Last10GamesTable.astro,
+   LeaderList.astro's .value). */
+table,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shared card surface -- leader lists, form lists, and a few player-page
+   sections all use this one visual container instead of each inventing
+   its own border/radius/padding. */
+.card {
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
 }
 
 .visually-hidden {
@@ -84,13 +160,15 @@ h3 {
   left: -9999px;
   top: 0;
   background: var(--color-accent);
-  color: #fff;
-  padding: 0.5rem 1rem;
+  color: var(--color-accent-contrast);
+  padding: var(--space-2) var(--space-4);
+  border-radius: 0 0 var(--radius-sm) 0;
+  font-weight: 600;
   z-index: 10;
 }
 .skip-link:focus {
-  left: 0.5rem;
-  top: 0.5rem;
+  left: 0;
+  top: 0;
 }
 
 details.caveat {
@@ -105,12 +183,16 @@ details.caveat summary {
 
 .chip {
   display: inline-block;
-  padding: 0.15rem 0.6rem;
+  padding: var(--space-1) var(--space-3);
   border-radius: 999px;
   background: var(--color-chip-bg);
-  font-size: 0.8rem;
+  font-size: var(--font-size-xs);
   font-weight: 600;
   white-space: nowrap;
+  /* Color is never the only signal: every chip's own text already names
+     the tag ("On fire (last 10)", not a bare dot), so a reader who can't
+     distinguish the hot/cold background tint still gets the same
+     information. */
 }
 .chip[data-tone="hot"] {
   background: var(--color-chip-hot-bg);
@@ -125,8 +207,106 @@ details.caveat summary {
   opacity: 0.8;
 }
 
+/* Percentile bar -- a plain horizontal fill from 0-100, used anywhere a
+   percentile needs a visual alongside its number (StatRow.astro,
+   StyleBars.astro). The number is always rendered too; the bar is a
+   supplement, never the only way the value is conveyed. */
+.percentile-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.percentile-bar-track {
+  flex: 1;
+  background: var(--color-chip-bg);
+  border-radius: 999px;
+  height: 0.5rem;
+  overflow: hidden;
+}
+.percentile-bar-fill {
+  background: var(--color-accent);
+  height: 100%;
+  border-radius: 999px;
+}
+.percentile-bar-value {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Precomputed fill widths, nearest 5, 0-100 -- see
+   lib/format/percentileTier.ts's percentileBarStep(). A dynamic
+   style="width: X%" attribute would be silently dropped by a browser
+   actually enforcing this site's CSP (style-src 'self', no
+   'unsafe-inline'); same-origin classes like these are unaffected by
+   that restriction and need no inline style or script at all. */
+.pbar-w-0 {
+  width: 0%;
+}
+.pbar-w-5 {
+  width: 5%;
+}
+.pbar-w-10 {
+  width: 10%;
+}
+.pbar-w-15 {
+  width: 15%;
+}
+.pbar-w-20 {
+  width: 20%;
+}
+.pbar-w-25 {
+  width: 25%;
+}
+.pbar-w-30 {
+  width: 30%;
+}
+.pbar-w-35 {
+  width: 35%;
+}
+.pbar-w-40 {
+  width: 40%;
+}
+.pbar-w-45 {
+  width: 45%;
+}
+.pbar-w-50 {
+  width: 50%;
+}
+.pbar-w-55 {
+  width: 55%;
+}
+.pbar-w-60 {
+  width: 60%;
+}
+.pbar-w-65 {
+  width: 65%;
+}
+.pbar-w-70 {
+  width: 70%;
+}
+.pbar-w-75 {
+  width: 75%;
+}
+.pbar-w-80 {
+  width: 80%;
+}
+.pbar-w-85 {
+  width: 85%;
+}
+.pbar-w-90 {
+  width: 90%;
+}
+.pbar-w-95 {
+  width: 95%;
+}
+.pbar-w-100 {
+  width: 100%;
+}
+
 @media (min-width: 40rem) {
   main {
-    padding: 2rem 1.5rem;
+    padding: var(--space-6) var(--space-5);
   }
 }

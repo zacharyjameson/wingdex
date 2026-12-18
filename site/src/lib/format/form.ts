@@ -8,7 +8,7 @@ import type { LabelsDoc } from "../../types/labels.js";
 // season scope: from his own career rate). The two scopes are genuinely
 // independent and are allowed to disagree -- a player can be "on fire"
 // this season (a career year) while "ice cold" the last 10 games (a
-// recent cold stretch off that career year). See README "Form tags".
+// recent cold stretch off that career year). See docs/METRICS.md "Form tags".
 //
 // Every FormEntry's `label` field already carries the short display text
 // when tag is non-null (resolved by the pipeline from config/labels.json).

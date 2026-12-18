@@ -10,8 +10,9 @@ let cache: LabelsDoc | null = null;
  * Loads + validates data/labels.json -- the only place the long-form "why
  * this label" text for form tags and style archetypes lives. The player
  * doc itself only ever carries the short label (e.g. "Defense first"), by
- * design (see README "Form/style display text lives in config/labels.json,
- * not in Python") -- so any page showing a style or form tag needs this
+ * design (see docs/METRICS.md "Form/style display text lives in
+ * config/labels.json, not in Python") -- so any page showing a style or
+ * form tag needs this
  * file too, not just the player doc.
  */
 export function loadLabels(): LabelsDoc {

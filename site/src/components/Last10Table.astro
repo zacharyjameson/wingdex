@@ -1,0 +1,88 @@
+---
+// Compact "Last 10 games (date range)" box-score comparison: two rows
+// (Last 10 / Season with Detroit), one column per stat -- plain counts,
+// no ranking or percentile here (see labels.last10_table.explainer).
+// Column set is role-dependent (SKATER_TOTALS_COLUMNS vs.
+// GOALIE_TOTALS_COLUMNS); the other role's fields are always null on
+// this player's doc, so they're simply never in the column list.
+import type { PlayerDoc } from "../types/player.js";
+import type { LabelsDoc } from "../types/labels.js";
+import { formatWindowDateRange } from "../lib/format/last10Window.js";
+import {
+  totalsColumnsFor,
+  formatStatValue,
+  lastNGamesHeading,
+  last10RowLabel,
+  columnLabel,
+} from "../lib/format/last10Totals.js";
+
+export interface Props {
+  player: PlayerDoc;
+  labels: LabelsDoc;
+}
+const { player, labels } = Astro.props;
+
+const columns = totalsColumnsFor(player.role);
+const dateRange = formatWindowDateRange(player.last10_window);
+const heading = lastNGamesHeading(player.last10_window, dateRange);
+const rowLabel = last10RowLabel(player.last10_window, labels.last10_table.row_labels.last10);
+---
+<section class="last10-table card" aria-labelledby="last10-heading">
+  <h2 id="last10-heading">{heading}</h2>
+  <p class="teach">{labels.last10_table.explainer}</p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col" class="row-label-col">&nbsp;</th>
+          {columns.map((key) => <th scope="col">{columnLabel(key, labels.last10_table.columns)}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">{rowLabel}</th>
+          {columns.map((key) => <td>{formatStatValue(key, player.last10_totals[key])}</td>)}
+        </tr>
+        <tr>
+          <th scope="row">{labels.last10_table.row_labels.season}</th>
+          {columns.map((key) => <td>{formatStatValue(key, player.season_totals_with_team[key])}</td>)}
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<style>
+  .last10-table h2 {
+    font-size: var(--font-size-md);
+    margin: 0 0 var(--space-2);
+  }
+  .teach {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    max-width: 38rem;
+    margin-top: 0;
+  }
+  .table-scroll {
+    overflow-x: auto;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: var(--font-size-sm);
+  }
+  th,
+  td {
+    padding: var(--space-2) var(--space-3);
+    text-align: right;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .row-label-col,
+  th[scope="row"] {
+    text-align: left;
+  }
+  th[scope="row"] {
+    font-weight: 600;
+  }
+</style>

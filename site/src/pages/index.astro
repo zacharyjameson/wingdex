@@ -1,17 +1,17 @@
 ---
 // Home page: team overview. Replaces the removed "projected lines of the
 // night" page (owner-approved 2026-12-17 -- see docs/ROADMAP.md and
-// README "Home page: team overview"). Computed ENTIRELY by the pipeline
+// docs/METRICS.md "Home page: team overview"). Computed ENTIRELY by the pipeline
 // into data/nhl/det/team_summary.json; this page does no stat logic of
 // its own -- only formatting (dates, TOI seconds -> MM:SS, save% ->
 // ".894") and linking. No other analysis appears on this page.
 import Layout from "../components/Layout.astro";
 import LeaderList from "../components/LeaderList.astro";
 import FormList from "../components/FormList.astro";
-import SampleDataBanner from "../components/SampleDataBanner.astro";
 import { loadTeamSummary } from "../lib/data/loadTeamSummary.js";
 import { loadLabels } from "../lib/data/loadLabels.js";
 import { formatToiPerGame, formatSavePct } from "../lib/format/toi.js";
+import { positionLabel } from "../lib/format/position.js";
 import type { LeaderListItem } from "../components/LeaderList.astro";
 import type { FormListItem } from "../components/FormList.astro";
 import type { FormHighlightEntry } from "../types/teamSummary.js";
@@ -19,8 +19,18 @@ import type { FormHighlightEntry } from "../types/teamSummary.js";
 const teamSummary = loadTeamSummary();
 const labels = loadLabels();
 
+// Per-list qualifying floor: a property of the WHOLE list (same minimum
+// applies to every row), so it's shown once in the list's own title
+// ("Points (min 10 GP)") rather than repeated on every row -- see
+// LeaderList.astro's secondaryNote, which is reserved for a per-row
+// detail that actually varies row to row (hits' per-game rate, save
+// percentage's shots faced).
 const minGP = teamSummary.min_games_played_for_leaders;
-const gpFloorNote = minGP !== null ? `min ${minGP} GP` : null;
+const gpFloorSuffix = minGP !== null ? ` (min ${minGP} GP)` : "";
+
+function titleWithFloor(title: string): string {
+  return `${title}${gpFloorSuffix}`;
+}
 
 function toLeaderItems(
   entries: { player_id: number; name: string; position: string; value: number; games_played: number }[],
@@ -29,33 +39,30 @@ function toLeaderItems(
   return entries.map((e) => ({
     playerId: e.player_id,
     name: e.name,
-    position: e.position,
+    position: positionLabel(e.position, labels),
     displayValue: formatValue(e.value),
-    note: gpFloorNote,
   }));
 }
 
-const pointsItems = toLeaderItems(teamSummary.leaders.points, (v) => String(v));
-const goalsItems = toLeaderItems(teamSummary.leaders.goals, (v) => String(v));
-const assistsItems = toLeaderItems(teamSummary.leaders.assists, (v) => String(v));
+const pointsItems = toLeaderItems(teamSummary.leaders.points, (v) => `${v} pts`);
+const goalsItems = toLeaderItems(teamSummary.leaders.goals, (v) => `${v} G`);
+const assistsItems = toLeaderItems(teamSummary.leaders.assists, (v) => `${v} A`);
 const iceTimeItems = toLeaderItems(teamSummary.leaders.ice_time, (v) => `${formatToiPerGame(v)}/gm`);
 const hitsItems: LeaderListItem[] = teamSummary.leaders.hits.map((e) => ({
   playerId: e.player_id,
   name: e.name,
-  position: e.position,
-  displayValue: String(e.value),
-  note: `${e.per_game ?? "—"}/gm` + (gpFloorNote ? `, ${gpFloorNote}` : ""),
+  position: positionLabel(e.position, labels),
+  displayValue: `${e.value} hits`,
+  secondaryNote: e.per_game !== null ? `${e.per_game}/gm` : null,
 }));
-const savePctFloorNote =
-  teamSummary.leaders.save_pct.min_shots_against !== null
-    ? `min ${teamSummary.leaders.save_pct.min_shots_against} shots against`
-    : null;
+const savePctMinShots = teamSummary.leaders.save_pct.min_shots_against;
+const savePctTitle = `Save percentage${savePctMinShots !== null ? ` (min ${savePctMinShots} shots against)` : ""}`;
 const savePctItems: LeaderListItem[] = teamSummary.leaders.save_pct.entries.map((e) => ({
   playerId: e.player_id,
   name: e.name,
-  position: e.position,
+  position: positionLabel(e.position, labels),
   displayValue: formatSavePct(e.value),
-  note: `${e.shots_against} shots faced`,
+  secondaryNote: `${e.shots_against} shots faced`,
 }));
 
 function toFormItems(entries: FormHighlightEntry[]): FormListItem[] {
@@ -64,7 +71,7 @@ function toFormItems(entries: FormHighlightEntry[]): FormListItem[] {
     return {
       playerId: e.player_id,
       name: e.name,
-      position: e.position,
+      position: positionLabel(e.position, labels),
       scopeLabel: e.scope === "last10" ? "last 10" : "season",
       tagLabel: tagText.label,
       tone: e.tag === "on_fire" ? "hot" : "cold",
@@ -77,10 +84,12 @@ const coolingOffItems = toFormItems(teamSummary.form.cooling_off);
 const standoutSeasonItems = toFormItems(teamSummary.form.standout_season);
 const downYearItems = toFormItems(teamSummary.form.down_year);
 ---
-<Layout title="Team overview" lastUpdated={teamSummary.generated_at}>
-  {teamSummary.data_source === "fixtures" && (
-    <SampleDataBanner text={labels.sample_data_banner.text} />
-  )}
+<Layout
+  title="Team overview"
+  lastUpdated={teamSummary.generated_at}
+  isSampleData={teamSummary.data_source === "fixtures"}
+  sampleDataText={labels.sample_data_banner.text}
+>
   <h1>Team overview</h1>
   <p class="teach">
     Season leaders and who's trending, for the {teamSummary.team} roster. Every number here is a straight
@@ -90,18 +99,20 @@ const downYearItems = toFormItems(teamSummary.form.down_year);
 
   <h2>Leaders</h2>
   <div class="leader-grid">
-    <LeaderList title="Points" items={pointsItems} emptyText="No qualifying players yet." />
-    <LeaderList title="Goals" items={goalsItems} emptyText="No qualifying players yet." />
-    <LeaderList title="Assists" items={assistsItems} emptyText="No qualifying players yet." />
-    <LeaderList title="Ice time (per game)" items={iceTimeItems} emptyText="No qualifying players yet." />
-    <LeaderList title="Hits" items={hitsItems} emptyText="No qualifying players yet." />
+    <LeaderList title={titleWithFloor("Points")} items={pointsItems} emptyText="No qualifying players yet." />
+    <LeaderList title={titleWithFloor("Goals")} items={goalsItems} emptyText="No qualifying players yet." />
+    <LeaderList title={titleWithFloor("Assists")} items={assistsItems} emptyText="No qualifying players yet." />
     <LeaderList
-      title="Save percentage"
+      title={titleWithFloor("Ice time (per game)")}
+      items={iceTimeItems}
+      emptyText="No qualifying players yet."
+    />
+    <LeaderList title={titleWithFloor("Hits")} items={hitsItems} emptyText="No qualifying players yet." />
+    <LeaderList
+      title={savePctTitle}
       items={savePctItems}
       emptyText={
-        savePctFloorNote
-          ? `No goalie has faced ${savePctFloorNote.replace("min ", "")} yet.`
-          : "No qualifying goalie yet."
+        savePctMinShots !== null ? `No goalie has faced ${savePctMinShots} shots against yet.` : "No qualifying goalie yet."
       }
     />
   </div>
@@ -121,15 +132,15 @@ const downYearItems = toFormItems(teamSummary.form.down_year);
 
 <style>
   .teach {
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
     color: var(--color-text-muted);
     max-width: 42rem;
   }
   .leader-grid,
   .form-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    gap: 1.25rem;
-    margin-bottom: 1.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: var(--space-4);
+    margin-bottom: var(--space-5);
   }
 </style>

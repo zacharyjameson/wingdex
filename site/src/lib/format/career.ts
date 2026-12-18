@@ -5,8 +5,8 @@ import type { CareerEntry } from "../../types/player.js";
 // PRIOR completed season -- a different question from the rolling trend
 // ("is this season unusual for him, over his whole career" vs. "has he
 // moved recently relative to his own season so far"). It is not
-// age-adjusted or era-adjusted (see README "A career baseline is not
-// age-adjusted...").
+// age-adjusted or era-adjusted (see docs/METRICS.md's "Known limitations"
+// note under "Season vs. career baseline").
 //
 // Every CareerEntry already carries a plain-language direction_label for
 // every status except `no_data` and `not_applicable` (see

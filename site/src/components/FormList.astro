@@ -23,7 +23,7 @@ export interface Props {
 }
 const { title, items, emptyText } = Astro.props;
 ---
-<section class="form-list">
+<section class="form-list card">
   <h3>{title}</h3>
   {
     items.length === 0 ? (
@@ -33,9 +33,9 @@ const { title, items, emptyText } = Astro.props;
         {items.map((item) => (
           <li>
             <a href={playerHref(item.playerId)}>
-              <span class="name">{item.name}</span>
-              <span class="pos">{item.position}</span>
-            </a>
+              <span class="name">{item.name}</span>{" "}
+              <span class="pos">({item.position})</span>
+            </a>{" "}
             <span class="chip" data-tone={item.tone}>
               {item.tagLabel} <span class="scope">({item.scopeLabel})</span>
             </span>
@@ -48,8 +48,8 @@ const { title, items, emptyText } = Astro.props;
 
 <style>
   .form-list h3 {
-    font-size: 0.95rem;
-    margin: 0 0 0.4rem;
+    font-size: var(--font-size-base);
+    margin: 0 0 var(--space-3);
   }
   .form-list ul {
     list-style: none;
@@ -58,19 +58,26 @@ const { title, items, emptyText } = Astro.props;
   }
   .form-list li {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.3rem 0;
+    gap: var(--space-2);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--color-border);
+  }
+  .form-list li:first-child {
+    border-top: none;
+    padding-top: 0;
   }
   .form-list a {
     text-decoration: none;
-    display: flex;
-    gap: 0.4rem;
-    align-items: baseline;
+    color: var(--color-text);
+  }
+  .form-list a:hover .name {
+    color: var(--color-accent);
   }
   .pos {
-    font-size: 0.75rem;
+    font-size: var(--font-size-xs);
     color: var(--color-text-muted);
   }
   .scope {

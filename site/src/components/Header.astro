@@ -1,0 +1,68 @@
+---
+// Site header, rendered on every page by Layout.astro, above the skip
+// link's target (#main) and the SAMPLE DATA banner. The site name links
+// home; nav links to Home and Players -- both go through lib/urls.ts so
+// they respect the configurable base path (WINGDEX_BASE_PATH /
+// astro.config.mjs's `base`) the same way every other internal link on
+// the site already does, rather than hardcoding "/".
+import { homeHref, playersIndexHref } from "../lib/urls.js";
+---
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="site-name" href={homeHref()}>wingdex</a>
+    <nav aria-label="Primary">
+      <ul>
+        <li><a href={homeHref()}>Home</a></li>
+        <li><a href={playersIndexHref()}>Players</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .site-header {
+    border-bottom: 1px solid var(--color-border);
+  }
+  .site-header-inner {
+    max-width: var(--max-width);
+    margin: 0 auto;
+    padding: 0.75rem 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+  }
+  .site-name {
+    font-weight: 700;
+    font-size: 1.1rem;
+    color: var(--color-text);
+    text-decoration: none;
+    letter-spacing: 0.01em;
+  }
+  .site-name:hover {
+    color: var(--color-accent);
+  }
+  nav ul {
+    display: flex;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    gap: 1.25rem;
+  }
+  nav a {
+    color: var(--color-text);
+    text-decoration: none;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+  nav a:hover {
+    color: var(--color-accent);
+  }
+
+  @media (min-width: 40rem) {
+    .site-header-inner {
+      padding: 0.85rem 1.5rem;
+    }
+  }
+</style>

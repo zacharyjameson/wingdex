@@ -1,0 +1,82 @@
+---
+// Game-by-game breakdown of the same rolling window Last10Table shows
+// as a comparison row: one row per game (date, opponent, home/away,
+// then that game's own numbers), oldest first -- matching
+// last10_window.start_date/end_date's own chronological convention.
+import type { PlayerDoc } from "../types/player.js";
+import type { LabelsDoc } from "../types/labels.js";
+import { gameColumnsFor, formatStatValue, columnLabel } from "../lib/format/last10Totals.js";
+import { formatDate } from "../lib/format/last10Window.js";
+
+export interface Props {
+  player: PlayerDoc;
+  labels: LabelsDoc;
+}
+const { player, labels } = Astro.props;
+
+const columns = gameColumnsFor(player.role);
+const games = player.last10_games;
+---
+{
+  games.length > 0 && (
+    <section class="last10-games card" aria-labelledby="last10-games-heading">
+      <h3 id="last10-games-heading">Game by game</h3>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{labels.last10_table.game_table_columns.date}</th>
+              <th scope="col">{labels.last10_table.game_table_columns.opponent}</th>
+              <th scope="col">{labels.last10_table.game_table_columns.home_away}</th>
+              {columns.map((key) => <th scope="col">{columnLabel(key, labels.last10_table.columns)}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {games.map((game) => (
+              <tr>
+                <td class="left">{formatDate(game.game_date)}</td>
+                <td class="left">{game.opponent ?? "—"}</td>
+                <td class="left">{game.home_away === "home" ? "Home" : game.home_away === "away" ? "Away" : "—"}</td>
+                {columns.map((key) => <td>{formatStatValue(key, game[key])}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+<style>
+  .last10-games {
+    margin-top: var(--space-4);
+  }
+  .last10-games h3 {
+    font-size: var(--font-size-base);
+    margin: 0 0 var(--space-2);
+  }
+  .table-scroll {
+    overflow-x: auto;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: var(--font-size-sm);
+  }
+  th,
+  td {
+    padding: var(--space-1) var(--space-2);
+    text-align: right;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--color-border);
+  }
+  th {
+    text-align: right;
+  }
+  th:nth-child(-n + 3) {
+    text-align: left;
+  }
+  td.left {
+    text-align: left;
+  }
+</style>

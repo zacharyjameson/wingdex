@@ -27,6 +27,23 @@ export function percentileTierLabel(percentile: number): string {
   return BELOW_LOWEST_TIER_LABEL;
 }
 
+/**
+ * Percentile -> the nearest 5, clamped to [0, 100] -- the bar-fill width
+ * for a percentile bar (StatRow.astro, StyleBars.astro). This site's CSP
+ * is `style-src 'self'` with no 'unsafe-inline' and no hash/nonce
+ * support for inline style ATTRIBUTES, so a dynamic `style="width: X%"`
+ * would be silently dropped by a browser actually enforcing that policy
+ * -- a real visual bug, not a theoretical one. Rounding to the nearest 5
+ * instead lets the bar use one of 21 precomputed, same-origin CSS
+ * classes (.pbar-w-0 .. .pbar-w-100 in global.css) -- no inline style,
+ * no JS. The EXACT percentile is still always shown as text next to the
+ * bar; this rounding only ever affects the bar's own visual width.
+ */
+export function percentileBarStep(percentile: number): number {
+  const clamped = Math.max(0, Math.min(100, percentile));
+  return Math.round(clamped / 5) * 5;
+}
+
 /** e.g. 83.3 -> "83rd" -- used alongside the tier label ("83rd pct, above average"). */
 export function ordinal(n: number): string {
   const rounded = Math.round(n);

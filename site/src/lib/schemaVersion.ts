@@ -17,8 +17,8 @@
 //
 // Bumped to 6 (2026-12-18): player-metrics and team-summary documents gained
 // a top-level data_source field ("live" | "fixtures") driving the "SAMPLE
-// DATA" banner -- see SampleDataBanner.astro and README "Sample data vs.
-// real data".
+// DATA" banner -- see SampleDataBanner.astro and docs/ARCHITECTURE.md
+// "Site data directory: real vs. sample".
 //
 // Bumped to 7 (2026-12-18): the career-baseline fetch moved from a broken
 // playerId filter to a name-filtered, isAggregate=true shape (see
@@ -33,4 +33,12 @@
 // silently wrong number, not a missing one. No template read
 // prior_seasons_count, so this is a schema/type change only, not a markup
 // change.
-export const SUPPORTED_SCHEMA_VERSION = 7;
+//
+// Bumped to 8 (2026-12-18): player-metrics documents gained three
+// top-level fields -- `last10_totals`/`season_totals_with_team` (plain
+// box-score sums over the rolling and season-with-team windows) and
+// `last10_games` (one entry per game in that same rolling window) --
+// for the new "Last 10 games" box-score table at the top of a player
+// page. See types/player.ts's TotalsEntry/GameEntry and
+// config/labels.json's `last10_table` display text.
+export const SUPPORTED_SCHEMA_VERSION = 8;

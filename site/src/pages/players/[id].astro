@@ -3,7 +3,8 @@ import Layout from "../../components/Layout.astro";
 import StatRow from "../../components/StatRow.astro";
 import StyleBars from "../../components/StyleBars.astro";
 import FormChip from "../../components/FormChip.astro";
-import SampleDataBanner from "../../components/SampleDataBanner.astro";
+import Last10Table from "../../components/Last10Table.astro";
+import Last10GamesTable from "../../components/Last10GamesTable.astro";
 import { loadPlayers } from "../../lib/data/loadPlayers.js";
 import { loadLabels } from "../../lib/data/loadLabels.js";
 import { describeMinSample } from "../../lib/format/minSample.js";
@@ -11,6 +12,7 @@ import { resolveFormChip } from "../../lib/format/form.js";
 import { resolveStyle } from "../../lib/format/style.js";
 import { describeLast10Window } from "../../lib/format/last10Window.js";
 import { perGameStatPairs, nonPerGameStats } from "../../lib/format/perGameStats.js";
+import { positionLabel } from "../../lib/format/position.js";
 
 export function getStaticPaths() {
   const players = loadPlayers();
@@ -38,14 +40,16 @@ const last10WindowText = describeLast10Window(player.last10_window);
 const perGamePairs = player.role === "skater" ? perGameStatPairs(player) : [];
 const otherStats = player.role === "skater" ? nonPerGameStats(player) : player.stats;
 ---
-<Layout title={player.name} lastUpdated={player.generated_at}>
-  {player.data_source === "fixtures" && (
-    <SampleDataBanner text={labels.sample_data_banner.text} />
-  )}
+<Layout
+  title={player.name}
+  lastUpdated={player.generated_at}
+  isSampleData={player.data_source === "fixtures"}
+  sampleDataText={labels.sample_data_banner.text}
+>
   <p class="back"><a href="../">← All players</a></p>
-  <h1>{player.name}</h1>
+  <h1>{player.name} </h1>
   <p class="meta">
-    {player.position} · {player.team}
+    ({positionLabel(player.position, labels)}) · {player.team}
     {player.multi_team_season && <span class="badge">traded this season</span>}
   </p>
   {teamNote && <p class="team-note">{teamNote}</p>}
@@ -58,6 +62,9 @@ const otherStats = player.role === "skater" ? nonPerGameStats(player) : player.s
       </p>
     )
   }
+
+  <Last10Table player={player} labels={labels} />
+  <Last10GamesTable player={player} labels={labels} />
 
   {
     hf && hfLast10 && hfSeason && (
@@ -79,7 +86,7 @@ const otherStats = player.role === "skater" ? nonPerGameStats(player) : player.s
     <strong>Last 10 games</strong> always means his own last up to 10 games with this team (never the team's
     last 10 games on the schedule, which could include games he missed) -- {last10WindowText}
   </p>
-  <div class="stats">
+  <div class="stats card">
     {perGamePairs.map(({ perGame, per60 }) => <StatRow stat={perGame} per60={per60} labels={labels} />)}
     {otherStats.map((stat) => <StatRow stat={stat} labels={labels} />)}
   </div>
@@ -101,39 +108,55 @@ const otherStats = player.role === "skater" ? nonPerGameStats(player) : player.s
 
 <style>
   .back {
-    margin-bottom: 0.5rem;
+    margin-bottom: var(--space-2);
+    font-size: var(--font-size-sm);
+  }
+  h1 {
+    margin-bottom: var(--space-1);
   }
   .meta {
     color: var(--color-text-muted);
+    margin: 0 0 var(--space-3);
   }
   .badge {
-    margin-left: 0.5rem;
-    font-size: 0.75rem;
+    margin-left: var(--space-2);
+    font-size: var(--font-size-xs);
     background: var(--color-chip-bg);
     border-radius: 999px;
-    padding: 0.1rem 0.5rem;
+    padding: 0.1rem var(--space-2);
   }
   .team-note,
   .insufficient-data {
-    font-size: 0.9rem;
-    padding: 0.6rem 0.8rem;
+    font-size: var(--font-size-sm);
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    margin: var(--space-3) 0;
+  }
+  .team-note {
     border: 1px solid var(--color-border);
-    border-radius: 6px;
-    margin: 0.5rem 0;
+    background: var(--color-bg-card);
+  }
+  .insufficient-data {
+    /* A real caution, not a decorative box: small-sample percentiles
+       below are suppressed until he clears the floor -- same warning
+       palette as the SAMPLE DATA banner's boxed-note tier. */
+    border: 1px solid var(--color-warning-border);
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
   }
   .headline-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: var(--space-2);
     align-items: center;
-    margin: 0.75rem 0;
+    margin: var(--space-4) 0;
   }
   .headline-label {
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
   }
   .teach {
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--color-text-muted);
     max-width: 38rem;
   }
