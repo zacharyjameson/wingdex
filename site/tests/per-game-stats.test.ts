@@ -23,8 +23,8 @@ function stat(key: string, overrides: Partial<StatEntry> = {}): StatEntry {
       direction_label: "no clear change",
     },
     form: {
-      last10: { status: "ok", tag: null, label: null },
-      season: { status: "ok", tag: null, label: null },
+      last10: { status: "ok", tag: null, label: null, basis: null },
+      season: { status: "ok", tag: null, label: null, basis: null },
     },
     career: {
       status: "ok",
@@ -111,6 +111,12 @@ function player(stats: StatEntry[]): PlayerDoc {
       },
     },
     headline_form: null,
+    streaks: {
+      status: "ok",
+      current_point_streak: { games: 0, goals: 0, assists: 0, points: 0, start_date: null },
+      longest_point_streak: { games: 0, start_date: null, end_date: null },
+      current_pointless_streak: { games: 0 },
+    },
   };
 }
 

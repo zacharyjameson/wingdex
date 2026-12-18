@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 9,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8485545,
@@ -102,12 +102,14 @@
         "last10": {
           "status": "no_data",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         },
         "season": {
           "status": "limited_sample",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         }
       },
       "career": {
@@ -143,12 +145,14 @@
         "last10": {
           "status": "no_data",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         },
         "season": {
           "status": "limited_sample",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         }
       },
       "career": {
@@ -196,12 +200,20 @@
     "last10": {
       "status": "no_data",
       "tag": null,
-      "label": null
+      "label": null,
+      "basis": null
     },
     "season": {
       "status": "limited_sample",
       "tag": null,
-      "label": null
+      "label": null,
+      "basis": null
     }
+  },
+  "streaks": {
+    "status": "not_applicable",
+    "current_point_streak": null,
+    "longest_point_streak": null,
+    "current_pointless_streak": null
   }
 }

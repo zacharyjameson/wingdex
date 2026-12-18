@@ -40,14 +40,32 @@ export interface ResolvedFormChip {
   description: string | null;
 }
 
+/** Phase A, point streaks: when an on_fire tag's `basis` is "streak" or
+ * "both" (metrics/form.py/streaks.py), the "why" text should say so
+ * concretely -- e.g. "On fire: 7-game point streak" -- rather than only
+ * the generic labels.json description. `currentPointStreakGames` is the
+ * player's own PlayerDoc.streaks.current_point_streak.games (pass null
+ * for a goalie, or when not known/relevant -- the suffix is simply
+ * omitted). Only ever applies at last10 scope (season form entries
+ * never carry a streak basis).
+ */
+function streakWhySuffix(form: FormEntry, currentPointStreakGames: number | null): string {
+  if (form.tag !== "on_fire") return "";
+  if (form.basis !== "streak" && form.basis !== "both") return "";
+  if (!currentPointStreakGames) return "";
+  return ` Also reflects an active ${currentPointStreakGames}-game point streak.`;
+}
+
 export function resolveFormChip(
   form: FormEntry,
   scope: "last10" | "season",
   labels: LabelsDoc,
+  currentPointStreakGames: number | null = null,
 ): ResolvedFormChip {
   if (form.tag) {
     const tagText = labels.form[scope][form.tag];
-    return { active: true, text: form.label ?? tagText.label, description: tagText.description };
+    const description = `${tagText.description}${streakWhySuffix(form, currentPointStreakGames)}`;
+    return { active: true, text: form.label ?? tagText.label, description };
   }
   if (form.status === "ok") {
     return { active: false, text: "no notable hot or cold form right now", description: null };

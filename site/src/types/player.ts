@@ -23,6 +23,13 @@ export interface FormEntry {
   status: FormStatus;
   tag: "on_fire" | "ice_cold" | null;
   label: string | null;
+  // last10 scope, on_fire tag only (Phase A, point streaks): which
+  // test(s) produced this tag -- "rate" (the pre-existing percentile +
+  // trend test), "streak" (a point streak alone cleared
+  // config/leagues.json's streak_form bar), or "both". Always null for
+  // ice_cold, for every season-scope FormEntry, and whenever tag is
+  // null. See data/schema/player_metrics.schema.json's form_entry.
+  basis: "rate" | "streak" | "both" | null;
 }
 
 export type StyleArchetype =
@@ -192,6 +199,39 @@ export interface HeadlineForm {
   season: FormEntry;
 }
 
+// Point streaks (Phase A): a pure count of consecutive games THIS
+// PLAYER APPEARED IN with at least one point, over every game he's
+// played with this team this season -- see
+// pipeline/wingdex_pipeline/metrics/streaks.py and docs/METRICS.md
+// "Point streaks." Always present for a skater (status "ok"); for a
+// goalie, status is "not_applicable" and every sub-block is null.
+export type StreaksStatus = "ok" | "not_applicable";
+
+export interface CurrentPointStreak {
+  games: number;
+  goals: number;
+  assists: number;
+  points: number;
+  start_date: string | null;
+}
+
+export interface LongestPointStreak {
+  games: number;
+  start_date: string | null;
+  end_date: string | null;
+}
+
+export interface CurrentPointlessStreak {
+  games: number;
+}
+
+export interface Streaks {
+  status: StreaksStatus;
+  current_point_streak: CurrentPointStreak | null;
+  longest_point_streak: LongestPointStreak | null;
+  current_pointless_streak: CurrentPointlessStreak | null;
+}
+
 export interface PlayerDoc {
   schema_version: number;
   league: string;
@@ -216,4 +256,5 @@ export interface PlayerDoc {
   stats: StatEntry[];
   style: { season: StyleEntry; last10: StyleEntry };
   headline_form: HeadlineForm | null;
+  streaks: Streaks;
 }

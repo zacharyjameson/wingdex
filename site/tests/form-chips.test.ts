@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const SAMPLE_DATA = path.resolve(fileURLToPath(new URL("../sample-data/", import.meta.url)));
 
 function form(overrides: Partial<FormEntry>): FormEntry {
-  return { status: "ok", tag: null, label: null, ...overrides };
+  return { status: "ok", tag: null, label: null, basis: null, ...overrides };
 }
 
 describe("resolveFormChip — the two scopes are independent and may disagree", () => {
@@ -55,5 +55,68 @@ describe("resolveFormChip — the two scopes are independent and may disagree", 
     const chip = resolveFormChip(form({ status: "career_baseline_unavailable", tag: null }), "season", labels);
     expect(chip.active).toBe(false);
     expect(chip.text).toBe("career data temporarily unavailable");
+  });
+});
+
+// Phase A, point streaks: an on_fire chip whose basis is "streak" or
+// "both" names the streak concretely in its description, instead of
+// only the generic labels.json text -- see
+// pipeline/wingdex_pipeline/metrics/form.py's basis field and
+// lib/format/form.ts's streakWhySuffix.
+describe("resolveFormChip — streak-aware 'why' text (basis field)", () => {
+  const originalDataDir = process.env.WINGDEX_DATA_DIR;
+  process.env.WINGDEX_DATA_DIR = SAMPLE_DATA;
+  _resetLabelsCacheForTests();
+  const labels = loadLabels();
+  process.env.WINGDEX_DATA_DIR = originalDataDir;
+
+  it("basis 'streak' appends the concrete streak length to the description", () => {
+    const chip = resolveFormChip(
+      form({ tag: "on_fire", label: "On fire (last 10)", basis: "streak" }),
+      "last10",
+      labels,
+      7,
+    );
+    expect(chip.description).toContain("active 7-game point streak");
+  });
+
+  it("basis 'both' also appends the streak sentence", () => {
+    const chip = resolveFormChip(
+      form({ tag: "on_fire", label: "On fire (last 10)", basis: "both" }),
+      "last10",
+      labels,
+      5,
+    );
+    expect(chip.description).toContain("active 5-game point streak");
+  });
+
+  it("basis 'rate' does not append a streak sentence, even if a streak count is passed", () => {
+    const chip = resolveFormChip(
+      form({ tag: "on_fire", label: "On fire (last 10)", basis: "rate" }),
+      "last10",
+      labels,
+      7,
+    );
+    expect(chip.description).not.toContain("point streak");
+  });
+
+  it("no streak count available (null) omits the sentence even with basis 'streak'", () => {
+    const chip = resolveFormChip(
+      form({ tag: "on_fire", label: "On fire (last 10)", basis: "streak" }),
+      "last10",
+      labels,
+      null,
+    );
+    expect(chip.description).not.toContain("point streak");
+  });
+
+  it("ice_cold never gets a streak sentence regardless of basis", () => {
+    const chip = resolveFormChip(
+      form({ tag: "ice_cold", label: "Cold season", basis: "rate" }),
+      "season",
+      labels,
+      7,
+    );
+    expect(chip.description).not.toContain("point streak");
   });
 });

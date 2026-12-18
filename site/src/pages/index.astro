@@ -12,6 +12,10 @@ import { loadTeamSummary } from "../lib/data/loadTeamSummary.js";
 import { loadLabels } from "../lib/data/loadLabels.js";
 import { formatToiPerGame, formatSavePct } from "../lib/format/toi.js";
 import { positionLabel } from "../lib/format/position.js";
+import {
+  activePointStreakDisplayValue,
+  activePointStreakSecondaryNote,
+} from "../lib/format/streaks.js";
 import type { LeaderListItem } from "../components/LeaderList.astro";
 import type { FormListItem } from "../components/FormList.astro";
 import type { FormHighlightEntry } from "../types/teamSummary.js";
@@ -83,6 +87,18 @@ const heatingUpItems = toFormItems(teamSummary.form.heating_up);
 const coolingOffItems = toFormItems(teamSummary.form.cooling_off);
 const standoutSeasonItems = toFormItems(teamSummary.form.standout_season);
 const downYearItems = toFormItems(teamSummary.form.down_year);
+
+// Active point streaks (Phase A): a direct read of team_summary.json's
+// already-sorted/floored active_point_streaks list -- no stat logic on
+// this page, same "no analysis on the home page" rule as every other
+// list here.
+const activeStreakItems: LeaderListItem[] = teamSummary.active_point_streaks.map((e) => ({
+  playerId: e.player_id,
+  name: e.name,
+  position: positionLabel(e.position, labels),
+  displayValue: activePointStreakDisplayValue(e),
+  secondaryNote: activePointStreakSecondaryNote(e),
+}));
 ---
 <Layout
   title="Team overview"
@@ -115,6 +131,15 @@ const downYearItems = toFormItems(teamSummary.form.down_year);
         savePctMinShots !== null ? `No goalie has faced ${savePctMinShots} shots against yet.` : "No qualifying goalie yet."
       }
     />
+  </div>
+
+  <h2>Active point streaks</h2>
+  <p class="teach">
+    A point streak is consecutive games a player APPEARED IN with at least one point -- a game he didn't
+    play in neither extends nor breaks it. Plain counts, no ranking.
+  </p>
+  <div class="leader-grid">
+    <LeaderList title="Current point streaks" items={activeStreakItems} emptyText="No one on a notable point streak right now." />
   </div>
 
   <h2>Who's trending</h2>

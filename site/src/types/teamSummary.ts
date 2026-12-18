@@ -60,6 +60,21 @@ export interface FormHighlights {
   down_year: FormHighlightEntry[];
 }
 
+// Phase A, point streaks: top 5 (or fewer) skaters by CURRENT point
+// streak length, floored at this league's streak_form.show_streak_min_games
+// -- a direct read of each player doc's already-computed
+// streaks.current_point_streak (pipeline/wingdex_pipeline/metrics/streaks.py).
+export interface ActivePointStreakEntry {
+  player_id: number;
+  name: string;
+  position: string;
+  games: number;
+  goals: number;
+  assists: number;
+  points: number;
+  start_date: string | null;
+}
+
 export interface TeamSummaryDoc {
   schema_version: number;
   league: string;
@@ -70,4 +85,5 @@ export interface TeamSummaryDoc {
   min_games_played_for_leaders: number | null;
   leaders: Leaders;
   form: FormHighlights;
+  active_point_streaks: ActivePointStreakEntry[];
 }

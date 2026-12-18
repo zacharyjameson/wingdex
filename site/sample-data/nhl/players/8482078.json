@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 9,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8482078,
@@ -102,12 +102,14 @@
         "last10": {
           "status": "insufficient_games",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         },
         "season": {
           "status": "insufficient_power",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         }
       },
       "career": {
@@ -143,12 +145,14 @@
         "last10": {
           "status": "insufficient_games",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         },
         "season": {
           "status": "insufficient_power",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         }
       },
       "career": {
@@ -184,12 +188,14 @@
         "last10": {
           "status": "insufficient_games",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         },
         "season": {
           "status": "ok",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         }
       },
       "career": {
@@ -225,12 +231,14 @@
         "last10": {
           "status": "insufficient_games",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         },
         "season": {
           "status": "ok",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         }
       },
       "career": {
@@ -266,12 +274,14 @@
         "last10": {
           "status": "insufficient_games",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         },
         "season": {
           "status": "insufficient_power",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         }
       },
       "career": {
@@ -307,12 +317,14 @@
         "last10": {
           "status": "insufficient_games",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         },
         "season": {
           "status": "insufficient_power",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         }
       },
       "career": {
@@ -348,12 +360,14 @@
         "last10": {
           "status": "insufficient_games",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         },
         "season": {
           "status": "insufficient_power",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         }
       },
       "career": {
@@ -389,12 +403,14 @@
         "last10": {
           "status": "insufficient_games",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         },
         "season": {
           "status": "insufficient_power",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         }
       },
       "career": {
@@ -430,12 +446,14 @@
         "last10": {
           "status": "not_applicable",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         },
         "season": {
           "status": "not_applicable",
           "tag": null,
-          "label": null
+          "label": null,
+          "basis": null
         }
       },
       "career": {
@@ -483,12 +501,32 @@
     "last10": {
       "status": "insufficient_games",
       "tag": null,
-      "label": null
+      "label": null,
+      "basis": null
     },
     "season": {
       "status": "insufficient_power",
       "tag": null,
-      "label": null
+      "label": null,
+      "basis": null
+    }
+  },
+  "streaks": {
+    "status": "ok",
+    "current_point_streak": {
+      "games": 0,
+      "goals": 0,
+      "assists": 0,
+      "points": 0,
+      "start_date": null
+    },
+    "longest_point_streak": {
+      "games": 0,
+      "start_date": null,
+      "end_date": null
+    },
+    "current_pointless_streak": {
+      "games": 1
     }
   }
 }

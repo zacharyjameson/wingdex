@@ -41,4 +41,13 @@
 // for the new "Last 10 games" box-score table at the top of a player
 // page. See types/player.ts's TotalsEntry/GameEntry and
 // config/labels.json's `last10_table` display text.
-export const SUPPORTED_SCHEMA_VERSION = 8;
+//
+// Bumped to 9 (Phase A, point streaks): player-metrics documents gain a
+// top-level `streaks` field (types/player.ts's Streaks) and every
+// FormEntry (a stat's form.last10/form.season, and headline_form's
+// last10/season) gains a `basis` field ("rate" | "streak" | "both" |
+// null) -- see metrics/streaks.py and metrics/form.py. team-summary
+// documents gain a top-level `active_point_streaks` field
+// (types/teamSummary.ts's ActivePointStreakEntry), and each
+// form_highlight entry gains `basis`/`streak_games`.
+export const SUPPORTED_SCHEMA_VERSION = 9;

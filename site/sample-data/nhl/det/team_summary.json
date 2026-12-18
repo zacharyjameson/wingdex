@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 9,
   "league": "nhl",
   "team": "DET",
   "season": "20262027",
@@ -216,5 +216,6 @@
     "cooling_off": [],
     "standout_season": [],
     "down_year": []
-  }
+  },
+  "active_point_streaks": []
 }

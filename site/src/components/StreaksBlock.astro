@@ -1,0 +1,73 @@
+---
+// Point streaks (Phase A): plain-text facts in the existing theme, right
+// under the last-10 box-score table -- current point streak (games and
+// G/A/P), longest this season, and a plain "games without a point" note
+// when he's currently pointless. No ranking, no percentile, no noise
+// gating -- a streak is a plain count, not a rate (see
+// pipeline/wingdex_pipeline/metrics/streaks.py and docs/METRICS.md
+// "Point streaks"). Never rendered for a goalie (streaks.status is
+// "not_applicable" there) -- the caller ([id].astro) only renders this
+// for role === "skater".
+import type { Streaks } from "../types/player.js";
+import {
+  describeCurrentPointlessStreak,
+  describeCurrentPointStreak,
+  describeLongestPointStreak,
+} from "../lib/format/streaks.js";
+
+export interface Props {
+  streaks: Streaks;
+}
+const { streaks } = Astro.props;
+
+if (streaks.status !== "ok") {
+  throw new Error("StreaksBlock: only call this for a skater (streaks.status === 'ok')");
+}
+const current = streaks.current_point_streak!;
+const longest = streaks.longest_point_streak!;
+const pointless = streaks.current_pointless_streak!;
+
+const currentText = describeCurrentPointStreak(current);
+const longestText = describeLongestPointStreak(longest);
+const pointlessText = describeCurrentPointlessStreak(pointless);
+---
+<section class="streaks card" aria-labelledby="streaks-heading">
+  <h2 id="streaks-heading">Point streaks</h2>
+  <p class="teach">
+    A point streak is consecutive games he APPEARED IN with at least one point -- a game he didn't play in
+    neither extends nor breaks it. Plain counts, same as the box score above: no ranking, no percentile, no
+    noise gating.
+  </p>
+  <ul>
+    <li><strong>Current:</strong> {currentText}</li>
+    <li><strong>Longest this season:</strong> {longestText}</li>
+    {pointlessText && <li>{pointlessText}</li>}
+  </ul>
+</section>
+
+<style>
+  .streaks h2 {
+    font-size: var(--font-size-md);
+    margin: 0 0 var(--space-2);
+  }
+  .teach {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    max-width: 38rem;
+    margin-top: 0;
+  }
+  .streaks ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .streaks li {
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--color-border);
+    font-size: var(--font-size-sm);
+  }
+  .streaks li:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+</style>

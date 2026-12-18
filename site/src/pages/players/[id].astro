@@ -5,6 +5,7 @@ import StyleBars from "../../components/StyleBars.astro";
 import FormChip from "../../components/FormChip.astro";
 import Last10Table from "../../components/Last10Table.astro";
 import Last10GamesTable from "../../components/Last10GamesTable.astro";
+import StreaksBlock from "../../components/StreaksBlock.astro";
 import { loadPlayers } from "../../lib/data/loadPlayers.js";
 import { loadLabels } from "../../lib/data/loadLabels.js";
 import { describeMinSample } from "../../lib/format/minSample.js";
@@ -25,8 +26,11 @@ export function getStaticPaths() {
 const { player } = Astro.props;
 const labels = loadLabels();
 
+const currentStreakGames =
+  player.streaks.status === "ok" ? player.streaks.current_point_streak!.games : null;
+
 const hf = player.headline_form;
-const hfLast10 = hf ? resolveFormChip(hf.last10, "last10", labels) : null;
+const hfLast10 = hf ? resolveFormChip(hf.last10, "last10", labels, currentStreakGames) : null;
 const hfSeason = hf ? resolveFormChip(hf.season, "season", labels) : null;
 
 const seasonStyle = resolveStyle(player.style.season, labels);
@@ -64,6 +68,7 @@ const otherStats = player.role === "skater" ? nonPerGameStats(player) : player.s
   }
 
   <Last10Table player={player} labels={labels} />
+  {player.role === "skater" && <StreaksBlock streaks={player.streaks} />}
   <Last10GamesTable player={player} labels={labels} />
 
   {
