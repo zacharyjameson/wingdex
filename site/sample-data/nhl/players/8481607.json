@@ -1,5 +1,5 @@
 {
-  "schema_version": 5,
+  "schema_version": 7,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8481607,
@@ -23,7 +23,8 @@
     "end_date": "2026-12-12",
     "is_full_window": false
   },
-  "generated_at": "2026-12-17T19:39:21+00:00",
+  "data_source": "fixtures",
+  "generated_at": "2026-12-17T21:47:17+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -61,10 +62,9 @@
         "direction": null,
         "direction_label": "too few events to compare to his career",
         "reason": "season_thin",
-        "career_value": 0.14,
+        "career_value": 0.152,
         "season_value_for_comparison": 2.0,
-        "prior_seasons_count": 2,
-        "prior_games": 143
+        "prior_games": 165
       }
     },
     {
@@ -103,10 +103,9 @@
         "direction": null,
         "direction_label": "too few events to compare to his career",
         "reason": "season_thin",
-        "career_value": 0.521,
+        "career_value": 0.559,
         "season_value_for_comparison": 6.128,
-        "prior_seasons_count": 2,
-        "prior_games": 143
+        "prior_games": 165
       }
     },
     {
@@ -145,10 +144,9 @@
         "direction": null,
         "direction_label": "too few events to compare to his career",
         "reason": "season_thin",
-        "career_value": 0.762,
+        "career_value": 0.83,
         "season_value_for_comparison": 0.0,
-        "prior_seasons_count": 2,
-        "prior_games": 143
+        "prior_games": 165
       }
     },
     {
@@ -187,10 +185,9 @@
         "direction": null,
         "direction_label": "too few events to compare to his career",
         "reason": "season_thin",
-        "career_value": 2.837,
+        "career_value": 3.064,
         "season_value_for_comparison": 0.0,
-        "prior_seasons_count": 2,
-        "prior_games": 143
+        "prior_games": 165
       }
     },
     {
@@ -229,10 +226,9 @@
         "direction": null,
         "direction_label": "too few events to compare to his career",
         "reason": "season_thin",
-        "career_value": 0.881,
+        "career_value": 0.818,
         "season_value_for_comparison": 0.0,
-        "prior_seasons_count": 2,
-        "prior_games": 143
+        "prior_games": 165
       }
     },
     {
@@ -271,10 +267,9 @@
         "direction": null,
         "direction_label": "too few events to compare to his career",
         "reason": "season_thin",
-        "career_value": 3.28,
+        "career_value": 3.02,
         "season_value_for_comparison": 0.0,
-        "prior_seasons_count": 2,
-        "prior_games": 143
+        "prior_games": 165
       }
     },
     {
@@ -313,10 +308,9 @@
         "direction": null,
         "direction_label": "too few events to compare to his career",
         "reason": "season_thin",
-        "career_value": 1.231,
+        "career_value": 1.164,
         "season_value_for_comparison": 0.0,
-        "prior_seasons_count": 2,
-        "prior_games": 143
+        "prior_games": 165
       }
     },
     {
@@ -355,10 +349,9 @@
         "direction": null,
         "direction_label": "too few events to compare to his career",
         "reason": "season_thin",
-        "career_value": 4.581,
+        "career_value": 4.295,
         "season_value_for_comparison": 0.0,
-        "prior_seasons_count": 2,
-        "prior_games": 143
+        "prior_games": 165
       }
     },
     {
@@ -399,8 +392,7 @@
         "reason": null,
         "career_value": null,
         "season_value_for_comparison": -1,
-        "prior_seasons_count": 2,
-        "prior_games": 143
+        "prior_games": 165
       }
     }
   ],

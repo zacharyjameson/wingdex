@@ -91,7 +91,11 @@ export interface CareerEntry {
   reason: CareerThinReason;
   career_value: number | null;
   season_value_for_comparison: number | null;
-  prior_seasons_count: number;
+  // No prior_seasons_count (removed in schema_version 7): the
+  // isAggregate=true career fetch collapses every prior season into
+  // one row server-side, so the number of distinct seasons played is
+  // no longer visible -- see docs/DATA-SOURCES.md 1.9.3. prior_games
+  // is the real, directly-summed sample size to show instead.
   prior_games: number;
 }
 
@@ -127,6 +131,13 @@ export interface Last10Window {
   is_full_window: boolean;
 }
 
+// "fixtures" means this document was built from the committed dev/test
+// fixtures (pipeline/tests/fixtures/nhl/), not a real live NHL API call
+// -- the site shows a "SAMPLE DATA, not real stats" banner whenever it
+// sees this, driven by data rather than guessed from which directory
+// happened to be read. Shared with teamSummary.ts's TeamSummaryDoc.
+export type DataSource = "live" | "fixtures";
+
 export interface HeadlineForm {
   stat_key: string;
   stat_label: string;
@@ -150,6 +161,7 @@ export interface PlayerDoc {
   meets_min_sample: boolean;
   min_sample: MinSample;
   last10_window: Last10Window;
+  data_source: DataSource;
   generated_at: string;
   stats: StatEntry[];
   style: { season: StyleEntry; last10: StyleEntry };

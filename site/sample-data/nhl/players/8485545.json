@@ -1,5 +1,5 @@
 {
-  "schema_version": 5,
+  "schema_version": 7,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8485545,
@@ -23,7 +23,8 @@
     "end_date": "2026-12-12",
     "is_full_window": false
   },
-  "generated_at": "2026-12-17T19:39:21+00:00",
+  "data_source": "fixtures",
+  "generated_at": "2026-12-17T21:47:17+00:00",
   "stats": [
     {
       "key": "save_pct",
@@ -57,14 +58,13 @@
         }
       },
       "career": {
-        "status": "no_prior_seasons",
+        "status": "not_enough_career_data",
         "direction": null,
-        "direction_label": "no prior NHL seasons",
+        "direction_label": "not enough career data yet",
         "reason": null,
-        "career_value": null,
+        "career_value": 0.942,
         "season_value_for_comparison": 1.0,
-        "prior_seasons_count": 0,
-        "prior_games": 0
+        "prior_games": 4
       }
     },
     {
@@ -99,14 +99,13 @@
         }
       },
       "career": {
-        "status": "no_prior_seasons",
+        "status": "not_enough_career_data",
         "direction": null,
-        "direction_label": "no prior NHL seasons",
+        "direction_label": "not enough career data yet",
         "reason": null,
-        "career_value": null,
+        "career_value": 1.472,
         "season_value_for_comparison": 0.0,
-        "prior_seasons_count": 0,
-        "prior_games": 0
+        "prior_games": 4
       }
     }
   ],

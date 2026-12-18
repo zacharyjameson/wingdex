@@ -57,6 +57,7 @@ function player(stats: StatEntry[]): PlayerDoc {
     meets_min_sample: true,
     min_sample: { metric: "skater_toi_seconds", threshold: 9000, actual: 20000 },
     last10_window: { games_count: 10, start_date: "2026-11-01", end_date: "2026-12-01", is_full_window: true },
+    data_source: "live",
     generated_at: "2026-12-17T00:00:00Z",
     stats,
     style: {

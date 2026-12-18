@@ -23,6 +23,7 @@
     "end_date": "2026-12-12",
     "is_full_window": false
   },
+  "data_source": "fixtures",
   "generated_at": "2026-12-17T16:14:01+00:00",
   "stats": [
     {
@@ -63,7 +64,6 @@
         "reason": "season_thin",
         "career_value": 1.629,
         "season_value_for_comparison": 0.0,
-        "prior_seasons_count": 7,
         "prior_games": 306
       }
     },
@@ -105,7 +105,6 @@
         "reason": "season_thin",
         "career_value": 5.799,
         "season_value_for_comparison": 0.0,
-        "prior_seasons_count": 7,
         "prior_games": 306
       }
     },
@@ -147,7 +146,6 @@
         "reason": "season_thin",
         "career_value": 3.57,
         "season_value_for_comparison": 9.651,
-        "prior_seasons_count": 7,
         "prior_games": 306
       }
     },
@@ -189,7 +187,6 @@
         "reason": "season_thin",
         "career_value": 2.193,
         "season_value_for_comparison": 9.651,
-        "prior_seasons_count": 7,
         "prior_games": 306
       }
     },
@@ -231,7 +228,6 @@
         "reason": null,
         "career_value": null,
         "season_value_for_comparison": -1,
-        "prior_seasons_count": 7,
         "prior_games": 306
       }
     }

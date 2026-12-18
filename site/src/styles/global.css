@@ -14,6 +14,9 @@
   --color-chip-hot-text: #7a2e04;
   --color-chip-cold-bg: #e2eefb;
   --color-chip-cold-text: #0b3d66;
+  --color-warning-bg: #fff6d9;
+  --color-warning-border: #c99a00;
+  --color-warning-text: #5c4600;
   --max-width: 52rem;
 }
 
@@ -29,6 +32,9 @@
     --color-chip-hot-text: #ffb088;
     --color-chip-cold-bg: #16293a;
     --color-chip-cold-text: #9cc7ec;
+    --color-warning-bg: #3a2f00;
+    --color-warning-border: #8a6d00;
+    --color-warning-text: #ffd76a;
   }
 }
 

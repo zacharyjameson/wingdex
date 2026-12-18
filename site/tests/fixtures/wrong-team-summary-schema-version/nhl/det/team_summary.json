@@ -3,7 +3,8 @@
   "league": "nhl",
   "team": "DET",
   "season": "20262027",
-  "generated_at": "2026-12-17T19:39:22+00:00",
+  "data_source": "fixtures",
+  "generated_at": "2026-12-17T20:20:15+00:00",
   "min_games_played_for_leaders": 10,
   "leaders": {
     "points": [

@@ -3,6 +3,7 @@ import Layout from "../../components/Layout.astro";
 import StatRow from "../../components/StatRow.astro";
 import StyleBars from "../../components/StyleBars.astro";
 import FormChip from "../../components/FormChip.astro";
+import SampleDataBanner from "../../components/SampleDataBanner.astro";
 import { loadPlayers } from "../../lib/data/loadPlayers.js";
 import { loadLabels } from "../../lib/data/loadLabels.js";
 import { describeMinSample } from "../../lib/format/minSample.js";
@@ -38,6 +39,9 @@ const perGamePairs = player.role === "skater" ? perGameStatPairs(player) : [];
 const otherStats = player.role === "skater" ? nonPerGameStats(player) : player.stats;
 ---
 <Layout title={player.name} lastUpdated={player.generated_at}>
+  {player.data_source === "fixtures" && (
+    <SampleDataBanner text={labels.sample_data_banner.text} />
+  )}
   <p class="back"><a href="../">← All players</a></p>
   <h1>{player.name}</h1>
   <p class="meta">

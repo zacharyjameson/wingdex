@@ -2,6 +2,8 @@
 // data/<league>/<team>/team_summary.json). Added 2026-12-17, replacing
 // the removed lines.yml/LinesDoc -- see lib/data/loadTeamSummary.ts.
 
+import type { DataSource } from "./player.js";
+
 export interface SkaterLeaderEntry {
   player_id: number;
   name: string;
@@ -63,6 +65,7 @@ export interface TeamSummaryDoc {
   league: string;
   team: string;
   season: string;
+  data_source: DataSource;
   generated_at: string;
   min_games_played_for_leaders: number | null;
   leaders: Leaders;

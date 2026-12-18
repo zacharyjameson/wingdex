@@ -1,0 +1,28 @@
+---
+// Shown on every page whenever that page's own data carries
+// data_source="fixtures" (see types/player.ts's DataSource, written by
+// the pipeline from its own --source flag -- never guessed by the site
+// from which directory it happened to read, see README "Sample data vs.
+// real data"). Text is config-driven (config/labels.json
+// sample_data_banner.text), not hardcoded here, same convention as
+// every other display string in this codebase.
+export interface Props {
+  text: string;
+}
+const { text } = Astro.props;
+---
+
+<p class="sample-data-banner" role="note">{text}</p>
+
+<style>
+  .sample-data-banner {
+    margin: 0 0 1.25rem 0;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--color-warning-border);
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+</style>

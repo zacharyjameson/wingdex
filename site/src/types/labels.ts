@@ -18,9 +18,14 @@ export interface HomeText {
   no_flags_text: string;
 }
 
+export interface SampleDataBannerText {
+  text: string;
+}
+
 export interface LabelsDoc {
   per60_detail: Per60DetailText;
   home: HomeText;
+  sample_data_banner: SampleDataBannerText;
   headline: {
     points_per_60: TagText;
     save_pct: TagText;

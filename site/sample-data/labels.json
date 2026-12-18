@@ -7,6 +7,9 @@
   "home": {
     "no_flags_text": "No one is flagged right now."
   },
+  "sample_data_banner": {
+    "text": "SAMPLE DATA, not real stats -- this page was built from a small, trimmed dev/test dataset (pipeline/tests/fixtures/nhl/), not a live pull from the NHL. Numbers here are real-but-tiny snapshots from a handful of players and one game, meant for testing, not analysis."
+  },
   "headline": {
     "points_per_60": {
       "label": "Scoring form",

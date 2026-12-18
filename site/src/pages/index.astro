@@ -8,6 +8,7 @@
 import Layout from "../components/Layout.astro";
 import LeaderList from "../components/LeaderList.astro";
 import FormList from "../components/FormList.astro";
+import SampleDataBanner from "../components/SampleDataBanner.astro";
 import { loadTeamSummary } from "../lib/data/loadTeamSummary.js";
 import { loadLabels } from "../lib/data/loadLabels.js";
 import { formatToiPerGame, formatSavePct } from "../lib/format/toi.js";
@@ -77,6 +78,9 @@ const standoutSeasonItems = toFormItems(teamSummary.form.standout_season);
 const downYearItems = toFormItems(teamSummary.form.down_year);
 ---
 <Layout title="Team overview" lastUpdated={teamSummary.generated_at}>
+  {teamSummary.data_source === "fixtures" && (
+    <SampleDataBanner text={labels.sample_data_banner.text} />
+  )}
   <h1>Team overview</h1>
   <p class="teach">
     Season leaders and who's trending, for the {teamSummary.team} roster. Every number here is a straight

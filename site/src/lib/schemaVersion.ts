@@ -14,4 +14,23 @@
 // Renamed from SUPPORTED_PLAYER_SCHEMA_VERSION (2026-12-17, team_summary.json
 // added) since this is one shared counter for the whole pipeline contract,
 // not just player docs -- see schema_version.py's own docstring.
-export const SUPPORTED_SCHEMA_VERSION = 5;
+//
+// Bumped to 6 (2026-12-18): player-metrics and team-summary documents gained
+// a top-level data_source field ("live" | "fixtures") driving the "SAMPLE
+// DATA" banner -- see SampleDataBanner.astro and README "Sample data vs.
+// real data".
+//
+// Bumped to 7 (2026-12-18): the career-baseline fetch moved from a broken
+// playerId filter to a name-filtered, isAggregate=true shape (see
+// docs/DATA-SOURCES.md 1.9.3) that collapses every prior season into one
+// row server-side. Two consequences for what this site reads: a career
+// baseline's prior_seasons_included is now a [season_lo, season_hi] query
+// bound, not an enumerated season list (not read by this site directly,
+// but it's where the next field's removal comes from); and
+// CareerEntry.prior_seasons_count was removed entirely (types/player.ts) --
+// a count derived from that enumerated list no longer means anything once
+// the list is just a 2-element bound, so showing it would have been a
+// silently wrong number, not a missing one. No template read
+// prior_seasons_count, so this is a schema/type change only, not a markup
+// change.
+export const SUPPORTED_SCHEMA_VERSION = 7;

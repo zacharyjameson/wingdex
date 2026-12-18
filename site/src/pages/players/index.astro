@@ -1,12 +1,19 @@
 ---
 import Layout from "../../components/Layout.astro";
+import SampleDataBanner from "../../components/SampleDataBanner.astro";
 import { loadPlayers } from "../../lib/data/loadPlayers.js";
+import { loadLabels } from "../../lib/data/loadLabels.js";
 import { latestGeneratedAt } from "../../lib/format/lastUpdated.js";
 import { playerHref } from "../../lib/urls.js";
 import type { PositionGroup } from "../../types/player.js";
 
 const players = loadPlayers();
+const labels = loadLabels();
 const lastUpdated = latestGeneratedAt(players);
+// All players loaded in one build share the same pipeline run, so the
+// same data_source -- no per-player disagreement is possible. An empty
+// roster (no players at all) has nothing to flag either way.
+const isSampleData = players.some((p) => p.data_source === "fixtures");
 
 const GROUPS: Array<{ key: PositionGroup; label: string }> = [
   { key: "forward", label: "Forwards" },
@@ -15,6 +22,7 @@ const GROUPS: Array<{ key: PositionGroup; label: string }> = [
 ];
 ---
 <Layout title="Players" lastUpdated={lastUpdated}>
+  {isSampleData && <SampleDataBanner text={labels.sample_data_banner.text} />}
   <h1>Players</h1>
   {
     GROUPS.map(({ key, label }) => {
