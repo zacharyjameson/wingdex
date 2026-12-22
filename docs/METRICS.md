@@ -796,14 +796,17 @@ the explanation.
   start showing up in the home page's "Active point streaks" list, not
   when "On fire" can fire.
 
-  **PWHL's `streak_form` values are set now** (`show_streak_min_games`
-  2, `on_fire_min_streak_games` 1, `require_multipoint_game_in_streak`
-  true) but not wired into any PWHL pipeline yet -- see "Open items."
-  PWHL has no per-game skater ice time, so it has no rate-based form
-  test at all; streak-based "On fire" is the *only* form signal that
-  league will ever have for skaters, which is why its bar requires an
-  actual multi-point game rather than just any 1-game streak (almost
-  every played game would otherwise qualify).
+  **PWHL's `streak_form` values** (`show_streak_min_games` 2,
+  `on_fire_min_streak_games` 1, `require_multipoint_game_in_streak`
+  true) are wired into the PWHL pipeline and live. PWHL now has real
+  per-game skater ice time too (a separate `gameshifts` fetch added
+  2026-12-22 -- see `docs/DATA-SOURCES.md` 2.11), so it also gets the
+  same rate-based last10-vs-season form test NHL has -- the streak test
+  is a *second*, independent path to an "On fire" tag for PWHL, not the
+  only one anymore. Its bar still requires an actual multi-point game
+  rather than just any 1-game streak (almost every played game would
+  otherwise qualify) -- that reasoning didn't depend on being the only
+  signal, so it's unchanged.
 
   **Home page: "Active point streaks."** A top-5 list (current streak
   length, name, position, G/A/P), read straight from

@@ -1,0 +1,257 @@
+{
+  "schema_version": 11,
+  "league": "pwhl",
+  "season": "11",
+  "player_id": 408,
+  "name": "Andrea Br\u00e4ndli",
+  "team": "DET",
+  "position": "G",
+  "position_group": "goalie",
+  "role": "goalie",
+  "multi_team_season": false,
+  "games_played_season_all_teams": 3,
+  "games_played_with_team": 3,
+  "meets_min_sample": false,
+  "min_sample": {
+    "metric": "goalie_shots_against",
+    "threshold": 250,
+    "actual": 81
+  },
+  "last10_window": {
+    "games_count": 3,
+    "start_date": "2026-12-06",
+    "end_date": "2026-12-19",
+    "is_full_window": true
+  },
+  "last10_totals": {
+    "games": 3,
+    "goals": null,
+    "assists": null,
+    "points": null,
+    "shots": null,
+    "hits": null,
+    "blocked_shots": null,
+    "plus_minus": null,
+    "pim": null,
+    "avg_toi_seconds": 3673.7,
+    "shots_against": 81,
+    "saves": 73,
+    "goals_against": 8,
+    "save_pct": 0.901
+  },
+  "season_totals_with_team": {
+    "games": 3,
+    "goals": null,
+    "assists": null,
+    "points": null,
+    "shots": null,
+    "hits": null,
+    "blocked_shots": null,
+    "plus_minus": null,
+    "pim": null,
+    "avg_toi_seconds": 3673.7,
+    "shots_against": 81,
+    "saves": 73,
+    "goals_against": 8,
+    "save_pct": 0.901
+  },
+  "last10_games": [
+    {
+      "game_id": 370,
+      "game_date": "2026-12-06",
+      "opponent": "VGS",
+      "home_away": "away",
+      "goals": null,
+      "assists": null,
+      "points": null,
+      "shots": null,
+      "hits": null,
+      "blocked_shots": null,
+      "plus_minus": null,
+      "pim": null,
+      "toi_seconds": 3821,
+      "shots_against": 33,
+      "saves": 28,
+      "goals_against": 5,
+      "save_pct": 0.8484848484848485
+    },
+    {
+      "game_id": 373,
+      "game_date": "2026-12-12",
+      "opponent": "NY",
+      "home_away": "home",
+      "goals": null,
+      "assists": null,
+      "points": null,
+      "shots": null,
+      "hits": null,
+      "blocked_shots": null,
+      "plus_minus": null,
+      "pim": null,
+      "toi_seconds": 3600,
+      "shots_against": 19,
+      "saves": 17,
+      "goals_against": 2,
+      "save_pct": 0.8947368421052632
+    },
+    {
+      "game_id": 386,
+      "game_date": "2026-12-19",
+      "opponent": "VAN",
+      "home_away": "home",
+      "goals": null,
+      "assists": null,
+      "points": null,
+      "shots": null,
+      "hits": null,
+      "blocked_shots": null,
+      "plus_minus": null,
+      "pim": null,
+      "toi_seconds": 3600,
+      "shots_against": 29,
+      "saves": 28,
+      "goals_against": 1,
+      "save_pct": 0.9655172413793104
+    }
+  ],
+  "data_source": "live",
+  "generated_at": "2026-12-22T16:57:49+00:00",
+  "stats": [
+    {
+      "key": "save_pct",
+      "label": "Save percentage",
+      "category": "goaltending",
+      "headline": true,
+      "caveat": null,
+      "comparability": null,
+      "higher_is_better": true,
+      "season_value": 0.901,
+      "status": "limited_sample",
+      "percentile": null,
+      "trend": {
+        "rolling_value": 0.901,
+        "season_with_team_value": 0.901,
+        "rolling_games_count": 3,
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "no clear change"
+      },
+      "form": {
+        "last10": {
+          "status": "no_data",
+          "tag": null,
+          "label": null,
+          "basis": null
+        },
+        "season": {
+          "status": "not_available_for_league",
+          "tag": null,
+          "label": null,
+          "basis": null
+        }
+      },
+      "career": {
+        "status": "not_available_for_league",
+        "direction": null,
+        "direction_label": "career comparison not available for this league yet",
+        "reason": null,
+        "career_value": null,
+        "season_value_for_comparison": 0.901,
+        "prior_games": 0
+      }
+    },
+    {
+      "key": "gaa",
+      "label": "Goals-against average",
+      "category": "goaltending",
+      "headline": false,
+      "caveat": "Depends heavily on the team's defense in front of the goalie, not just the goalie's own play. Save percentage is the more goalie-specific signal; GAA is shown as secondary context. Lower is better: fewer goals against gets the higher percentile.",
+      "comparability": null,
+      "higher_is_better": false,
+      "season_value": 2.61,
+      "status": "limited_sample",
+      "percentile": null,
+      "trend": {
+        "rolling_value": 2.613,
+        "season_with_team_value": 2.613,
+        "rolling_games_count": 3,
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "no clear change"
+      },
+      "form": {
+        "last10": {
+          "status": "no_data",
+          "tag": null,
+          "label": null,
+          "basis": null
+        },
+        "season": {
+          "status": "not_available_for_league",
+          "tag": null,
+          "label": null,
+          "basis": null
+        }
+      },
+      "career": {
+        "status": "not_available_for_league",
+        "direction": null,
+        "direction_label": "career comparison not available for this league yet",
+        "reason": null,
+        "career_value": null,
+        "season_value_for_comparison": 2.613,
+        "prior_games": 0
+      }
+    }
+  ],
+  "style": {
+    "season": {
+      "status": "not_applicable",
+      "archetype": null,
+      "label": null,
+      "axes": {
+        "offense": null,
+        "shots": null,
+        "hits": null,
+        "blocks": null
+      },
+      "toi_percentile": null,
+      "relative_plus_minus_per_60": null
+    },
+    "last10": {
+      "status": "not_applicable",
+      "archetype": null,
+      "label": null,
+      "axes": {
+        "offense": null,
+        "shots": null,
+        "hits": null,
+        "blocks": null
+      },
+      "toi_percentile": null,
+      "relative_plus_minus_per_60": null
+    }
+  },
+  "headline_form": {
+    "stat_key": "save_pct",
+    "stat_label": "Save percentage form",
+    "last10": {
+      "status": "no_data",
+      "tag": null,
+      "label": null,
+      "basis": null
+    },
+    "season": {
+      "status": "not_available_for_league",
+      "tag": null,
+      "label": null,
+      "basis": null
+    }
+  },
+  "streaks": {
+    "status": "not_applicable",
+    "current_point_streak": null,
+    "longest_point_streak": null,
+    "current_pointless_streak": null
+  }
+}

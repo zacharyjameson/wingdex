@@ -22,6 +22,11 @@ export const ALLOWED_OUTBOUND_LINK_HOSTS = [
   "www.nhl.com",
   "api-web.nhle.com",
   "api.nhle.com",
+  // PWHL/HockeyTech footer attribution (Footer.astro, Clutch pages only)
+  // -- the two links the feed's own response requires, verbatim, per
+  // docs/DATA-SOURCES.md 2.9.4.
+  "leaguestat.com",
+  "hockeytech.com",
 ];
 
 const RESOURCE_PATTERNS = [
@@ -62,6 +67,53 @@ export function scanHtml(html) {
     }
   }
 
+  return findings;
+}
+
+const ANCHOR_HREF_REGEX = /<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>/gi;
+
+/**
+ * Outbound <a href> links (a person clicks these; the browser never
+ * fetches them on page load) are allowed only against
+ * ALLOWED_OUTBOUND_LINK_HOSTS -- everything else external here is
+ * flagged exactly like a resource reference would be. Same-origin,
+ * relative, and `#fragment`/`mailto:`/`tel:` links are never flagged.
+ * @param {string} html
+ * @returns {{kind: string, url: string}[]}
+ */
+export function scanAnchorsForDisallowedHosts(html) {
+  const findings = [];
+  let match;
+  while ((match = ANCHOR_HREF_REGEX.exec(html)) !== null) {
+    const url = match[1];
+    if (!isExternal(url)) continue;
+    if (url.startsWith("mailto:") || url.startsWith("tel:")) continue;
+    let hostname;
+    try {
+      hostname = new URL(url).hostname;
+    } catch {
+      findings.push({ kind: "<a href> (unparseable URL)", url });
+      continue;
+    }
+    if (!ALLOWED_OUTBOUND_LINK_HOSTS.includes(hostname)) {
+      findings.push({ kind: "<a href>", url });
+    }
+  }
+  return findings;
+}
+
+/**
+ * @param {string} dir
+ * @returns {{file: string, kind: string, url: string}[]}
+ */
+export function findDisallowedOutboundLinksInDir(dir) {
+  const findings = [];
+  for (const file of listHtmlFiles(dir)) {
+    const html = fs.readFileSync(file, "utf-8");
+    for (const f of scanAnchorsForDisallowedHosts(html)) {
+      findings.push({ file: path.relative(dir, file), ...f });
+    }
+  }
   return findings;
 }
 
@@ -108,12 +160,23 @@ if (isMain) {
     process.exit(1);
   }
   const findings = findExternalRefsInDir(dir);
-  if (findings.length > 0) {
-    console.error(`[check-external-refs] found ${findings.length} external resource reference(s):`);
-    for (const f of findings) {
-      console.error(`  - ${f.file}: ${f.kind} -> ${f.url}`);
+  const disallowedLinks = findDisallowedOutboundLinksInDir(dir);
+  if (findings.length > 0 || disallowedLinks.length > 0) {
+    if (findings.length > 0) {
+      console.error(`[check-external-refs] found ${findings.length} external resource reference(s):`);
+      for (const f of findings) {
+        console.error(`  - ${f.file}: ${f.kind} -> ${f.url}`);
+      }
+    }
+    if (disallowedLinks.length > 0) {
+      console.error(`[check-external-refs] found ${disallowedLinks.length} outbound link(s) not on the allowlist:`);
+      for (const f of disallowedLinks) {
+        console.error(`  - ${f.file}: ${f.kind} -> ${f.url}`);
+      }
     }
     process.exit(1);
   }
-  console.log(`[check-external-refs] clean: no external script/stylesheet/font/image references in ${dir}.`);
+  console.log(
+    `[check-external-refs] clean: no external script/stylesheet/font/image references, and every outbound link is on the allowlist, in ${dir}.`,
+  );
 }

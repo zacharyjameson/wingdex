@@ -6,6 +6,7 @@ import { resolveTrendText } from "../lib/format/trend.js";
 import { resolveCareerText } from "../lib/format/career.js";
 import { resolveFormChip } from "../lib/format/form.js";
 import FormChip from "./FormChip.astro";
+import InfoIcon from "./InfoIcon.astro";
 
 export interface Props {
   stat: StatEntry;
@@ -23,9 +24,25 @@ const { stat, labels, per60 } = Astro.props;
 
 const last10Chip = resolveFormChip(stat.form.last10, "last10", labels);
 const seasonChip = resolveFormChip(stat.form.season, "season", labels);
+
+// Per-stat caveat (data-driven -- config/leagues.json's stat_definition.caveat,
+// flowing through player_metrics.schema.json's stat_entry.caveat) plus the
+// scorer-dependent note, combined into one InfoIcon instead of the two
+// separate <p> tags a <details> used to show.
+const caveatText = [
+  stat.caveat,
+  stat.comparability === "scorer_dependent"
+    ? "Scorer-dependent: recorded by an in-arena scorer, and scoring tendencies vary from building to building -- fine to track for one player over time, not reliable to compare across players on different teams."
+    : null,
+]
+  .filter((t): t is string => Boolean(t))
+  .join(" ");
 ---
 <section class="stat-row" aria-labelledby={`stat-${stat.key}`}>
-  <h3 id={`stat-${stat.key}`}>{stat.label}</h3>
+  <h3 id={`stat-${stat.key}`}>
+    {stat.label}
+    {caveatText && <InfoIcon id={`stat-caveat-${stat.key}`} text={caveatText} label={`What ${stat.label} does (and doesn't) mean`} />}
+  </h3>
 
   <p class="season-value">
     This season: <strong>{stat.season_value ?? "—"}</strong>
@@ -34,6 +51,7 @@ const seasonChip = resolveFormChip(stat.form.season, "season", labels);
         <span class="rank">
           · {ordinal(stat.percentile)} percentile among {stat.category === "goaltending" ? "goalies" : "position peers"}
           {" "}({percentileTierLabel(stat.percentile)})
+          <InfoIcon id={`stat-percentile-${stat.key}`} text={labels.info.percentile} label="What does percentile mean?" />
         </span>
       )
     }
@@ -65,37 +83,27 @@ const seasonChip = resolveFormChip(stat.form.season, "season", labels);
           <> ({ordinal(per60.percentile)} percentile)</>
         )}
         {per60.status === "limited_sample" && <> (limited sample, not ranked yet)</>}
-        <details class="caveat">
-          <summary>what this means</summary>
-          <p>{labels.per60_detail.explainer}</p>
-          {per60.caveat && <p>{per60.caveat}</p>}
-        </details>
+        <InfoIcon
+          id={`per60-${stat.key}`}
+          text={[labels.per60_detail.explainer, per60.caveat].filter(Boolean).join(" ")}
+          label="What does 'adjusted for ice time' mean?"
+        />
       </p>
     )
   }
 
-  {
-    (stat.caveat || stat.comparability === "scorer_dependent") && (
-      <details class="caveat">
-        <summary>what this stat does (and doesn't) mean</summary>
-        {stat.caveat && <p>{stat.caveat}</p>}
-        {stat.comparability === "scorer_dependent" && (
-          <p>
-            Scorer-dependent: recorded by an in-arena scorer, and scoring tendencies vary from building to
-            building -- fine to track for one player over time, not reliable to compare across players on
-            different teams.
-          </p>
-        )}
-      </details>
-    )
-  }
-
-  <p class="trend-line"><strong>Last 10 games:</strong> {resolveTrendText(stat.trend)}</p>
-  <p class="trend-line"><strong>Vs. his career:</strong> {resolveCareerText(stat.career)}</p>
+  <p class="trend-line">
+    <strong>Last 10 games:</strong> {resolveTrendText(stat.trend)}
+    <InfoIcon id={`trend-${stat.key}`} text={labels.info.trend} label="What is a trend?" />
+  </p>
+  <p class="trend-line">
+    <strong>Vs. his career:</strong> {resolveCareerText(stat.career)}
+    <InfoIcon id={`career-${stat.key}`} text={labels.info.career} label="What is the career comparison?" />
+  </p>
 
   <p class="form-chips">
-    <FormChip chip={last10Chip} scopeLabel="last 10" tag={stat.form.last10.tag} />
-    <FormChip chip={seasonChip} scopeLabel="season" tag={stat.form.season.tag} />
+    <FormChip chip={last10Chip} scopeLabel="last 10" tag={stat.form.last10.tag} id={`${stat.key}-last10`} />
+    <FormChip chip={seasonChip} scopeLabel="season" tag={stat.form.season.tag} id={`${stat.key}-season`} />
   </p>
 </section>
 

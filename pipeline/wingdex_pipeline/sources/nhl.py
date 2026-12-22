@@ -591,6 +591,13 @@ def parse_boxscore(
         source_endpoint=fetched.source_endpoint,
         fetched_at=fetched_at,
         raw_response_hash=hashlib.sha256(fetched.raw_bytes).hexdigest(),
+        # NHL skater TOI is part of this same boxscore call, not a
+        # separate fetch (see models.GamePlayerStatsDocument's
+        # docstring) -- always available, nothing to attribute to a
+        # second endpoint.
+        skater_toi_available=True,
+        skater_toi_source_endpoint=None,
+        skater_toi_raw_response_hash=None,
         skaters=skaters,
         goalies=goalies,
     )

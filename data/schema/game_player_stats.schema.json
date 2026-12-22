@@ -4,7 +4,7 @@
   "title": "Per-game player stats",
   "description": "One file per finished game: every skater and goalie who appeared for the team being tracked, derived from that league's boxscore-equivalent endpoint. Written by the pipeline at data/<league>/<team>/games/<game_id>.json; read-only for the site. Carries fetch provenance (source_endpoint, fetched_at, raw_response_hash) because the plan is to move this directory to a dedicated `data` branch -- each file needs to stand on its own without relying on commit history for where it came from.",
   "type": "object",
-  "required": ["league", "season", "game_id", "game_date", "team", "opponent", "home_away", "source_endpoint", "fetched_at", "raw_response_hash", "skaters", "goalies"],
+  "required": ["league", "season", "game_id", "game_date", "team", "opponent", "home_away", "source_endpoint", "fetched_at", "raw_response_hash", "skater_toi_available", "skater_toi_source_endpoint", "skater_toi_raw_response_hash", "skaters", "goalies"],
   "additionalProperties": false,
   "properties": {
     "league": { "type": "string", "minLength": 1 },
@@ -14,9 +14,18 @@
     "team": { "type": "string", "minLength": 1 },
     "opponent": { "type": "string", "minLength": 1 },
     "home_away": { "type": "string", "enum": ["home", "away"] },
-    "source_endpoint": { "type": "string", "minLength": 1, "description": "Exact URL called to fetch this game's raw data." },
+    "source_endpoint": { "type": "string", "minLength": 1, "description": "Exact URL called to fetch this game's raw data (the gamesummary/boxscore call)." },
     "fetched_at": { "type": "string", "format": "date-time" },
-    "raw_response_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "sha256 hex digest of the raw response body, computed before parsing." },
+    "raw_response_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "sha256 hex digest of the raw gamesummary/boxscore response body, computed before parsing." },
+    "skater_toi_available": { "type": "boolean", "description": "Whether this game's skaters' toi_seconds/shifts came from a real, successfully-parsed shift source this run. Always true for NHL (TOI is part of the one boxscore call). For PWHL, false means a separate gameshifts fetch/parse for this game failed or returned nothing usable -- every skater's toi_seconds/shifts is then honestly null, never guessed -- see models.GamePlayerStatsDocument." },
+    "skater_toi_source_endpoint": { "type": ["string", "null"], "minLength": 1, "description": "Exact URL called for the separate skater-TOI fetch (PWHL's gameshifts view), or null when not applicable (NHL) or unavailable (skater_toi_available is false)." },
+    "skater_toi_raw_response_hash": {
+      "anyOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      ],
+      "description": "sha256 hex digest of the raw gameshifts response body, or null when not applicable/unavailable."
+    },
     "skaters": {
       "type": "array",
       "items": { "$ref": "#/$defs/skater_game_stat" }

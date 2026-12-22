@@ -2,10 +2,17 @@
 import Footer from "./Footer.astro";
 import Header from "./Header.astro";
 import SampleDataBanner from "./SampleDataBanner.astro";
+import { SITE_NAME, SITE_TAGLINE } from "../config/site.js";
+import type { League } from "../lib/paths.js";
 import "../styles/global.css";
 
 export interface Props {
   title: string;
+  // Phase C: which league this page belongs to, so Header/Footer render
+  // the right league switch position and PWHL/HockeyTech attribution.
+  // Defaults to "nhl" so every already-written NHL page keeps compiling
+  // without threading this prop through everywhere on day one.
+  league?: League;
   lastUpdated?: string | null;
   // Computed by each page from its own data's data_source field (never
   // guessed here) -- see types/player.ts's DataSource. Rendered as a
@@ -16,7 +23,7 @@ export interface Props {
   isSampleData?: boolean;
   sampleDataText?: string;
 }
-const { title, lastUpdated = null, isSampleData = false, sampleDataText = "" } = Astro.props;
+const { title, league = "nhl", lastUpdated = null, isSampleData = false, sampleDataText = "" } = Astro.props;
 
 // Strict CSP, no inline scripts. GitHub Pages can't set HTTP response
 // headers, so this is a <meta http-equiv> fallback -- weaker than a real
@@ -41,8 +48,11 @@ const csp = [
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content={csp} />
-    <title>{title} · wingdex</title>
-    <meta name="description" content="wingdex: an unaffiliated fan analytics site for the Detroit Red Wings." />
+    <title>{title} · {SITE_NAME}</title>
+    <meta
+      name="description"
+      content={`${SITE_NAME}: ${SITE_TAGLINE} -- an unaffiliated fan analytics site for the Detroit Red Wings (NHL) and Detroit Clutch (PWHL).`}
+    />
   </head>
   <body>
     {/*
@@ -56,11 +66,11 @@ const csp = [
       it's a same-page fragment, never an absolute path.
     */}
     <a class="skip-link" href="#main">Skip to main content</a>
-    <Header />
+    <Header league={league} />
     {isSampleData && <SampleDataBanner text={sampleDataText} />}
     <main id="main" tabindex="-1">
       <slot />
     </main>
-    <Footer lastUpdated={lastUpdated} />
+    <Footer lastUpdated={lastUpdated} league={league} />
   </body>
 </html>

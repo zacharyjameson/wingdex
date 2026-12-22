@@ -19,18 +19,20 @@ import sys
 from pathlib import Path
 
 from wingdex_pipeline import inspect as inspect_module
-from wingdex_pipeline.contract_canary import run_live_canary
+from wingdex_pipeline.contract_canary import run_live_canary, run_live_pwhl_canary
 from wingdex_pipeline.http import RateLimitedSession
-from wingdex_pipeline.ingest import ingest_team_games
+from wingdex_pipeline.ingest import ingest_pwhl_team_games, ingest_team_games
 from wingdex_pipeline.labels_config import publish_labels
 from wingdex_pipeline.league_config import publish_league_capabilities
 from wingdex_pipeline.metrics.player_metrics import compute_and_write_player_metrics
 from wingdex_pipeline.metrics.team_summary import compute_and_write_team_summary
 from wingdex_pipeline.migrations import migrate_career_baselines_on_disk
-from wingdex_pipeline.peers import now_iso, refresh_league_peers
+from wingdex_pipeline.peers import now_iso, refresh_league_peers, refresh_pwhl_league_peers
 from wingdex_pipeline.sources.nhl import NHLFixtureSource, NHLLiveSource, NHLSource
+from wingdex_pipeline.sources.pwhl import PWHLFixtureSource, PWHLLiveSource, PWHLSource
 
 FIXTURE_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "nhl"
+PWHL_FIXTURE_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "pwhl"
 
 
 def build_source(source_name: str, *, max_calls: int | None = None) -> NHLSource:
@@ -39,6 +41,15 @@ def build_source(source_name: str, *, max_calls: int | None = None) -> NHLSource
         return NHLLiveSource(RateLimitedSession(**kwargs))
     if source_name == "fixtures":
         return NHLFixtureSource(FIXTURE_DIR)
+    raise ValueError(f"Unknown source {source_name!r}")
+
+
+def build_pwhl_source(source_name: str, *, max_calls: int | None = None) -> PWHLSource:
+    if source_name == "live":
+        kwargs = {} if max_calls is None else {"max_calls_per_run": max_calls}
+        return PWHLLiveSource(RateLimitedSession(**kwargs))
+    if source_name == "fixtures":
+        return PWHLFixtureSource(PWHL_FIXTURE_DIR)
     raise ValueError(f"Unknown source {source_name!r}")
 
 
@@ -99,6 +110,14 @@ def run(*, team: str, source_name: str, max_calls: int | None = None) -> int:
             "fail the run -- see docs/DATA-SOURCES.md 1.9 and metrics/career.py.",
             file=sys.stderr,
         )
+    if metrics_result.toi_reconciliation_warnings:
+        print(
+            "[wingdex-pipeline] WARNING: TOI reconciliation found "
+            f"{len(metrics_result.toi_reconciliation_warnings)} soft mismatch(es) worth a "
+            "look (see completeness.py item 4); already printed above. This does NOT fail "
+            "the run.",
+            file=sys.stderr,
+        )
 
     print("[wingdex-pipeline] computing team summary (home page leaders + form highlights)...")
     team_summary = compute_and_write_team_summary(
@@ -111,8 +130,92 @@ def run(*, team: str, source_name: str, max_calls: int | None = None) -> int:
     return 0
 
 
+def run_pwhl(*, team: str, source_name: str, max_calls: int | None = None) -> int:
+    """PWHL counterpart of `run` -- see ingest.ingest_pwhl_team_games and
+    peers.refresh_pwhl_league_peers for the league-specific fetch/parse
+    steps. `compute_and_write_player_metrics`/`compute_and_write_team_summary`
+    are shared with NHL: both are already config/capability-driven per
+    league (config/leagues.json's `capabilities.rate_form`/`.style`/
+    `.career`/`window_games`/`stat_definitions`), not NHL-specific code
+    paths.
+    """
+    source = build_pwhl_source(source_name, max_calls=max_calls)
+
+    print("[wingdex-pipeline] validating + publishing league capabilities config...")
+    publish_league_capabilities()
+    publish_labels()
+
+    print(f"[wingdex-pipeline] ingesting finished PWHL {team} games (source={source_name})...")
+    ingest_result = ingest_pwhl_team_games(
+        source, team_code=team, check_toi_plausibility=(source_name == "live")
+    )
+    print(
+        f"  season {ingest_result.season_id}: wrote {len(ingest_result.written_game_ids)} "
+        f"new game(s), skipped {len(ingest_result.skipped_game_ids)} already-ingested game(s)"
+    )
+    if ingest_result.written_game_ids:
+        print(f"  new game ids: {ingest_result.written_game_ids}")
+    print(
+        f"  skater TOI (gameshifts): {len(ingest_result.shifts.fetched_game_ids)} fetched this "
+        f"run, {len(ingest_result.shifts.already_done_game_ids)} already done, "
+        f"{len(ingest_result.shifts.unavailable_game_ids)} unavailable"
+    )
+    if ingest_result.shifts.unavailable_game_ids:
+        print(
+            "[wingdex-pipeline] WARNING: gameshifts unavailable (see warnings above) for game "
+            f"id(s) {ingest_result.shifts.unavailable_game_ids} -- those games' skaters show no "
+            "TOI this run and will not be retried automatically (delete the file to force a "
+            "refetch). This does NOT fail the run.",
+            file=sys.stderr,
+        )
+
+    print("[wingdex-pipeline] refreshing PWHL league-wide peer tables...")
+    peers_result = refresh_pwhl_league_peers(source, season_id=ingest_result.season_id)
+    print(
+        f"  season {peers_result.season}: {peers_result.skater_count} skaters, "
+        f"{peers_result.goalie_count} goalies"
+    )
+
+    print("[wingdex-pipeline] computing per-player metrics (no career baseline for PWHL this version)...")
+    metrics_result = compute_and_write_player_metrics(
+        source=source,
+        league="pwhl",
+        team=team,
+        season=ingest_result.season_id,
+        data_source=source_name,
+        check_completeness=(source_name == "live"),
+    )
+    print(
+        f"  season {metrics_result.season}: wrote {metrics_result.skater_count} skater "
+        f"page(s), {metrics_result.goalie_count} goalie page(s)"
+    )
+    if metrics_result.toi_reconciliation_warnings:
+        print(
+            "[wingdex-pipeline] WARNING: TOI reconciliation found "
+            f"{len(metrics_result.toi_reconciliation_warnings)} soft mismatch(es) worth a "
+            "look (see completeness.py item 4); already printed above. This does NOT fail "
+            "the run.",
+            file=sys.stderr,
+        )
+
+    print("[wingdex-pipeline] computing PWHL team summary (home page leaders + streak highlights)...")
+    team_summary = compute_and_write_team_summary(
+        league="pwhl",
+        team=team,
+        season=ingest_result.season_id,
+        generated_at=now_iso(),
+        data_source=source_name,
+    )
+    form_counts = {k: len(v) for k, v in team_summary["form"].items()}
+    print(f"  season {team_summary['season']}: form highlights {form_counts}")
+
+    print("[wingdex-pipeline] done.")
+    return 0
+
+
 def canary(
     *,
+    league: str = "nhl",
     source_name: str,
     player_id: int,
     player_name: str,
@@ -120,6 +223,7 @@ def canary(
     goalie_name: str,
     game_id: int,
     season: str,
+    pwhl_team: str = "DET",
 ) -> int:
     """On-demand check: does each endpoint we depend on still return the
     shape our parsing code reads? See contract_canary.py's module
@@ -133,19 +237,25 @@ def canary(
     instead of a bare stack trace.
 
     `player_name`/`goalie_name` must be the player's real full name (as
-    the league peer table/API itself spells it), since the career
-    checks are now name-filtered -- see docs/DATA-SOURCES.md 1.9.3.
+    the league peer table/API itself spells it), since the NHL career
+    checks are name-filtered -- see docs/DATA-SOURCES.md 1.9.3. Ignored
+    for `league="pwhl"` (no career endpoint exists for PWHL -- see
+    `run_live_pwhl_canary`).
     """
-    source = build_source(source_name)
-    results = run_live_canary(
-        source,
-        sample_player_id=player_id,
-        sample_player_name=player_name,
-        sample_goalie_id=goalie_id,
-        sample_goalie_name=goalie_name,
-        sample_game_id=game_id,
-        sample_season=season,
-    )
+    if league == "pwhl":
+        source = build_pwhl_source(source_name)
+        results = run_live_pwhl_canary(source, team_code=pwhl_team)
+    else:
+        source = build_source(source_name)
+        results = run_live_canary(
+            source,
+            sample_player_id=player_id,
+            sample_player_name=player_name,
+            sample_goalie_id=goalie_id,
+            sample_goalie_name=goalie_name,
+            sample_game_id=game_id,
+            sample_season=season,
+        )
     all_ok = True
     for result in results:
         status = "OK" if result.ok else "FAIL"
@@ -271,9 +381,19 @@ def main(argv: list[str] | None = None) -> int:
         "--source",
         choices=["fixtures", "live"],
         default="fixtures",
-        help="fixtures = offline, committed test data (default); live = real NHL API",
+        help="fixtures = offline, committed test data (default); live = real API",
     )
-    run_parser.add_argument("--team", default="DET", help="team abbreviation (default: DET)")
+    run_parser.add_argument(
+        "--league",
+        choices=["nhl", "pwhl"],
+        default="nhl",
+        help="which league's pipeline to run (default: nhl)",
+    )
+    run_parser.add_argument(
+        "--team",
+        default=None,
+        help="team code (default: DET for either league -- Red Wings for nhl, Clutch for pwhl)",
+    )
     run_parser.add_argument(
         "--max-calls",
         type=int,
@@ -290,11 +410,20 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     canary_parser.add_argument(
+        "--league",
+        choices=["nhl", "pwhl"],
+        default="nhl",
+        help="which league's endpoints to check (default: nhl)",
+    )
+    canary_parser.add_argument(
         "--source",
         choices=["fixtures", "live"],
         default="live",
-        help="live = real NHL API (default -- fixtures always trivially pass); "
+        help="live = real API (default -- fixtures always trivially pass); "
         "fixtures = offline sanity-check of the canary's own wiring",
+    )
+    canary_parser.add_argument(
+        "--pwhl-team", default="DET", help="PWHL team code to probe (default: DET, the Clutch)"
     )
     canary_parser.add_argument(
         "--player-id", type=int, default=8481523, help="skater to probe (default: Kirby Dach)"
@@ -364,10 +493,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "run":
-        return run(team=args.team, source_name=args.source, max_calls=args.max_calls)
+        team = args.team or "DET"
+        if args.league == "pwhl":
+            return run_pwhl(team=team, source_name=args.source, max_calls=args.max_calls)
+        return run(team=team, source_name=args.source, max_calls=args.max_calls)
 
     if args.command == "canary":
         return canary(
+            league=args.league,
             source_name=args.source,
             player_id=args.player_id,
             player_name=args.player_name,
@@ -375,6 +508,7 @@ def main(argv: list[str] | None = None) -> int:
             goalie_name=args.goalie_name,
             game_id=args.game_id,
             season=args.season,
+            pwhl_team=args.pwhl_team,
         )
 
     if args.command == "migrate-career-baselines":

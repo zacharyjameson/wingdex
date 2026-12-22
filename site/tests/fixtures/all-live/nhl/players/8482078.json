@@ -1,5 +1,5 @@
 {
-  "schema_version": 9,
+  "schema_version": 11,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8482078,
@@ -9,53 +9,186 @@
   "position_group": "forward",
   "role": "skater",
   "multi_team_season": false,
-  "games_played_season_all_teams": 32,
-  "games_played_with_team": 1,
+  "games_played_season_all_teams": 34,
+  "games_played_with_team": 34,
   "meets_min_sample": true,
   "min_sample": {
     "metric": "skater_toi_seconds",
     "threshold": 9000,
-    "actual": 38140
+    "actual": 40314
   },
   "last10_window": {
-    "games_count": 1,
-    "start_date": "2026-12-12",
-    "end_date": "2026-12-12",
-    "is_full_window": false
+    "games_count": 10,
+    "start_date": "2026-11-27",
+    "end_date": "2026-12-17",
+    "is_full_window": true
   },
   "last10_totals": {
-    "games": 1,
-    "goals": 0,
-    "assists": 0,
-    "points": 0,
-    "shots": 6,
-    "hits": 0,
+    "games": 10,
+    "goals": 3,
+    "assists": 8,
+    "points": 11,
+    "shots": 19,
+    "hits": 3,
     "blocked_shots": 2,
-    "plus_minus": 1,
+    "plus_minus": 3,
     "pim": 0,
-    "avg_toi_seconds": 1424.0,
+    "avg_toi_seconds": 1198.0,
     "shots_against": null,
     "saves": null,
     "goals_against": null,
     "save_pct": null
   },
   "season_totals_with_team": {
-    "games": 1,
-    "goals": 0,
-    "assists": 0,
-    "points": 0,
-    "shots": 6,
-    "hits": 0,
-    "blocked_shots": 2,
-    "plus_minus": 1,
-    "pim": 0,
-    "avg_toi_seconds": 1424.0,
+    "games": 34,
+    "goals": 13,
+    "assists": 21,
+    "points": 34,
+    "shots": 85,
+    "hits": 14,
+    "blocked_shots": 9,
+    "plus_minus": 4,
+    "pim": 10,
+    "avg_toi_seconds": 1185.7,
     "shots_against": null,
     "saves": null,
     "goals_against": null,
     "save_pct": null
   },
   "last10_games": [
+    {
+      "game_id": 2026020407,
+      "game_date": "2026-11-27",
+      "opponent": "CBJ",
+      "home_away": "away",
+      "goals": 0,
+      "assists": 1,
+      "points": 1,
+      "shots": 0,
+      "hits": 0,
+      "blocked_shots": 0,
+      "plus_minus": 1,
+      "pim": 0,
+      "toi_seconds": 1059,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    },
+    {
+      "game_id": 2026020417,
+      "game_date": "2026-11-28",
+      "opponent": "NSH",
+      "home_away": "home",
+      "goals": 1,
+      "assists": 1,
+      "points": 2,
+      "shots": 3,
+      "hits": 0,
+      "blocked_shots": 0,
+      "plus_minus": 1,
+      "pim": 0,
+      "toi_seconds": 1144,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    },
+    {
+      "game_id": 2026020436,
+      "game_date": "2026-12-01",
+      "opponent": "CGY",
+      "home_away": "home",
+      "goals": 0,
+      "assists": 0,
+      "points": 0,
+      "shots": 1,
+      "hits": 0,
+      "blocked_shots": 0,
+      "plus_minus": -2,
+      "pim": 0,
+      "toi_seconds": 1209,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    },
+    {
+      "game_id": 2026020450,
+      "game_date": "2026-12-03",
+      "opponent": "COL",
+      "home_away": "home",
+      "goals": 0,
+      "assists": 0,
+      "points": 0,
+      "shots": 2,
+      "hits": 0,
+      "blocked_shots": 0,
+      "plus_minus": 0,
+      "pim": 0,
+      "toi_seconds": 1121,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    },
+    {
+      "game_id": 2026020464,
+      "game_date": "2026-12-05",
+      "opponent": "BOS",
+      "home_away": "away",
+      "goals": 0,
+      "assists": 1,
+      "points": 1,
+      "shots": 2,
+      "hits": 0,
+      "blocked_shots": 0,
+      "plus_minus": -1,
+      "pim": 0,
+      "toi_seconds": 1227,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    },
+    {
+      "game_id": 2026020496,
+      "game_date": "2026-12-09",
+      "opponent": "NJD",
+      "home_away": "away",
+      "goals": 0,
+      "assists": 0,
+      "points": 0,
+      "shots": 1,
+      "hits": 1,
+      "blocked_shots": 0,
+      "plus_minus": -1,
+      "pim": 0,
+      "toi_seconds": 1236,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    },
+    {
+      "game_id": 2026020510,
+      "game_date": "2026-12-11",
+      "opponent": "NYR",
+      "home_away": "home",
+      "goals": 1,
+      "assists": 2,
+      "points": 3,
+      "shots": 2,
+      "hits": 0,
+      "blocked_shots": 0,
+      "plus_minus": 2,
+      "pim": 0,
+      "toi_seconds": 1386,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    },
     {
       "game_id": 2026020521,
       "game_date": "2026-12-12",
@@ -74,10 +207,48 @@
       "saves": null,
       "goals_against": null,
       "save_pct": null
+    },
+    {
+      "game_id": 2026020538,
+      "game_date": "2026-12-15",
+      "opponent": "LAK",
+      "home_away": "home",
+      "goals": 0,
+      "assists": 2,
+      "points": 2,
+      "shots": 0,
+      "hits": 0,
+      "blocked_shots": 0,
+      "plus_minus": 1,
+      "pim": 0,
+      "toi_seconds": 1074,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    },
+    {
+      "game_id": 2026020555,
+      "game_date": "2026-12-17",
+      "opponent": "WSH",
+      "home_away": "away",
+      "goals": 1,
+      "assists": 1,
+      "points": 2,
+      "shots": 2,
+      "hits": 2,
+      "blocked_shots": 0,
+      "plus_minus": 1,
+      "pim": 0,
+      "toi_seconds": 1100,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
     }
   ],
   "data_source": "live",
-  "generated_at": "2026-12-18T15:45:57+00:00",
+  "generated_at": "2026-12-22T17:07:13+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -87,39 +258,39 @@
       "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 0.938,
+      "season_value": 1.0,
       "status": "ranked",
-      "percentile": 83.3,
+      "percentile": 90.4,
       "trend": {
-        "rolling_value": 0.0,
-        "season_with_team_value": 0.0,
-        "rolling_games_count": 1,
-        "status": "insufficient_games",
-        "direction": null,
-        "direction_label": "not enough games yet"
+        "rolling_value": 1.1,
+        "season_with_team_value": 1.0,
+        "rolling_games_count": 10,
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "no clear change"
       },
       "form": {
         "last10": {
-          "status": "insufficient_games",
+          "status": "ok",
           "tag": null,
           "label": null,
           "basis": null
         },
         "season": {
-          "status": "insufficient_power",
+          "status": "ok",
           "tag": null,
           "label": null,
           "basis": null
         }
       },
       "career": {
-        "status": "insufficient_power",
-        "direction": null,
-        "direction_label": "too few events to compare to his career",
-        "reason": "season_thin",
-        "career_value": 0.836,
-        "season_value_for_comparison": 0.0,
-        "prior_games": 433
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "in line with his career norm",
+        "reason": null,
+        "career_value": 0.825,
+        "season_value_for_comparison": 1.0,
+        "prior_games": 400
       }
     },
     {
@@ -130,39 +301,39 @@
       "caveat": "Includes power-play time. A player who gets heavy power-play minutes will look better on this stat than his 5-on-5 play alone would suggest -- it measures total offensive output per minute played, not 5v5 skill in isolation.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 2.832,
+      "season_value": 3.036,
       "status": "ranked",
-      "percentile": 83.3,
+      "percentile": 86.4,
       "trend": {
-        "rolling_value": 0.0,
-        "season_with_team_value": 0.0,
-        "rolling_games_count": 1,
-        "status": "insufficient_games",
-        "direction": null,
-        "direction_label": "not enough games yet"
+        "rolling_value": 3.306,
+        "season_with_team_value": 3.036,
+        "rolling_games_count": 10,
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "no clear change"
       },
       "form": {
         "last10": {
-          "status": "insufficient_games",
+          "status": "ok",
           "tag": null,
           "label": null,
           "basis": null
         },
         "season": {
-          "status": "insufficient_power",
+          "status": "ok",
           "tag": null,
           "label": null,
           "basis": null
         }
       },
       "career": {
-        "status": "insufficient_power",
-        "direction": null,
-        "direction_label": "too few events to compare to his career",
-        "reason": "season_thin",
-        "career_value": 2.74,
-        "season_value_for_comparison": 0.0,
-        "prior_games": 433
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "in line with his career norm",
+        "reason": null,
+        "career_value": 2.722,
+        "season_value_for_comparison": 3.036,
+        "prior_games": 400
       }
     },
     {
@@ -173,20 +344,20 @@
       "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 2.594,
+      "season_value": 2.5,
       "status": "ranked",
-      "percentile": 83.3,
+      "percentile": 88.7,
       "trend": {
-        "rolling_value": 6.0,
-        "season_with_team_value": 6.0,
-        "rolling_games_count": 1,
-        "status": "insufficient_games",
-        "direction": null,
-        "direction_label": "not enough games yet"
+        "rolling_value": 1.9,
+        "season_with_team_value": 2.5,
+        "rolling_games_count": 10,
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "no clear change"
       },
       "form": {
         "last10": {
-          "status": "insufficient_games",
+          "status": "ok",
           "tag": null,
           "label": null,
           "basis": null
@@ -203,9 +374,9 @@
         "direction": "no_clear_change",
         "direction_label": "in line with his career norm",
         "reason": null,
-        "career_value": 2.145,
-        "season_value_for_comparison": 6.0,
-        "prior_games": 433
+        "career_value": 2.115,
+        "season_value_for_comparison": 2.5,
+        "prior_games": 400
       }
     },
     {
@@ -216,20 +387,20 @@
       "caveat": null,
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 7.834,
+      "season_value": 7.59,
       "status": "ranked",
-      "percentile": 83.3,
+      "percentile": 76.4,
       "trend": {
-        "rolling_value": 15.169,
-        "season_with_team_value": 15.169,
-        "rolling_games_count": 1,
-        "status": "insufficient_games",
-        "direction": null,
-        "direction_label": "not enough games yet"
+        "rolling_value": 5.71,
+        "season_with_team_value": 7.59,
+        "rolling_games_count": 10,
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "no clear change"
       },
       "form": {
         "last10": {
-          "status": "insufficient_games",
+          "status": "ok",
           "tag": null,
           "label": null,
           "basis": null
@@ -246,9 +417,9 @@
         "direction": "no_clear_change",
         "direction_label": "in line with his career norm",
         "reason": null,
-        "career_value": 7.031,
-        "season_value_for_comparison": 15.169,
-        "prior_games": 433
+        "career_value": 6.978,
+        "season_value_for_comparison": 7.59,
+        "prior_games": 400
       }
     },
     {
@@ -259,39 +430,39 @@
       "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally rack up fewer hits per game regardless of physicality. Hit counts are also recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 0.375,
+      "season_value": 0.412,
       "status": "ranked",
-      "percentile": 16.7,
+      "percentile": 13.6,
       "trend": {
-        "rolling_value": 0.0,
-        "season_with_team_value": 0.0,
-        "rolling_games_count": 1,
-        "status": "insufficient_games",
+        "rolling_value": 0.3,
+        "season_with_team_value": 0.412,
+        "rolling_games_count": 10,
+        "status": "insufficient_power",
         "direction": null,
-        "direction_label": "not enough games yet"
+        "direction_label": "too few events to call a trend"
       },
       "form": {
         "last10": {
-          "status": "insufficient_games",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
         },
         "season": {
-          "status": "insufficient_power",
+          "status": "ok",
           "tag": null,
           "label": null,
           "basis": null
         }
       },
       "career": {
-        "status": "insufficient_power",
-        "direction": null,
-        "direction_label": "too few events to compare to his career",
-        "reason": "season_thin",
-        "career_value": 0.626,
-        "season_value_for_comparison": 0.0,
-        "prior_games": 433
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "in line with his career norm",
+        "reason": null,
+        "career_value": 0.647,
+        "season_value_for_comparison": 0.412,
+        "prior_games": 400
       }
     },
     {
@@ -302,39 +473,39 @@
       "caveat": "A style/activity indicator, not a quality ranking. Hit counts are recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building -- fine to track for one player over time, less reliable to compare precisely across players on different teams. A high rate reflects a physical, engaged role, not necessarily a more effective player.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 1.133,
+      "season_value": 1.25,
       "status": "ranked",
-      "percentile": 16.7,
+      "percentile": 10.8,
       "trend": {
-        "rolling_value": 0.0,
-        "season_with_team_value": 0.0,
-        "rolling_games_count": 1,
-        "status": "insufficient_games",
+        "rolling_value": 0.902,
+        "season_with_team_value": 1.25,
+        "rolling_games_count": 10,
+        "status": "insufficient_power",
         "direction": null,
-        "direction_label": "not enough games yet"
+        "direction_label": "too few events to call a trend"
       },
       "form": {
         "last10": {
-          "status": "insufficient_games",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
         },
         "season": {
-          "status": "insufficient_power",
-          "tag": null,
-          "label": null,
+          "status": "ok",
+          "tag": "ice_cold",
+          "label": "Cold season",
           "basis": null
         }
       },
       "career": {
-        "status": "insufficient_power",
-        "direction": null,
-        "direction_label": "too few events to compare to his career",
-        "reason": "season_thin",
-        "career_value": 2.051,
-        "season_value_for_comparison": 0.0,
-        "prior_games": 433
+        "status": "ok",
+        "direction": "down",
+        "direction_label": "less active than his career norm",
+        "reason": null,
+        "career_value": 2.136,
+        "season_value_for_comparison": 1.25,
+        "prior_games": 400
       }
     },
     {
@@ -345,39 +516,39 @@
       "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally block fewer shots per game regardless of willingness to block pucks. Partly reflects how much a player's own team spends defending, too. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 0.281,
+      "season_value": 0.265,
       "status": "ranked",
-      "percentile": 16.7,
+      "percentile": 15.2,
       "trend": {
-        "rolling_value": 2.0,
-        "season_with_team_value": 2.0,
-        "rolling_games_count": 1,
-        "status": "insufficient_games",
+        "rolling_value": 0.2,
+        "season_with_team_value": 0.265,
+        "rolling_games_count": 10,
+        "status": "insufficient_power",
         "direction": null,
-        "direction_label": "not enough games yet"
+        "direction_label": "too few events to call a trend"
       },
       "form": {
         "last10": {
-          "status": "insufficient_games",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
         },
         "season": {
-          "status": "insufficient_power",
+          "status": "ok",
           "tag": null,
           "label": null,
           "basis": null
         }
       },
       "career": {
-        "status": "insufficient_power",
-        "direction": null,
-        "direction_label": "too few events to compare to his career",
-        "reason": "season_thin",
-        "career_value": 0.33,
-        "season_value_for_comparison": 2.0,
-        "prior_games": 433
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "in line with his career norm",
+        "reason": null,
+        "career_value": 0.335,
+        "season_value_for_comparison": 0.265,
+        "prior_games": 400
       }
     },
     {
@@ -388,39 +559,39 @@
       "caveat": "A style/activity indicator, not a quality ranking. Partly reflects how much a player's own team spends defending (more pucks to block when your team is hemmed in) as well as his own willingness to get in front of shots, so it isn't purely an individual skill number -- a team effect, not just a player one. A high rate is not necessarily better defensive play on its own.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 0.85,
+      "season_value": 0.804,
       "status": "ranked",
-      "percentile": 16.7,
+      "percentile": 7.2,
       "trend": {
-        "rolling_value": 5.056,
-        "season_with_team_value": 5.056,
-        "rolling_games_count": 1,
-        "status": "insufficient_games",
+        "rolling_value": 0.601,
+        "season_with_team_value": 0.804,
+        "rolling_games_count": 10,
+        "status": "insufficient_power",
         "direction": null,
-        "direction_label": "not enough games yet"
+        "direction_label": "too few events to call a trend"
       },
       "form": {
         "last10": {
-          "status": "insufficient_games",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
         },
         "season": {
-          "status": "insufficient_power",
+          "status": "ok",
           "tag": null,
           "label": null,
           "basis": null
         }
       },
       "career": {
-        "status": "insufficient_power",
-        "direction": null,
-        "direction_label": "too few events to compare to his career",
-        "reason": "season_thin",
-        "career_value": 1.082,
-        "season_value_for_comparison": 5.056,
-        "prior_games": 433
+        "status": "ok",
+        "direction": "no_clear_change",
+        "direction_label": "in line with his career norm",
+        "reason": null,
+        "career_value": 1.105,
+        "season_value_for_comparison": 0.804,
+        "prior_games": 400
       }
     },
     {
@@ -431,13 +602,13 @@
       "caveat": "Shown as a raw count, never a percentile rank. Giveaways and takeaways are recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building. That makes this fine to track for one player over time (same scorers, same rink, most of the time) but not reliable to compare across players on different teams.",
       "comparability": "scorer_dependent",
       "higher_is_better": true,
-      "season_value": -28,
+      "season_value": -31,
       "status": "unranked",
       "percentile": null,
       "trend": {
-        "rolling_value": -1,
-        "season_with_team_value": -1,
-        "rolling_games_count": 1,
+        "rolling_value": -14,
+        "season_with_team_value": -31,
+        "rolling_games_count": 10,
         "status": "not_applicable",
         "direction": null,
         "direction_label": null
@@ -462,8 +633,8 @@
         "direction_label": null,
         "reason": null,
         "career_value": null,
-        "season_value_for_comparison": -1,
-        "prior_games": 433
+        "season_value_for_comparison": -31,
+        "prior_games": 400
       }
     }
   ],
@@ -473,39 +644,39 @@
       "archetype": "offensive_menace",
       "label": "Offensive menace",
       "axes": {
-        "offense": 83.3,
-        "shots": 83.3,
-        "hits": 16.7,
-        "blocks": 16.7
+        "offense": 86.4,
+        "shots": 76.4,
+        "hits": 10.8,
+        "blocks": 7.2
       },
-      "toi_percentile": 83.3,
+      "toi_percentile": 91.8,
       "relative_plus_minus_per_60": null
     },
     "last10": {
-      "status": "insufficient_games",
-      "archetype": null,
-      "label": null,
+      "status": "ok",
+      "archetype": "offensive_menace",
+      "label": "Offensive menace",
       "axes": {
-        "offense": 0.0,
-        "shots": 100.0,
-        "hits": 0.0,
-        "blocks": 100.0
+        "offense": 91.4,
+        "shots": 38.4,
+        "hits": 5.9,
+        "blocks": 3.6
       },
-      "toi_percentile": 100.0,
-      "relative_plus_minus_per_60": null
+      "toi_percentile": 92.4,
+      "relative_plus_minus_per_60": 1.784
     }
   },
   "headline_form": {
     "stat_key": "points_per_60",
     "stat_label": "Scoring form",
     "last10": {
-      "status": "insufficient_games",
+      "status": "ok",
       "tag": null,
       "label": null,
       "basis": null
     },
     "season": {
-      "status": "insufficient_power",
+      "status": "ok",
       "tag": null,
       "label": null,
       "basis": null
@@ -514,16 +685,16 @@
   "streaks": {
     "status": "ok",
     "current_point_streak": {
-      "games": 0,
-      "goals": 0,
-      "assists": 0,
-      "points": 0,
-      "start_date": null
+      "games": 2,
+      "goals": 1,
+      "assists": 3,
+      "points": 4,
+      "start_date": "2026-12-15"
     },
     "longest_point_streak": {
-      "games": 0,
-      "start_date": null,
-      "end_date": null
+      "games": 5,
+      "start_date": "2026-10-26",
+      "end_date": "2026-11-03"
     },
     "current_pointless_streak": {
       "games": 0

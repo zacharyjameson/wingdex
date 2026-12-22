@@ -2,7 +2,12 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { scanHtml, findExternalRefsInDir } from "../scripts/check-external-refs.mjs";
+import {
+  scanHtml,
+  findExternalRefsInDir,
+  scanAnchorsForDisallowedHosts,
+  findDisallowedOutboundLinksInDir,
+} from "../scripts/check-external-refs.mjs";
 
 describe("scanHtml — unit coverage, no build required", () => {
   it("flags an external <script src>", () => {
@@ -44,6 +49,28 @@ describe("scanHtml — unit coverage, no build required", () => {
   });
 });
 
+describe("scanAnchorsForDisallowedHosts — outbound <a href> links, checked against the allowlist", () => {
+  it("flags an outbound link to a host not on the allowlist", () => {
+    const findings = scanAnchorsForDisallowedHosts('<a href="https://evil.example.com/a">x</a>');
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.kind).toBe("<a href>");
+  });
+
+  it("allows an outbound link to an allowlisted host (PWHL/HockeyTech attribution)", () => {
+    const findings = scanAnchorsForDisallowedHosts(
+      '<a href="http://leaguestat.com">a</a><a href="https://hockeytech.com">b</a><a href="https://nhl.com">c</a>',
+    );
+    expect(findings).toEqual([]);
+  });
+
+  it("does not flag a same-origin, relative, mailto:, or tel: link", () => {
+    const findings = scanAnchorsForDisallowedHosts(
+      '<a href="/players/">x</a><a href="#main">y</a><a href="mailto:a@example.com">z</a><a href="tel:+15551234567">w</a>',
+    );
+    expect(findings).toEqual([]);
+  });
+});
+
 describe("findExternalRefsInDir — the real build output, when it exists", () => {
   const distDir = path.resolve(fileURLToPath(new URL("../dist/", import.meta.url)));
 
@@ -56,6 +83,12 @@ describe("findExternalRefsInDir — the real build output, when it exists", () =
       return;
     }
     const findings = findExternalRefsInDir(distDir);
+    expect(findings).toEqual([]);
+  });
+
+  it("the actual built site has zero outbound links off the allowlist", () => {
+    if (!fs.existsSync(distDir)) return;
+    const findings = findDisallowedOutboundLinksInDir(distDir);
     expect(findings).toEqual([]);
   });
 });

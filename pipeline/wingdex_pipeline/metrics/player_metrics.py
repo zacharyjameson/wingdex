@@ -27,7 +27,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from wingdex_pipeline.completeness import check_player_games_reconciliation
+from wingdex_pipeline.completeness import (
+    check_player_games_reconciliation,
+    check_toi_reconciliation,
+)
 from wingdex_pipeline.io_paths import (
     games_dir,
     goalie_peers_path,
@@ -35,8 +38,21 @@ from wingdex_pipeline.io_paths import (
     skater_peers_path,
 )
 from wingdex_pipeline.labels_config import form_label, headline_label, load_labels_config
-from wingdex_pipeline.league_config import min_sample, stat_definitions, streak_form_config
-from wingdex_pipeline.metrics.career import classify_career_direction, ensure_career_baselines
+from wingdex_pipeline.league_config import (
+    capabilities,
+    career_supported,
+    min_sample,
+    rate_form_supported,
+    stat_definitions,
+    streak_form_config,
+    style_supported,
+)
+from wingdex_pipeline.league_config import window_games as league_window_games
+from wingdex_pipeline.metrics.career import (
+    CareerResult,
+    classify_career_direction,
+    ensure_career_baselines,
+)
 from wingdex_pipeline.metrics.form import (
     SCOPE_LAST10,
     SCOPE_SEASON,
@@ -58,7 +74,11 @@ from wingdex_pipeline.metrics.streaks import (
     not_applicable_streaks,
     streak_on_fire_qualifies,
 )
-from wingdex_pipeline.metrics.style import build_skater_style, not_applicable_style
+from wingdex_pipeline.metrics.style import (
+    build_skater_style,
+    not_applicable_style,
+    not_available_for_league_style,
+)
 from wingdex_pipeline.metrics.trend import (
     ROLLING_WINDOW_GAMES,
     NoiseEstimate,
@@ -90,6 +110,11 @@ SKATER_STAT_KEY_TO_PEER_FIELD: dict[str, str] = {
     "shots_per_game": "shots_per_game",
     "hits_per_game": "hits_per_game",
     "blocked_shots_per_game": "blocked_shots_per_game",
+    # PWHL-only (Phase B): goals/assists per game are their own
+    # separately-ranked stats there (NHL only breaks out points/shots/
+    # hits/blocks per game) -- see config/leagues.json's pwhl entry.
+    "goals_per_game": "goals_per_game",
+    "assists_per_game": "assists_per_game",
 }
 
 MIN_SAMPLE_KEY_TO_PEER_FIELD: dict[str, str] = {
@@ -109,6 +134,14 @@ class PlayerMetricsResult:
     # this run failed; every player doc below still got written. The CLI
     # surfaces this as a warning, not an error.
     career_fetch_failed_player_ids: list[int]
+    # Soft TOI-reconciliation warnings (Phase C, completeness.py item 4)
+    # -- non-empty does NOT mean this run failed (a hard mismatch raises
+    # CompletenessError instead, same as the games-played reconciliation
+    # above it); these are "worth a human's attention," surfaced by the
+    # CLI as a warning, not an error. Always empty when check_completeness
+    # is False (fixtures runs never satisfy this invariant by design --
+    # see this function's own docstring).
+    toi_reconciliation_warnings: list[str]
 
 
 def load_team_game_documents(league: str, team: str) -> list[dict[str, Any]]:
@@ -329,6 +362,9 @@ PER_GAME_RAW_FIELD: dict[str, str] = {
     "shots_per_game": "shots",
     "hits_per_game": "hits",
     "blocked_shots_per_game": "blocked_shots",
+    # PWHL-only (Phase B) -- see SKATER_STAT_KEY_TO_PEER_FIELD above.
+    "goals_per_game": "goals",
+    "assists_per_game": "assists",
 }
 
 
@@ -402,6 +438,9 @@ def _build_stat_entry(
     career_fetch_failed: bool,
     labels_config: dict[str, Any],
     streak_qualifies: bool = False,
+    rate_form_ok: bool = True,
+    career_ok: bool = True,
+    window_games_value: int = ROLLING_WINDOW_GAMES,
 ) -> dict[str, Any]:
     key = stat_def["key"]
     rankable = stat_def["rankable"]
@@ -439,6 +478,7 @@ def _build_stat_entry(
         noise=rolling_noise,
         category=stat_def["category"],
         rolling_games_count=rolling_games_count,
+        min_rolling_games=window_games_value,
     )
 
     last10_form: FormResult = classify_last10_form(
@@ -450,25 +490,47 @@ def _build_stat_entry(
         trend_result=trend_result,
         window_toi_seconds=window_toi_seconds,
         streak_qualifies=streak_qualifies,
+        rate_form_supported=rate_form_ok,
     )
 
-    career_result = classify_career_direction(
-        category=stat_def["category"],
-        stat_key=key,
-        spec=spec,
-        season_value=season_with_team_value,
-        season_noise=season_noise,
-        career_doc=career_doc,
-        fetch_failed=career_fetch_failed,
-    )
-    career_baseline = (career_doc or {}).get("baselines", {}).get(key)
+    # Career comparison (Phase B: entirely skipped for a league whose
+    # capabilities.career is False -- see metrics/career.py's module
+    # docstring and league_config.career_supported). classify_career_
+    # direction is never even called in that case -- there is no
+    # baseline to compare against, not just one that failed to load --
+    # so the "career" field gets an explicit, honest
+    # not_available_for_league status instead of one of career.py's own
+    # no_data/insufficient_power statuses, which would wrongly imply
+    # this could resolve itself with more data. Independent of
+    # rate_form_ok/style_ok (Phase C split them apart -- PWHL now has
+    # rate_form=True/style=True but career=False, see
+    # config/leagues.json).
+    if not career_ok:
+        career_result = CareerResult(
+            "not_available_for_league",
+            None,
+            "career comparison not available for this league yet",
+        )
+        career_baseline = None
+    else:
+        career_result = classify_career_direction(
+            category=stat_def["category"],
+            stat_key=key,
+            spec=spec,
+            season_value=season_with_team_value,
+            season_noise=season_noise,
+            career_doc=career_doc,
+            fetch_failed=career_fetch_failed,
+        )
+        career_baseline = (career_doc or {}).get("baselines", {}).get(key)
 
     season_form: FormResult = classify_season_form(
         category=stat_def["category"],
         stat_status=status,
         meets_min_sample=meets_min_sample,
         season_percentile=percentile,
-        career_result=career_result,
+        career_result=career_result if career_ok else None,
+        career_supported=career_ok,
     )
 
     return {
@@ -538,6 +600,10 @@ def _skater_stat_entry(
     career_fetch_failed: bool,
     labels_config: dict[str, Any],
     streak_qualifies: bool = False,
+    rate_form_ok: bool = True,
+    career_ok: bool = True,
+    window_games_value: int = ROLLING_WINDOW_GAMES,
+    streak_qualifying_stat_key: str = "points_per_60",
 ) -> dict[str, Any]:
     key = stat_def["key"]
     peer_field = SKATER_STAT_KEY_TO_PEER_FIELD[key]
@@ -575,10 +641,15 @@ def _skater_stat_entry(
         career_doc=career_doc,
         career_fetch_failed=career_fetch_failed,
         labels_config=labels_config,
-        # Only points_per_60 is a points stat a point streak is about
-        # (see metrics/streaks.py/form.py) -- every other skater
-        # stat_definition never gets a streak-qualified on_fire.
-        streak_qualifies=streak_qualifies if key == "points_per_60" else False,
+        # Only this league's one streak_form.qualifying_stat_key (NHL:
+        # points_per_60; PWHL: points_per_game -- see
+        # config/leagues.json) is a points stat a point streak is
+        # about; every other skater stat_definition never gets a
+        # streak-qualified on_fire.
+        streak_qualifies=streak_qualifies if key == streak_qualifying_stat_key else False,
+        rate_form_ok=rate_form_ok,
+        career_ok=career_ok,
+        window_games_value=window_games_value,
     )
 
 
@@ -594,6 +665,9 @@ def _goalie_stat_entry(
     career_doc: dict[str, Any] | None,
     career_fetch_failed: bool,
     labels_config: dict[str, Any],
+    rate_form_ok: bool = True,
+    career_ok: bool = True,
+    window_games_value: int = ROLLING_WINDOW_GAMES,
 ) -> dict[str, Any]:
     key = stat_def["key"]
     season_value = peer_row.get(key)
@@ -618,6 +692,9 @@ def _goalie_stat_entry(
         career_doc=career_doc,
         career_fetch_failed=career_fetch_failed,
         labels_config=labels_config,
+        rate_form_ok=rate_form_ok,
+        career_ok=career_ok,
+        window_games_value=window_games_value,
     )
 
 
@@ -649,38 +726,47 @@ def build_player_document(
 
     actual_sample = peer_row.get(min_sample_field, 0)
     meets_min_sample = min_sample_value is not None and actual_sample >= min_sample_value
-    rolling_games = own_games[-ROLLING_WINDOW_GAMES:]
+    window_size = league_window_games(league)
+    rate_form_ok = rate_form_supported(league)
+    style_ok = style_supported(league)
+    career_ok = career_supported(league)
+    rolling_games = own_games[-window_size:]
     window_toi_seconds = sum(g.get("toi_seconds") or 0 for g in rolling_games)
     multi_team_season = "," in peer_row["team"]
 
     # The rolling window's own date range (owner-approved 2026-12-17,
     # Raymond last-10 investigation): "last 10 games" always means THIS
-    # PLAYER's own last ROLLING_WINDOW_GAMES games with this team --
-    # own_games is already built that way (collect_player_game_rows,
-    # sorted chronologically by load_team_game_documents) -- never the
-    # team's last 10 calendar games, which could include games this
-    # player missed (healthy scratch, injury, call-up). A short season
-    # (new call-up, early-season team, or -- the real case found during
-    # this investigation -- a dev/test dataset with only one ingested
-    # game) simply has fewer than 10 games in the window; games_count
-    # below says exactly how many, and the site shows it explicitly
-    # rather than silently implying a full 10-game look.
+    # PLAYER's own last `window_size` games with this team -- own_games
+    # is already built that way (collect_player_game_rows, sorted
+    # chronologically by load_team_game_documents) -- never the team's
+    # last N calendar games, which could include games this player
+    # missed (healthy scratch, injury, call-up). A short season (new
+    # call-up, early-season team, or -- the real case found during the
+    # investigation this was built for -- a dev/test dataset with only
+    # one ingested game) simply has fewer than `window_size` games in
+    # the window; games_count below says exactly how many, and the site
+    # shows it explicitly rather than silently implying a full window.
+    # `window_size` itself is this league's own config/leagues.json
+    # window_games (NHL 10, PWHL 3 -- Phase B) -- never hardcoded here.
     last10_window = {
         "games_count": len(rolling_games),
         "start_date": rolling_games[0]["game_date"] if rolling_games else None,
         "end_date": rolling_games[-1]["game_date"] if rolling_games else None,
-        "is_full_window": len(rolling_games) >= ROLLING_WINDOW_GAMES,
+        "is_full_window": len(rolling_games) >= window_size,
     }
 
     if role == "skater":
         # Point streaks (Phase A): computed over EVERY game with this
         # team this season (own_games), not just the rolling window --
         # see metrics/streaks.py's module docstring. streak_qualifies_points
-        # feeds the ONE stat a point streak is about (points_per_60) as a
-        # second, independent path to a last10 "on fire" tag, per this
-        # league's config/leagues.json streak_form thresholds.
+        # feeds the ONE stat a point streak is about (this league's
+        # streak_form.qualifying_stat_key -- points_per_60 for NHL,
+        # points_per_game for PWHL, Phase B) as a second, independent
+        # path to a last10 "on fire" tag, per this league's
+        # config/leagues.json streak_form thresholds.
         streaks_result = compute_point_streaks(own_games)
         streak_cfg = streak_form_config(league)
+        streak_qualifying_stat_key = streak_cfg["qualifying_stat_key"]
         streak_qualifies_points = streak_on_fire_qualifies(
             streaks_result.current_point_streak,
             on_fire_min_streak_games=streak_cfg["on_fire_min_streak_games"],
@@ -699,19 +785,31 @@ def build_player_document(
                 career_fetch_failed=career_fetch_failed,
                 labels_config=labels_config,
                 streak_qualifies=streak_qualifies_points,
+                rate_form_ok=rate_form_ok,
+                career_ok=career_ok,
+                window_games_value=window_size,
+                streak_qualifying_stat_key=streak_qualifying_stat_key,
             )
             for sd in stat_defs
         ]
         position = peer_row["position"]
         position_group = peer_row["position_group"]
-        style = build_skater_style(
-            peer_row=peer_row,
-            pools=pools,
-            rolling_games=rolling_games,
-            meets_min_sample=meets_min_sample,
-            player_id=player_id,
-            game_docs_by_id=game_docs_by_id or {},
-            labels_config=labels_config,
+        # Style archetypes are v1-disabled for a league without
+        # capabilities.style (see metrics/style.py's
+        # not_available_for_league_style) -- independent of rate_form_ok/
+        # career_ok (Phase C split these apart; PWHL now has style=True).
+        style = (
+            build_skater_style(
+                peer_row=peer_row,
+                pools=pools,
+                rolling_games=rolling_games,
+                meets_min_sample=meets_min_sample,
+                player_id=player_id,
+                game_docs_by_id=game_docs_by_id or {},
+                labels_config=labels_config,
+            )
+            if style_ok
+            else not_available_for_league_style(labels_config)
         )
         last10_totals = _skater_totals_block(rolling_games)
         season_totals_with_team = _skater_totals_block(own_games)
@@ -730,6 +828,9 @@ def build_player_document(
                 career_doc=career_doc,
                 career_fetch_failed=career_fetch_failed,
                 labels_config=labels_config,
+                rate_form_ok=rate_form_ok,
+                career_ok=career_ok,
+                window_games_value=window_size,
             )
             for sd in stat_defs
         ]
@@ -864,12 +965,26 @@ def compute_and_write_player_metrics(
     # any further work (career fetches, pool-building) on data that might
     # be wrong -- see completeness.py's module docstring for what this
     # does and doesn't catch.
+    toi_reconciliation_warnings: list[str] = []
     if check_completeness:
         check_player_games_reconciliation(
             skater_rows_by_player=skater_rows,
             goalie_rows_by_player=goalie_rows,
             skater_peers_by_id=skater_peers_by_id,
             goalie_peers_by_id=goalie_peers_by_id,
+            skater_requires_toi=capabilities(league)["skater_game_level_toi"],
+        )
+        # Phase C (completeness.py item 4): a SEPARATE invariant on the
+        # actual seconds, not just games-played counts -- see that
+        # module's docstring for the tolerance/hard-threshold split.
+        # Soft mismatches are returned (and printed) as warnings, not
+        # raised, unlike the games-played check above.
+        toi_reconciliation_warnings = check_toi_reconciliation(
+            skater_rows_by_player=skater_rows,
+            skater_peers_by_id=skater_peers_by_id,
+            goalie_rows_by_player=goalie_rows,
+            goalie_peers_by_id=goalie_peers_by_id,
+            skater_toi_tracked=capabilities(league)["skater_game_level_toi"],
         )
 
     skater_min_key = _min_sample_key_for(skater_stat_defs) if skater_stat_defs else None
@@ -942,17 +1057,29 @@ def compute_and_write_player_metrics(
         **{pid: p["name"] for pid, p in skater_peers_by_id.items()},
         **{pid: p["name"] for pid, p in goalie_peers_by_id.items()},
     }
-    career_result = ensure_career_baselines(
-        source,
-        skater_player_ids=list(skater_rows),
-        goalie_player_ids=list(goalie_rows),
-        name_by_player_id=name_by_player_id,
-        league=league,
-        current_season=season,
-        fetched_at=generated_at,
-    )
-    career_docs = career_result.docs
-    career_failed_ids = set(career_result.failed_player_ids)
+    # Career baselines are entirely skipped for a league without
+    # capabilities.career (PWHL, still false as of Phase C -- see
+    # config/leagues.json and league_config.career_supported) -- not
+    # just unused: `source` for that league is a PWHLSource, which has
+    # no get_*_rows_for_player methods at all (no per-player career
+    # endpoint is WIRED UP in the PWHL feed yet, even though one exists
+    # -- see docs/DATA-SOURCES.md 2.11.3/2.11.4), so calling
+    # ensure_career_baselines would be a TypeError, not a graceful no-op.
+    if career_supported(league):
+        career_result = ensure_career_baselines(
+            source,
+            skater_player_ids=list(skater_rows),
+            goalie_player_ids=list(goalie_rows),
+            name_by_player_id=name_by_player_id,
+            league=league,
+            current_season=season,
+            fetched_at=generated_at,
+        )
+        career_docs = career_result.docs
+        career_failed_ids = set(career_result.failed_player_ids)
+    else:
+        career_docs = {}
+        career_failed_ids = set()
     skater_count = 0
     goalie_count = 0
 
@@ -1019,4 +1146,5 @@ def compute_and_write_player_metrics(
         skater_count=skater_count,
         goalie_count=goalie_count,
         career_fetch_failed_player_ids=sorted(career_failed_ids),
+        toi_reconciliation_warnings=toi_reconciliation_warnings,
     )

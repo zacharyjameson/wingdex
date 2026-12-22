@@ -3,13 +3,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from wingdex_pipeline.cli import build_source, main
+from wingdex_pipeline.cli import build_pwhl_source, build_source, main
 from wingdex_pipeline.io_paths import (
     game_file_path,
     goalie_peers_path,
     league_capabilities_output_path,
     player_doc_path,
     skater_peers_path,
+    team_summary_path,
 )
 
 
@@ -81,6 +82,51 @@ def test_max_calls_flag_is_accepted_and_ignored_for_fixtures(tmp_data_dir: Path)
     assert game_file_path("nhl", "DET", 2026020521).exists()
 
 
+def test_run_pwhl_against_fixtures_end_to_end(tmp_data_dir: Path) -> None:
+    exit_code = main(["run", "--league", "pwhl", "--source", "fixtures", "--team", "DET"])
+    assert exit_code == 0
+
+    assert game_file_path("pwhl", "DET", 373).exists()
+    assert skater_peers_path("pwhl", "11").exists()
+    assert goalie_peers_path("pwhl", "11").exists()
+
+    # Cayla Barnes (player_id 196) appeared in the one ingested game.
+    barnes_path = player_doc_path("pwhl", 196)
+    assert barnes_path.exists()
+    with barnes_path.open() as f:
+        barnes_doc = json.load(f)
+    assert barnes_doc["league"] == "pwhl"
+    # Phase C: style is now computed for PWHL (capabilities.style: true),
+    # but with only 1 real game ingested, Barnes's TOI is nowhere near
+    # the 9000s exposure floor -- an honest "limited_sample", not a
+    # computed read. Career stays the deliberate v1 cut (capabilities.
+    # career: false) -- see config/leagues.json and metrics/
+    # player_metrics.py.
+    assert barnes_doc["style"]["season"]["status"] == "limited_sample"
+    points_stat = next(s for s in barnes_doc["stats"] if s["key"] == "points_per_game")
+    assert points_stat["career"]["status"] == "not_available_for_league"
+
+    assert team_summary_path("pwhl", "DET").exists()
+
+
+def test_run_pwhl_is_idempotent_for_games(tmp_data_dir: Path, capsys) -> None:
+    main(["run", "--league", "pwhl", "--source", "fixtures", "--team", "DET"])
+    capsys.readouterr()
+    main(["run", "--league", "pwhl", "--source", "fixtures", "--team", "DET"])
+    out = capsys.readouterr().out
+    assert "wrote 0 new game(s), skipped 1 already-ingested game(s)" in out
+
+
+class TestBuildPwhlSource:
+    def test_live_without_max_calls_uses_the_session_default(self) -> None:
+        source = build_pwhl_source("live")
+        assert source._http._max_calls_per_run == 300
+
+    def test_fixtures_ignores_max_calls(self) -> None:
+        source = build_pwhl_source("fixtures", max_calls=70)
+        assert not hasattr(source, "_http")
+
+
 class TestCanaryCommand:
     """`canary` against --source fixtures: offline, exercises the real
     CLI wiring (argparse -> cli.canary -> contract_canary.run_live_canary)
@@ -115,6 +161,16 @@ class TestCanaryCommand:
         assert "[FAIL] skater_summary_career" in captured.out
         assert "[OK] skater_summary_league_wide" in captured.out
         assert "one or more endpoints failed" in captured.err
+
+    def test_pwhl_fixtures_source_passes(self, capsys) -> None:
+        exit_code = main(["canary", "--league", "pwhl", "--source", "fixtures"])
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert "[OK] pwhl_seasons" in out
+        assert "[OK] pwhl_schedule" in out
+        assert "[OK] pwhl_game_summary" in out
+        assert "[OK] pwhl_skater_season_rows" in out
+        assert "[OK] pwhl_goalie_season_rows" in out
 
 
 class TestInspectCommands:

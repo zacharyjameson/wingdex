@@ -1,5 +1,59 @@
 {
-  "$comment": "Hand-maintained display text for the form (on_fire/ice_cold, scoped last10/season), the headline-form tooltip, and style (archetype) overlay tags computed in pipeline/wingdex_pipeline/metrics/form.py and metrics/style.py -- see those modules for the exact rule each key labels, and the README's 'Form tags' / 'Style archetypes' sections for the plain-language explanation. Edit text here, not in Python, so wording can be tuned without touching classification logic. Republished verbatim to data/labels.json (same pattern as config/leagues.json -> data/league_capabilities.json). Validated against data/schema/labels.schema.json. These describe ACTIVITY/STYLE and ON-ICE RESULTS RELATIVE TO TEAMMATES only, never defensive quality or overall player quality -- see each description below. LOCKED 2026-12-17 (owner-approved, real-data check): offensive_menace/defense_first/just_punching_things/offensive_black_hole high-percentile and under-the-radar thresholds (70/40), offensive_minded's moderate threshold (55), and the regular-ice-time floor (40) are all confirmed against a real league-wide distribution (see README). The ONE exception, still PROVISIONAL: defensive_black_hole's relative plus/minus ceiling (-1.0 goals/60) -- real DET data only produced two examples all season, not enough to validate with confidence. Do not treat it as final; validate against other teams' data before public launch. No further live pulls are planned until then.",
+  "$comment": "Hand-maintained display text for the form (on_fire/ice_cold, scoped last10/season), the headline-form tooltip, and style (archetype) overlay tags computed in pipeline/wingdex_pipeline/metrics/form.py and metrics/style.py -- see those modules for the exact rule each key labels, and docs/METRICS.md's 'Form tags' / 'Style archetypes' sections for the plain-language explanation. Edit text here, not in Python, so wording can be tuned without touching classification logic. Republished verbatim to data/labels.json (same pattern as config/leagues.json -> data/league_capabilities.json). Validated against data/schema/labels.schema.json. These describe ACTIVITY/STYLE and ON-ICE RESULTS RELATIVE TO TEAMMATES only, never defensive quality or overall player quality -- see each description below. LOCKED 2026-12-17 (owner-approved, real-data check): offensive_menace/defense_first/just_punching_things/offensive_black_hole high-percentile and under-the-radar thresholds (70/40), offensive_minded's moderate threshold (55), and the regular-ice-time floor (40) are all confirmed against a real league-wide distribution (see docs/METRICS.md). The ONE exception, still PROVISIONAL: defensive_black_hole's relative plus/minus ceiling (-1.0 goals/60) -- real DET data only produced two examples all season, not enough to validate with confidence. Do not treat it as final; validate against other teams' data before public launch. No further live pulls are planned until then. ALSO LOCKED 2026-12-17 (per-game-as-headline change): adding the four per-game skater stats did NOT reopen any of the above -- form/style tags, their thresholds, and headline-form logic are computed identically off the per-60 stats only; per-game stats get their own percentile/trend/career/form (required by the same generic machinery every stat_entry gets) but are never consulted for a style archetype or the headline badge. See README 'Per-game vs. per-60 display'.",
+  "positions": {
+    "C": "C",
+    "L": "LW",
+    "R": "RW",
+    "D": "D",
+    "G": "G"
+  },
+  "per60_detail": {
+    "label_prefix": "Adjusted for ice time",
+    "explainer": "What this player does per 60 minutes on the ice, including power-play time -- fairer than a raw per-game count when comparing players who play different amounts of ice time."
+  },
+  "home": {
+    "no_flags_text": "No one is flagged right now."
+  },
+  "info": {
+    "percentile": "Percentile says WHERE a player sits among his position peers this season -- 70th percentile means at or above about 70% of peers. It says nothing about how big the gap is, and never compares across positions.",
+    "trend": "Compares a player's last 10 games (3 for the PWHL) against his own season rate. A small sample bounces around by chance alone, the same way 10 coin flips don't always land 5-5 even with a fair coin -- so this only ever says \"up\" or \"down\" when the gap clears a statistical noise threshold, never from a raw eyeball of two numbers.",
+    "career": "Compares this season's rate against this player's own ratio-of-sums rate across every prior completed season -- a different question from the trend above (\"is this season unusual for him, over his whole career\" vs. \"has he moved recently relative to his own season so far\"). Not age- or era-adjusted.",
+    "last_n_games": "Always this player's own last up-to-N games with this team -- never the team's last N games on the schedule, which could include games he missed (healthy scratch, injury, call-up).",
+    "data_limitations": "Built from box-score totals only: no shift data, no shot-quality/expected-goals model, no zone-start or quality-of-competition adjustment. Single games are tiny samples -- see each stat's own percentile and trend for how much weight to put on a number.",
+    "leader_minimums": "A minimum games-played (or shots-faced, for goalies) floor applies before a player can top a leaderboard, so a hot start over one or two games can't lead a full-season list.",
+    "streak": "A point streak is consecutive games a player APPEARED IN with at least one point -- a game he didn't play in neither extends nor breaks it. A plain count, same as the box score: no ranking, no percentile, no noise gating."
+  },
+  "sample_data_banner": {
+    "text": "SAMPLE DATA, not real stats -- this page was built from a small, trimmed dev/test dataset (pipeline/tests/fixtures/nhl/), not a live pull from the NHL. Numbers here are real-but-tiny snapshots from a handful of players and one game, meant for testing, not analysis."
+  },
+  "last10_table": {
+    "explainer": "Plain box-score totals, straight from the box score -- no ranking, no percentile, no ice-time adjustment. See the stats below for how these compare to his position peers.",
+    "row_labels": {
+      "last10": "Last 10",
+      "season": "Season with Detroit"
+    },
+    "columns": {
+      "games": "GP",
+      "goals": "G",
+      "assists": "A",
+      "points": "PTS",
+      "shots": "SOG",
+      "hits": "HIT",
+      "blocked_shots": "BLK",
+      "plus_minus": "+/-",
+      "pim": "PIM",
+      "avg_toi_seconds": "TOI",
+      "shots_against": "SA",
+      "saves": "SV",
+      "goals_against": "GA",
+      "save_pct": "SV%"
+    },
+    "game_table_columns": {
+      "date": "Date",
+      "opponent": "Opp",
+      "home_away": "H/A"
+    }
+  },
   "headline": {
     "points_per_60": {
       "label": "Scoring form",

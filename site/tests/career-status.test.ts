@@ -82,4 +82,18 @@ describe("resolveCareerText — one honest string per career.status", () => {
     const text = resolveCareerText(career({ status: "not_applicable", direction_label: null }));
     expect(text).toBe("no career comparison is shown for this stat.");
   });
+
+  // Phase B/C (PWHL): the pipeline already supplies a direction_label
+  // for this status (metrics/career.py), unlike no_data/not_applicable
+  // -- so this passes straight through resolveCareerText's existing
+  // direction_label branch, with no site-side fallback text needed.
+  it("not_available_for_league: passes through the pipeline's own label (no site fallback needed)", () => {
+    const text = resolveCareerText(
+      career({
+        status: "not_available_for_league",
+        direction_label: "career comparison not available for this league yet",
+      }),
+    );
+    expect(text).toBe("career comparison not available for this league yet");
+  });
 });

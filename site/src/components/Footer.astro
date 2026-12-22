@@ -1,14 +1,18 @@
 ---
+import { SITE_NAME } from "../config/site.js";
+import type { League } from "../lib/paths.js";
+
 export interface Props {
   lastUpdated: string | null;
+  league?: League;
 }
-const { lastUpdated } = Astro.props;
+const { lastUpdated, league = "nhl" } = Astro.props;
 ---
 <footer>
   <p class="notice">
-    <strong>wingdex is an unaffiliated fan project.</strong> It has no
+    <strong>{SITE_NAME} is an unaffiliated fan project.</strong> It has no
     connection to the NHL, the Detroit Red Wings, the PWHL, the Detroit
-    Clutch, or any of their rights holders.
+    Clutch, HockeyTech, or any of their rights holders.
   </p>
   <p>
     Data comes from the NHL's unofficial, undocumented public API
@@ -16,6 +20,19 @@ const { lastUpdated } = Astro.props;
     official league or team source. No team or league logos are used or
     hotlinked.
   </p>
+  {
+    league === "pwhl" && (
+      // The PWHL/HockeyTech feed's own response carries a required
+      // attribution line verbatim (see docs/DATA-SOURCES.md 2.9.4: the
+      // teamsbyseason response's "required_copyright"/"required_link"
+      // and "powered_by" fields) -- shown here exactly as declared,
+      // only on Clutch pages, since it's specifically about PWHL data.
+      <p class="attribution">
+        <a href="http://leaguestat.com">Official statistics provided by Professional Women's Hockey League</a>.{" "}
+        <a href="https://hockeytech.com">Powered by HockeyTech.com</a>.
+      </p>
+    )
+  }
   {
     lastUpdated && (
       <p class="last-updated">
@@ -35,6 +52,9 @@ const { lastUpdated } = Astro.props;
     line-height: 1.5;
     max-width: var(--max-width);
     margin-inline: auto;
+  }
+  .attribution {
+    font-size: var(--font-size-xs);
   }
   .notice {
     color: var(--color-text);

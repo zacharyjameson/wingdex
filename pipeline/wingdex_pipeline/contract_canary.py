@@ -66,6 +66,8 @@ from typing import Any
 
 from wingdex_pipeline.metrics.career import CAREER_SEASON_LO, previous_season_id
 from wingdex_pipeline.sources.nhl import NHLSource
+from wingdex_pipeline.sources.pwhl import PWHLSource, list_finished_game_ids, resolve_team_id
+from wingdex_pipeline.sources.pwhl import latest_regular_season as pwhl_latest_regular_season
 
 
 class ContractViolation(Exception):
@@ -313,5 +315,164 @@ def run_live_canary(
         check_player_id_match(rows, sample_goalie_id, context="goalie_summary_career")
 
     _try(results, "goalie_summary_career", _check_goalie_summary_career)
+
+    return results
+
+
+# PWHL/HockeyTech checks (Phase B). Same "deliberately narrow" scope as
+# the NHL checks above: only the fields this pipeline's own parsing code
+# (sources/pwhl.py) actually reads, not a full documentation of an
+# undocumented feed. No career check exists -- there is no per-player
+# career endpoint on this feed at all (docs/DATA-SOURCES.md 2.8).
+def check_pwhl_schedule_row(row: dict[str, Any]) -> None:
+    _require(row, ["game_id", "home_goal_count", "visiting_goal_count"], context="pwhl schedule row")
+
+
+def check_pwhl_game_summary(data: dict[str, Any]) -> None:
+    """Fields `sources.pwhl.parse_game_summary` reads: the game-level
+    meta block, and both team lineups' player/goalie lists present (an
+    empty list would be bizarre but not a contract break, same
+    reasoning as `check_boxscore`).
+    """
+    try:
+        gs = data["GC"]["Gamesummary"]
+    except KeyError as exc:
+        raise ContractViolation(
+            f"pwhl gamesummary: missing GC.Gamesummary (had: {sorted(data.keys())})"
+        ) from exc
+    _require(gs, ["meta", "home_team_lineup", "visitor_team_lineup"], context="pwhl gamesummary")
+    _require(
+        gs["meta"], ["id", "home_team", "visiting_team", "date_played"], context="pwhl gamesummary.meta"
+    )
+    for key in ("home_team_lineup", "visitor_team_lineup"):
+        _require(gs[key], ["players", "goalies"], context=f"pwhl gamesummary.{key}")
+
+
+def check_pwhl_game_shifts(data: dict[str, Any]) -> None:
+    """Fields `sources.pwhl.parse_game_shifts` reads (Phase C, docs/
+    DATA-SOURCES.md 2.11.1): the `SiteKit.Gameshifts.{home,visitor}`
+    envelope, and `player_id` present on at least one entry on
+    whichever side has players (an empty side would be bizarre but not
+    a contract break, same reasoning as `check_pwhl_game_summary`'s
+    lineup lists) -- `shifts` itself isn't required present/non-empty
+    here, since `parse_game_shifts` already tolerates a player with no
+    shifts recorded (treated as 0 TOI, not a contract break).
+    """
+    try:
+        sections = data["SiteKit"]["Gameshifts"]
+        home = sections["home"]
+        visitor = sections["visitor"]
+    except KeyError as exc:
+        raise ContractViolation(
+            f"pwhl gameshifts: missing SiteKit.Gameshifts.home/visitor (had: {sorted(data.keys())})"
+        ) from exc
+    for side_name, side in (("home", home), ("visitor", visitor)):
+        if side:
+            _require(side[0], ["player_id"], context=f"pwhl gameshifts.{side_name}")
+
+
+def check_pwhl_skater_season_rows(rows: list[dict[str, Any]]) -> None:
+    if not rows:
+        raise ContractViolation("pwhl skater season rows: expected at least one row, got zero")
+    _require(
+        rows[0],
+        ["player_id", "name", "position", "team_code", "games_played", "goals", "assists", "points", "shots"],
+        context="pwhl skater season row",
+    )
+
+
+def check_pwhl_goalie_season_rows(rows: list[dict[str, Any]]) -> None:
+    if not rows:
+        raise ContractViolation("pwhl goalie season rows: expected at least one row, got zero")
+    _require(
+        rows[0],
+        [
+            "player_id", "name", "team_code", "games_played", "shots", "saves",
+            "goals_against", "save_percentage",
+        ],
+        context="pwhl goalie season row",
+    )
+
+
+def run_live_pwhl_canary(source: PWHLSource, *, team_code: str) -> list[CanaryCheckResult]:
+    """7 live (or fixture) calls: seasons, teamsbyseason, schedule, one
+    finished game's gamesummary AND gameshifts (if any are finished --
+    both skipped gracefully with an explicit result otherwise, never a
+    crash), league skater season rows, league goalie season rows.
+    """
+    results: list[CanaryCheckResult] = []
+
+    seasons = source.get_seasons()
+    season_id: str | None = None
+
+    def _check_seasons() -> None:
+        nonlocal season_id
+        if not seasons:
+            raise ContractViolation("pwhl seasons: expected at least one row, got zero")
+        row = pwhl_latest_regular_season(seasons)
+        _require(row, ["season_id", "season_name"], context="pwhl season row")
+        season_id = str(row["season_id"])
+
+    _try(results, "pwhl_seasons", _check_seasons)
+    if season_id is None:
+        return results
+
+    teams = source.get_teams_by_season(season_id)
+    team_id: str | None = None
+
+    def _check_teams() -> None:
+        nonlocal team_id
+        if not teams:
+            raise ContractViolation("pwhl teamsbyseason: expected at least one row, got zero")
+        _require(teams[0], ["id", "code", "name"], context="pwhl team row")
+        team_id = resolve_team_id(teams, team_code)
+
+    _try(results, "pwhl_teams_by_season", _check_teams)
+    if team_id is None:
+        return results
+
+    schedule = source.get_schedule(team_id=team_id, season_id=season_id)
+
+    def _check_schedule() -> None:
+        if not schedule.rows:
+            raise ContractViolation("pwhl schedule: expected at least one row, got zero")
+        check_pwhl_schedule_row(schedule.rows[0])
+
+    _try(results, "pwhl_schedule", _check_schedule)
+
+    finished_ids = list_finished_game_ids(schedule.rows)
+    if finished_ids:
+        _try(
+            results,
+            "pwhl_game_summary",
+            lambda: check_pwhl_game_summary(source.get_game_summary(finished_ids[0]).data),
+        )
+        _try(
+            results,
+            "pwhl_game_shifts",
+            lambda: check_pwhl_game_shifts(source.get_game_shifts(finished_ids[0]).data),
+        )
+    else:
+        results.append(
+            CanaryCheckResult(
+                "pwhl_game_summary", True, "skipped: no finished games on this team's schedule yet"
+            )
+        )
+        results.append(
+            CanaryCheckResult(
+                "pwhl_game_shifts", True, "skipped: no finished games on this team's schedule yet"
+            )
+        )
+
+    _try(
+        results,
+        "pwhl_skater_season_rows",
+        lambda: check_pwhl_skater_season_rows(source.get_skater_season_rows(season_id).rows),
+    )
+    _try(
+        results,
+        "pwhl_goalie_season_rows",
+        lambda: check_pwhl_goalie_season_rows(source.get_goalie_season_rows(season_id).rows),
+    )
 
     return results

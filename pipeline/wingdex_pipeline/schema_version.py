@@ -123,8 +123,53 @@ does NOT change shape for this bump -- streaks are computed purely from
 this season's own per-game rows, never a career baseline -- so this is
 pure schema_version bookkeeping for that file, the same situation the
 5 -> 6 bump was in (see `migrations.py`'s `migrate_any_role_baseline_v8_to_v9`).
+
+Bumped again (Phase B, PWHL/Detroit Clutch pipeline): `player_metrics.
+schema.json`'s `form_entry.status`, `style_entry.status`, and
+`stat_entry.career.status` enums each gain one new value,
+`"not_available_for_league"` -- an honest status for a league whose
+`config/leagues.json` `capabilities.advanced_metrics` is False (PWHL
+this version), meaning career-baseline comparison, style archetypes,
+and the rate-based (percentile+trend) path to a form tag are not a
+thing for this league at all yet, not merely a sample-size gap more
+games could resolve (see `metrics/form.py`'s `rate_form_supported`/
+`career_supported` params and `metrics/style.py`'s
+`not_available_for_league_style`). No existing field gains a new
+required key and no NHL document's shape changes at all -- every
+already-written NHL player doc stays valid as-is against the new
+schema (the enums only grew). `career_baseline.schema.json` doesn't
+carry any of these three fields and so doesn't change shape either --
+pure schema_version bookkeeping for that file, same situation the
+8 -> 9 bump was in.
+
+Bumped again (Phase C, PWHL gameshifts): `game_player_stats.schema.json`
+gains three new required top-level fields -- `skater_toi_available`
+(bool), `skater_toi_source_endpoint`/`skater_toi_raw_response_hash`
+(nullable string) -- carrying provenance for the SEPARATE gameshifts
+fetch that now supplies PWHL skater TOI (see `sources/pwhl.py`'s
+`merge_shifts_into_game_document` and `ingest.py`'s
+`enrich_pwhl_games_with_shifts`). Always `True`/`None`/`None` for NHL
+(whose boxscore call already carries skater TOI directly -- nothing to
+attribute to a second endpoint). `player_metrics.schema.json` does NOT
+change shape for this bump (no new field/status value on that
+contract) -- splitting `config/leagues.json`'s single `advanced_metrics`
+capability into `rate_form`/`style`/`career` only changes which EXISTING
+statuses get reached for PWHL (e.g. `style.season.status` can now
+actually be `"ok"`/`"limited_sample"` instead of always
+`"not_available_for_league"`), not the set of allowed values. Neither
+schema affects `career_baseline.schema.json`'s own shape -- pure
+bookkeeping for that file, same situation the 8->9/9->10 bumps were in
+(see `migrations.py`'s `migrate_any_role_baseline_v10_to_v11`). Game
+documents themselves are NOT migrated by that module (only career
+baselines are -- see migrations.py's module docstring on scope): an
+already-ingested PWHL game file written before this bump is missing the
+three new fields entirely and will fail schema validation on its next
+read; `ingest.py`'s own `enrich_pwhl_games_with_shifts` rewrites every
+PWHL game file it touches (merging in the new fields) regardless of
+whether shifts were already attempted, the first time `run` executes
+after this change -- see that function's own docstring.
 """
 
 from __future__ import annotations
 
-CURRENT_SCHEMA_VERSION = 9
+CURRENT_SCHEMA_VERSION = 11

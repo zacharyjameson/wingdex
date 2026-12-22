@@ -81,6 +81,50 @@ def streak_form_config(league: str) -> dict[str, Any]:
     return league_entry(league)["streak_form"]
 
 
+def window_games(league: str) -> int:
+    """The rolling-window size (games) used for every "last N games"
+    trend/form/style/game-log view for this league -- NHL 10, PWHL 3
+    (Phase B: PWHL plays far less often, so a shorter window still reads
+    as "recent"). Sourced from config so no module hardcodes "10".
+    """
+    return league_entry(league)["window_games"]
+
+
+def rate_form_supported(league: str) -> bool:
+    """Whether the rate-based (percentile + trend-noise-cleared gap)
+    path to a last10 "on fire"/"ice cold" form tag is evaluated for this
+    league (`config/leagues.json`'s `capabilities.rate_form`) -- True
+    for NHL and, as of Phase C (real per-game skater TOI via PWHL's
+    `gameshifts` view), PWHL too. See `metrics/form.py`'s
+    `classify_last10_form`'s `rate_form_supported` parameter.
+    """
+    return bool(capabilities(league)["rate_form"])
+
+
+def style_supported(league: str) -> bool:
+    """Whether skater style archetypes are computed for this league
+    (`config/leagues.json`'s `capabilities.style`) -- both depend on
+    per-60 rate stats, which require per-game skater ice time. True for
+    NHL and, as of Phase C, PWHL. See `metrics/style.py`'s
+    `build_skater_style`/`not_available_for_league_style`.
+    """
+    return bool(capabilities(league)["style"])
+
+
+def career_supported(league: str) -> bool:
+    """Whether a career baseline (and season-vs-career form) is
+    available for this league at all (`config/leagues.json`'s
+    `capabilities.career`) -- True for NHL; still False for PWHL, which
+    has no career-history endpoint wired up this version (Phase C only
+    unlocked per-game skater TOI, not a career endpoint -- see
+    docs/DATA-SOURCES.md 2.11.3/2.11.4 for the one that exists but isn't
+    wired in yet). See `metrics/career.py` and
+    `metrics/form.py`'s `classify_season_form`'s `career_supported`
+    parameter.
+    """
+    return bool(capabilities(league)["career"])
+
+
 def team_summary_min_games_played(league: str) -> int:
     """The minimum games-played floor for a skater to appear on a
     home-page season-total leader list (config/leagues.json's

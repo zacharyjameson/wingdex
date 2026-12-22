@@ -29,6 +29,7 @@ const STATUS_FALLBACK: Record<string, string> = {
   career_baseline_unavailable: "career data temporarily unavailable",
   no_data: "not enough data",
   not_applicable: "not tracked for this stat",
+  not_available_for_league: "not available for the PWHL yet (no ice-time data)",
 };
 
 export interface ResolvedFormChip {

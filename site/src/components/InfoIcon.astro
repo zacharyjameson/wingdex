@@ -1,0 +1,100 @@
+---
+// A small "(i)" affordance next to a label, carrying one short
+// explanation pulled from config/labels.json by the caller (D1: moves
+// explanatory prose out of the page body and into one of these,
+// instead of a paragraph of "teach" text sitting permanently in the
+// flow). Pure CSS/HTML, no script: this repo's site is static output
+// with no client JS by design (see CLAUDE.md's Stack section), and a
+// strict CSP (default-src 'none', no script-src at all) means no script
+// could run here anyway without weakening that CSP.
+//
+// Behavior, achieved with :hover/:focus-within alone: desktop hover
+// shows the tip; keyboard Tab-focus shows it too (no activation
+// needed); a real <button> receives focus on mobile tap in every
+// major mobile browser, so tapping opens it there as well; moving the
+// mouse away, tapping elsewhere (which moves focus off the button), or
+// Tab-ing past it all close it, since the tip's visibility is driven
+// entirely by :hover/:focus-within on the wrapper. The one gap: a
+// literal Esc keypress has no dedicated close handler, since binding a
+// key requires JavaScript -- tapping/clicking elsewhere or tabbing away
+// closes it instead, which covers the same real-world dismissal need.
+export interface Props {
+  id: string;
+  text: string;
+  label?: string;
+}
+const { id, text, label = "More info" } = Astro.props;
+const tipId = `info-tip-${id}`;
+---
+<span class="info-icon">
+  <button type="button" class="info-trigger" aria-describedby={tipId} aria-label={label}>
+    <span aria-hidden="true">i</span>
+  </button>
+  <span id={tipId} role="tooltip" class="info-tip">{text}</span>
+</span>
+
+<style>
+  .info-icon {
+    position: relative;
+    display: inline-flex;
+    vertical-align: middle;
+    margin-left: 0.35em;
+  }
+  .info-trigger {
+    all: unset;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 999px;
+    background: var(--color-chip-bg);
+    color: var(--color-text-muted);
+    font-size: 0.65rem;
+    font-weight: 700;
+    font-style: italic;
+    font-family: Georgia, serif;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .info-trigger:hover,
+  .info-trigger:focus-visible {
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+  }
+  .info-trigger:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .info-tip {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    top: 100%;
+    margin-top: 0.35rem;
+    width: max-content;
+    max-width: 18rem;
+    background: var(--color-text);
+    color: var(--color-bg);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
+    font-weight: 400;
+    line-height: 1.4;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    pointer-events: none;
+  }
+  .info-icon:hover .info-tip,
+  .info-icon:focus-within .info-tip {
+    visibility: visible;
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .info-tip {
+      transition: none;
+    }
+  }
+</style>

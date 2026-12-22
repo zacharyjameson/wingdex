@@ -1,22 +1,19 @@
 ---
+import InfoIcon from "./InfoIcon.astro";
 import type { ResolvedFormChip } from "../lib/format/form.js";
 
 export interface Props {
   chip: ResolvedFormChip;
   scopeLabel: string; // "last 10" | "season"
   tag: "on_fire" | "ice_cold" | null;
+  // Unique id suffix so this chip's InfoIcon never collides with another
+  // one on the same page (a home-page list can render many chips).
+  id: string;
 }
-const { chip, scopeLabel, tag } = Astro.props;
+const { chip, scopeLabel, tag, id } = Astro.props;
 const tone = tag === "on_fire" ? "hot" : tag === "ice_cold" ? "cold" : undefined;
 ---
 <span class="chip" data-tone={tone}>
   {chip.text} <span class="scope">({scopeLabel})</span>
 </span>
-{
-  chip.description && (
-    <details class="caveat">
-      <summary>why</summary>
-      <p>{chip.description}</p>
-    </details>
-  )
-}
+{chip.description && <InfoIcon id={`form-chip-${id}`} text={chip.description} label="Why this tag?" />}

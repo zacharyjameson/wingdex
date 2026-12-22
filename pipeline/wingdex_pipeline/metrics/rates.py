@@ -134,6 +134,14 @@ SKATER_RATE_SPECS: dict[str, RatioStatSpec] = {
     "blocked_shots_per_game": RatioStatSpec(
         "blocked_shots_per_game", ("blocked_shots",), "game_count", 1.0
     ),
+    # Added for PWHL (Phase B), which has no per-60 stats at all -- goals
+    # and assists per game are tracked as their own separately-ranked
+    # stats there (unlike NHL, which only breaks out points/shots/hits/
+    # blocks per game). Harmless to define for every league: a league
+    # whose config doesn't list these as stat_definitions simply never
+    # reads them.
+    "goals_per_game": RatioStatSpec("goals_per_game", ("goals",), "game_count", 1.0),
+    "assists_per_game": RatioStatSpec("assists_per_game", ("assists",), "game_count", 1.0),
 }
 
 GOALIE_RATE_SPECS: dict[str, RatioStatSpec] = {

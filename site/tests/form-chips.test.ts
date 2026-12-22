@@ -56,6 +56,18 @@ describe("resolveFormChip — the two scopes are independent and may disagree", 
     expect(chip.active).toBe(false);
     expect(chip.text).toBe("career data temporarily unavailable");
   });
+
+  // Phase B/C (PWHL): the rate-based path to a form tag (capabilities.
+  // rate_form) or season-vs-career comparison (capabilities.career)
+  // doesn't exist at all for a league without that capability -- see
+  // metrics/form.py's rate_form_supported/career_supported. Distinct
+  // from every other status here, which all mean "evaluated, but
+  // didn't clear a bar."
+  it("not_available_for_league (PWHL) falls back to an honest, league-specific reason, not a blank chip", () => {
+    const chip = resolveFormChip(form({ status: "not_available_for_league", tag: null }), "last10", labels);
+    expect(chip.active).toBe(false);
+    expect(chip.text).toBe("not available for the PWHL yet (no ice-time data)");
+  });
 });
 
 // Phase A, point streaks: an on_fire chip whose basis is "streak" or

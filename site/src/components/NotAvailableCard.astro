@@ -1,0 +1,34 @@
+---
+// A home-page card standing in for a form-highlight list that is
+// STRUCTURALLY impossible for this league this version: season-scope
+// form tags are season-vs-career comparisons, which need
+// config/leagues.json capabilities.career (still false for PWHL -- no
+// career-history endpoint wired up yet). last10 ice_cold instead needs
+// capabilities.rate_form, which PWHL now has (Phase C gameshifts) and
+// so no longer shows this card. Deliberately a different, honest message from
+// FormList's "no one is flagged right now" empty state: that one means
+// "evaluated, nobody currently qualifies"; this one means "this isn't a
+// thing for this league at all yet" -- conflating the two would be
+// dishonest about why the list is empty. See lib/data/loadLeagueCapabilities.ts.
+export interface Props {
+  title: string;
+  text: string;
+}
+const { title, text } = Astro.props;
+---
+<section class="not-available card">
+  <h3>{title}</h3>
+  <p>{text}</p>
+</section>
+
+<style>
+  .not-available h3 {
+    font-size: var(--font-size-base);
+    margin: 0 0 var(--space-2);
+  }
+  .not-available p {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+</style>

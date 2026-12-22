@@ -171,16 +171,6 @@ table,
   top: 0;
 }
 
-details.caveat {
-  margin-top: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--color-text-muted);
-}
-details.caveat summary {
-  cursor: pointer;
-  color: var(--color-accent);
-}
-
 .chip {
   display: inline-block;
   padding: var(--space-1) var(--space-3);
@@ -309,4 +299,49 @@ details.caveat summary {
   main {
     padding: var(--space-6) var(--space-5);
   }
+}
+
+/* Card grid (D2): leader lists / form-highlight lists as cards, 1 column
+   on mobile, 2 on tablet, 3 on desktop -- used by both leagues' home
+   pages (HomePage.astro) instead of a long single-column list. Mobile
+   first, same convention as the rest of this file. */
+.card-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+@media (min-width: 48rem) {
+  .card-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (min-width: 80rem) {
+  .card-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* Two-column page layout (D3): the player page's stat line/game log/
+   streaks on one side, rankings/trend/career/style on the other, on
+   wide screens only -- one column (source order) on mobile and tablet. */
+.two-col-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-5);
+  align-items: start;
+}
+@media (min-width: 64rem) {
+  .two-col-layout {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* A card section's heading, paired with an InfoIcon -- keeps the icon
+   vertically centered against the heading text instead of the
+   default inline baseline. */
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }

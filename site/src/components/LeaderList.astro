@@ -5,6 +5,7 @@
 // home page" rule (the pipeline already sorted/floored/capped the list;
 // the site only formats and links).
 import { playerHref } from "../lib/urls.js";
+import type { League } from "../lib/paths.js";
 
 export interface LeaderListItem {
   playerId: number;
@@ -25,8 +26,9 @@ export interface Props {
   title: string;
   items: LeaderListItem[];
   emptyText: string;
+  league?: League;
 }
-const { title, items, emptyText } = Astro.props;
+const { title, items, emptyText, league = "nhl" } = Astro.props;
 ---
 <section class="leader-list card">
   <h3>{title}</h3>
@@ -37,7 +39,7 @@ const { title, items, emptyText } = Astro.props;
       <ol>
         {items.map((item) => (
           <li>
-            <a href={playerHref(item.playerId)}>
+            <a href={playerHref(item.playerId, league)}>
               {/* Real text nodes, not adjacent spans relying on CSS gap for
                   separation -- a screen reader or copy-pasted text must read
                   "Lucas Raymond (LW) 34 pts", never "Lucas RaymondLW34". */}

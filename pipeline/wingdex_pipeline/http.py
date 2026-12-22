@@ -113,9 +113,26 @@ class RateLimitedSession:
         to hash the raw response for provenance (see
         `sources.nhl.FetchedBoxscore`).
         """
-        return self._get(url, params)
+        data, raw_bytes = self._get(url, params, parse_json=True)
+        return data, raw_bytes
 
-    def _get(self, url: str, params: dict[str, Any] | None) -> tuple[Any, bytes]:
+    def get_text_with_raw(self, url: str, params: dict[str, Any] | None = None) -> tuple[str, bytes]:
+        """Like `get_json_with_raw`, but returns the response body as
+        plain text instead of calling `.json()` on it -- needed for the
+        PWHL/HockeyTech feed, whose every response is JSONP-wrapped (a
+        leading `(` and trailing `)` around the JSON body, see
+        docs/DATA-SOURCES.md section 2), which `requests`' own `.json()`
+        cannot parse directly. `sources/pwhl.py` strips the wrapper and
+        parses the JSON itself. Shares every retry/backoff/circuit-
+        breaker/call-budget behavior with `get_json_with_raw` -- this is
+        the same underlying `_get`, just skipping the JSON parse step.
+        """
+        text, raw_bytes = self._get(url, params, parse_json=False)
+        return text, raw_bytes
+
+    def _get(
+        self, url: str, params: dict[str, Any] | None, *, parse_json: bool = True
+    ) -> tuple[Any, bytes]:
         if self._circuit_open:
             raise CircuitBreakerOpenError(
                 f"Circuit breaker already open after {self._consecutive_failures} "
@@ -150,7 +167,9 @@ class RateLimitedSession:
 
             response.raise_for_status()  # non-retryable 4xx raises immediately, no retry
             self._consecutive_failures = 0
-            return response.json(), response.content
+            if parse_json:
+                return response.json(), response.content
+            return response.text, response.content
 
         assert last_exc is not None
         raise last_exc

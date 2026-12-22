@@ -275,15 +275,24 @@ def classify_direction(
     noise: NoiseEstimate | None,
     category: str,
     rolling_games_count: int,
+    min_rolling_games: int = MIN_ROLLING_GAMES_FOR_TREND,
 ) -> TrendResult:
     """Decide this stat's trend status/direction/label. See `TrendResult`
     for what each status means, and the module docstring for how `noise`
     should have been computed (`rolling_window_noise_estimate`).
+
+    `min_rolling_games` defaults to this module's own NHL-sized
+    ROLLING_WINDOW_GAMES (10), but callers building a league whose
+    rolling window is a different size (Phase B: PWHL's `window_games`,
+    3 -- see config/leagues.json and league_config.window_games) must
+    pass that league's own window size here, so "not enough games yet"
+    means the same thing as the window those same callers actually
+    sliced `own_games` to.
     """
     if category not in DIRECTION_LABELS:
         return TrendResult("not_applicable", None, None)
 
-    if rolling_games_count < MIN_ROLLING_GAMES_FOR_TREND:
+    if rolling_games_count < min_rolling_games:
         return TrendResult("insufficient_games", None, NOT_ENOUGH_GAMES_LABEL)
 
     if rolling_value is None or season_value is None or noise is None or not noise.se:

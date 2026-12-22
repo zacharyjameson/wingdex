@@ -1,7 +1,6 @@
 import { describe, it, expect, afterAll } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -60,7 +59,15 @@ describe("SAMPLE DATA banner — present for fixtures, absent for live (the real
 });
 
 describe("SAMPLE DATA banner — dedicated present/absent builds", () => {
-  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "wingdex-banner-test-"));
+  // Deliberately NOT os.tmpdir(): on a machine where the repo lives on a
+  // different filesystem/volume than the OS temp dir (e.g. a secondary
+  // disk on macOS), Astro's own end-of-build asset move does a plain
+  // fs.rename(), which fails cross-device (EXDEV) -- see static-build.js's
+  // ssrMoveAssets. A scratch dir under site/ is guaranteed to be on the
+  // same filesystem as the build it's receiving.
+  const tmpTestRoot = path.join(SITE_ROOT, ".tmp-test");
+  fs.mkdirSync(tmpTestRoot, { recursive: true });
+  const tmpRoot = fs.mkdtempSync(path.join(tmpTestRoot, "wingdex-banner-test-"));
   const sampleOutDir = path.join(tmpRoot, "dist-sample");
   const liveOutDir = path.join(tmpRoot, "dist-live");
 

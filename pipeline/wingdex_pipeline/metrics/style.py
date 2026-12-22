@@ -428,3 +428,24 @@ def not_applicable_style(labels_config: dict[str, Any]) -> dict[str, dict]:
         labels_config=labels_config,
     )
     return {"season": entry, "last10": entry}
+
+
+def not_available_for_league_style(labels_config: dict[str, Any]) -> dict[str, dict]:
+    """A skater in a league whose `capabilities.style` is False never
+    gets a style read -- no current league (Phase C gave PWHL real
+    per-game skater TOI, and with it style=True) -- distinct from
+    `not_applicable_style` (a goalie never gets one, period, in ANY
+    league): this is "not available for this league yet," an honest,
+    explicit status rather than a silently missing section or a generic
+    `no_data` that would look like an accidental gap. See
+    config/leagues.json's per-league capabilities.
+    """
+    entry = _style_entry(
+        "not_available_for_league",
+        None,
+        _NOT_APPLICABLE_AXES,
+        toi_percentile=None,
+        relative_plus_minus_per_60=None,
+        labels_config=labels_config,
+    )
+    return {"season": entry, "last10": entry}

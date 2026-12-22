@@ -18,6 +18,16 @@ export interface HomeText {
   no_flags_text: string;
 }
 
+export interface InfoText {
+  percentile: string;
+  trend: string;
+  career: string;
+  last_n_games: string;
+  data_limitations: string;
+  leader_minimums: string;
+  streak: string;
+}
+
 export interface SampleDataBannerText {
   text: string;
 }
@@ -63,10 +73,12 @@ export interface LabelsDoc {
   positions: PositionLabels;
   per60_detail: Per60DetailText;
   home: HomeText;
+  info: InfoText;
   sample_data_banner: SampleDataBannerText;
   last10_table: Last10TableLabels;
   headline: {
     points_per_60: TagText;
+    points_per_game: TagText;
     save_pct: TagText;
   };
   form: {

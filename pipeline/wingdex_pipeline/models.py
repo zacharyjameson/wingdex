@@ -96,6 +96,33 @@ class GamePlayerStatsDocument:
     raw_response_hash: str
     skaters: list[SkaterGameStat]
     goalies: list[GoalieGameStat]
+    # Phase C (PWHL gameshifts): whether this game's SKATER toi_seconds/
+    # shifts values came from a real, successfully-fetched-and-parsed
+    # shift source this run (True), or are honestly unavailable (False)
+    # -- never guessed. Always True for NHL (its boxscore carries skater
+    # TOI directly in the same call that builds this whole document --
+    # see sources/nhl.py's parse_boxscore -- so there is no separate
+    # fetch to fail). For PWHL, skater TOI comes from a SEPARATE
+    # `?feed=modulekit&view=gameshifts` call, merged in after the base
+    # document is built (see sources/pwhl.py's merge_shifts_into_game_document
+    # and ingest.py's enrich_pwhl_games_with_shifts) -- a game starts
+    # life with this False (and every skater's toi_seconds/shifts None,
+    # the pre-existing honest default), then flips to True once a real
+    # gameshifts response is parsed for it. A finished game is only ever
+    # ATTEMPTED once (success or failure) -- see ingest.py's module
+    # docstring -- so False here, once written, means "we tried and this
+    # game's shift data is genuinely unavailable," not "not fetched yet."
+    skater_toi_available: bool
+    # Full fetch provenance for the gameshifts call specifically (None
+    # for NHL, and None for a PWHL game whose shifts are unavailable) --
+    # kept separate from this document's own source_endpoint/
+    # raw_response_hash (which always describe the gamesummary/boxscore
+    # fetch) so a reader can tell exactly which of the two calls a given
+    # piece of data came from, same "stand on its own, no commit-history
+    # lookup needed" reasoning the existing provenance fields were added
+    # for (see this class's docstring history in schema_version.py).
+    skater_toi_source_endpoint: str | None
+    skater_toi_raw_response_hash: str | None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -109,6 +136,9 @@ class GamePlayerStatsDocument:
             "source_endpoint": self.source_endpoint,
             "fetched_at": self.fetched_at,
             "raw_response_hash": self.raw_response_hash,
+            "skater_toi_available": self.skater_toi_available,
+            "skater_toi_source_endpoint": self.skater_toi_source_endpoint,
+            "skater_toi_raw_response_hash": self.skater_toi_raw_response_hash,
             "skaters": [s.to_dict() for s in self.skaters],
             "goalies": [g.to_dict() for g in self.goalies],
         }

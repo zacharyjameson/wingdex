@@ -1,0 +1,209 @@
+---
+// Shared home-page ("team overview") content for both leagues
+// (Phase C) -- the actual route files (src/pages/index.astro,
+// src/pages/clutch/index.astro) are thin wrappers that each pick a
+// `league` and render this. Computed ENTIRELY by the pipeline into
+// data/<league>/<team>/team_summary.json; this page does no stat logic
+// of its own -- only formatting and linking, plus the one piece of
+// LEAGUE knowledge it needs: whether a season-scope form tag (standout
+// season / down year) or a last10 ice_cold tag can even exist for this
+// league at all (config/leagues.json capabilities.rate_form / .career),
+// so it can show an honest "not available" card instead of silently
+// reusing the "nobody qualifies today" empty state for something that
+// is never going to populate. No other analysis appears on this page.
+import Layout from "../Layout.astro";
+import LeaderList from "../LeaderList.astro";
+import FormList from "../FormList.astro";
+import NotAvailableCard from "../NotAvailableCard.astro";
+import InfoIcon from "../InfoIcon.astro";
+import { loadTeamSummary } from "../../lib/data/loadTeamSummary.js";
+import { loadLabels } from "../../lib/data/loadLabels.js";
+import { leagueEntry } from "../../lib/data/loadLeagueCapabilities.js";
+import { formatToiPerGame, formatSavePct } from "../../lib/format/toi.js";
+import { positionLabel } from "../../lib/format/position.js";
+import { activePointStreakDisplayValue, activePointStreakSecondaryNote } from "../../lib/format/streaks.js";
+import type { League } from "../../lib/paths.js";
+import type { LeaderListItem } from "../LeaderList.astro";
+import type { FormListItem } from "../FormList.astro";
+import type { FormHighlightEntry } from "../../types/teamSummary.js";
+
+export interface Props {
+  league: League;
+}
+const { league } = Astro.props;
+
+const teamSummary = loadTeamSummary(league);
+const labels = loadLabels();
+const { display_name: leagueDisplayName, capabilities } = leagueEntry(league);
+
+// Per-list qualifying floor: a property of the WHOLE list (same minimum
+// applies to every row), so it's shown once in the list's own title
+// ("Points (min 10 GP)") rather than repeated on every row -- see
+// LeaderList.astro's secondaryNote, which is reserved for a per-row
+// detail that actually varies row to row (hits' per-game rate, save
+// percentage's shots faced).
+const minGP = teamSummary.min_games_played_for_leaders;
+const gpFloorSuffix = minGP !== null ? ` (min ${minGP} GP)` : "";
+
+function titleWithFloor(title: string): string {
+  return `${title}${gpFloorSuffix}`;
+}
+
+function toLeaderItems(
+  entries: { player_id: number; name: string; position: string; value: number; games_played: number }[],
+  formatValue: (value: number) => string,
+): LeaderListItem[] {
+  return entries.map((e) => ({
+    playerId: e.player_id,
+    name: e.name,
+    position: positionLabel(e.position, labels),
+    displayValue: formatValue(e.value),
+  }));
+}
+
+const pointsItems = toLeaderItems(teamSummary.leaders.points, (v) => `${v} pts`);
+const goalsItems = toLeaderItems(teamSummary.leaders.goals, (v) => `${v} G`);
+const assistsItems = toLeaderItems(teamSummary.leaders.assists, (v) => `${v} A`);
+const iceTimeItems = toLeaderItems(teamSummary.leaders.ice_time, (v) => `${formatToiPerGame(v)}/gm`);
+const hitsItems: LeaderListItem[] = teamSummary.leaders.hits.map((e) => ({
+  playerId: e.player_id,
+  name: e.name,
+  position: positionLabel(e.position, labels),
+  displayValue: `${e.value} hits`,
+  secondaryNote: e.per_game !== null ? `${e.per_game}/gm` : null,
+}));
+const savePctMinShots = teamSummary.leaders.save_pct.min_shots_against;
+const savePctTitle = `Save percentage${savePctMinShots !== null ? ` (min ${savePctMinShots} shots against)` : ""}`;
+const savePctItems: LeaderListItem[] = teamSummary.leaders.save_pct.entries.map((e) => ({
+  playerId: e.player_id,
+  name: e.name,
+  position: positionLabel(e.position, labels),
+  displayValue: formatSavePct(e.value),
+  secondaryNote: `${e.shots_against} shots faced`,
+}));
+
+function toFormItems(entries: FormHighlightEntry[]): FormListItem[] {
+  return entries.map((e) => {
+    const tagText = labels.form[e.scope][e.tag];
+    return {
+      playerId: e.player_id,
+      name: e.name,
+      position: positionLabel(e.position, labels),
+      scopeLabel: e.scope === "last10" ? "last 10" : "season",
+      tagLabel: tagText.label,
+      tone: e.tag === "on_fire" ? "hot" : "cold",
+    };
+  });
+}
+
+const heatingUpItems = toFormItems(teamSummary.form.heating_up);
+// cooling_off (last10/ice_cold) needs the rate-based percentile+trend
+// path (capabilities.rate_form -- now true for PWHL too, via gameshifts
+// per-game skater TOI). The two season-scope lists are season-vs-CAREER
+// comparisons specifically (capabilities.career -- still false for
+// PWHL: no career-history endpoint wired up yet) -- see
+// metrics/form.py's rate_form_supported/career_supported. heating_up
+// stays a real list either way: its streak-based path (metrics/streaks.py)
+// works for every league.
+const coolingOffItems = capabilities.rate_form ? toFormItems(teamSummary.form.cooling_off) : null;
+const standoutSeasonItems = capabilities.career ? toFormItems(teamSummary.form.standout_season) : null;
+const downYearItems = capabilities.career ? toFormItems(teamSummary.form.down_year) : null;
+const NOT_AVAILABLE_TEXT = "Not available for the PWHL yet (no ice-time data) -- see the Style/Career sections on a player's own page for the full explanation.";
+
+// Active point streaks (Phase A): a direct read of team_summary.json's
+// already-sorted/floored active_point_streaks list -- no stat logic on
+// this page, same "no analysis on the home page" rule as every other
+// list here.
+const activeStreakItems: LeaderListItem[] = teamSummary.active_point_streaks.map((e) => ({
+  playerId: e.player_id,
+  name: e.name,
+  position: positionLabel(e.position, labels),
+  displayValue: activePointStreakDisplayValue(e),
+  secondaryNote: activePointStreakSecondaryNote(e),
+}));
+---
+<Layout
+  title="Team overview"
+  league={league}
+  lastUpdated={teamSummary.generated_at}
+  isSampleData={teamSummary.data_source === "fixtures"}
+  sampleDataText={labels.sample_data_banner.text}
+>
+  <h1>Team overview</h1>
+  <p class="teach">
+    Season leaders and who's trending, for the {teamSummary.team} roster ({leagueDisplayName}).
+    <InfoIcon id="data-limitations" text={labels.info.data_limitations} label="What are the data limitations?" />
+    Every number here is a straight season total or an already-decided form tag -- no ranking or analysis
+    happens on this page; click through to a player's own page for percentiles, trends, and career
+    comparisons.
+  </p>
+
+  <h2 class="card-title">
+    Leaders
+    <InfoIcon id="leader-minimums" text={labels.info.leader_minimums} label="Why is there a minimum games played?" />
+  </h2>
+  <div class="card-grid">
+    <LeaderList league={league} title={titleWithFloor("Points")} items={pointsItems} emptyText="No qualifying players yet." />
+    <LeaderList league={league} title={titleWithFloor("Goals")} items={goalsItems} emptyText="No qualifying players yet." />
+    <LeaderList league={league} title={titleWithFloor("Assists")} items={assistsItems} emptyText="No qualifying players yet." />
+    <LeaderList league={league}
+      title={titleWithFloor("Ice time (per game)")}
+      items={iceTimeItems}
+      emptyText="No qualifying players yet."
+    />
+    <LeaderList league={league} title={titleWithFloor("Hits")} items={hitsItems} emptyText="No qualifying players yet." />
+    <LeaderList league={league}
+      title={savePctTitle}
+      items={savePctItems}
+      emptyText={
+        savePctMinShots !== null ? `No goalie has faced ${savePctMinShots} shots against yet.` : "No qualifying goalie yet."
+      }
+    />
+  </div>
+
+  <h2 class="card-title">
+    Active point streaks
+    <InfoIcon id="streak-home" text={labels.info.streak} label="What counts as a point streak?" />
+  </h2>
+  <div class="card-grid">
+    <LeaderList league={league} title="Current point streaks" items={activeStreakItems} emptyText="No one on a notable point streak right now." />
+  </div>
+
+  <h2>Who's trending</h2>
+  <p class="teach">
+    Drawn straight from each player's own page -- the same "on fire" / "ice cold" / "hot season" / "cold
+    season" tags shown there, just collected here. See a player's own page for what triggers each tag.
+  </p>
+  <div class="card-grid">
+    <FormList league={league} title="Heating up" items={heatingUpItems} emptyText={labels.home.no_flags_text} />
+    {
+      coolingOffItems !== null ? (
+        <FormList league={league} title="Cooling off" items={coolingOffItems} emptyText={labels.home.no_flags_text} />
+      ) : (
+        <NotAvailableCard title="Cooling off" text={NOT_AVAILABLE_TEXT} />
+      )
+    }
+    {
+      standoutSeasonItems !== null ? (
+        <FormList league={league} title="Standout season vs. career" items={standoutSeasonItems} emptyText={labels.home.no_flags_text} />
+      ) : (
+        <NotAvailableCard title="Standout season vs. career" text={NOT_AVAILABLE_TEXT} />
+      )
+    }
+    {
+      downYearItems !== null ? (
+        <FormList league={league} title="Down year vs. career" items={downYearItems} emptyText={labels.home.no_flags_text} />
+      ) : (
+        <NotAvailableCard title="Down year vs. career" text={NOT_AVAILABLE_TEXT} />
+      )
+    }
+  </div>
+</Layout>
+
+<style>
+  .teach {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    max-width: 42rem;
+  }
+</style>

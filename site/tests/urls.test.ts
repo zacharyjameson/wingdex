@@ -37,4 +37,31 @@ describe("lib/urls — every internal link respects the configured base path", (
       expect(playerHref(8482078)).toBe("/wingdex/players/8482078/");
     });
   });
+
+  // Phase C: the PWHL (Detroit Clutch) lives under an extra /clutch/
+  // path segment -- the NHL (Red Wings) keeps the original un-prefixed
+  // routes so no existing link changes.
+  it("the pwhl league adds a /clutch/ segment, root base", () => {
+    withBaseUrl("/", () => {
+      expect(homeHref("pwhl")).toBe("/clutch/");
+      expect(playersIndexHref("pwhl")).toBe("/clutch/players/");
+      expect(playerHref(13, "pwhl")).toBe("/clutch/players/13/");
+    });
+  });
+
+  it("the pwhl league adds a /clutch/ segment, after the GitHub Pages base path", () => {
+    withBaseUrl("/wingdex/", () => {
+      expect(homeHref("pwhl")).toBe("/wingdex/clutch/");
+      expect(playersIndexHref("pwhl")).toBe("/wingdex/clutch/players/");
+      expect(playerHref(13, "pwhl")).toBe("/wingdex/clutch/players/13/");
+    });
+  });
+
+  it("nhl is the default league when omitted, for every existing call site", () => {
+    withBaseUrl("/", () => {
+      expect(homeHref("nhl")).toBe(homeHref());
+      expect(playersIndexHref("nhl")).toBe(playersIndexHref());
+      expect(playerHref(8482078, "nhl")).toBe(playerHref(8482078));
+    });
+  });
 });

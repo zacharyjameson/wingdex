@@ -11,6 +11,11 @@ import type { MinSample } from "../../types/player.js";
 const METRIC_LABELS: Record<string, string> = {
   skater_toi_seconds: "minutes of ice time",
   goalie_shots_against: "shots faced",
+  // PWHL (Phase B): no per-game skater ice time exists to gate on (see
+  // config/leagues.json's pwhl.min_sample.skater_toi_seconds, always
+  // null for this league) -- skaters are qualified on games played with
+  // this team instead. See docs/DATA-SOURCES.md 2.9.5.
+  skater_games_played: "games played",
 };
 
 function secondsOrCountToDisplay(metric: string, value: number): number {

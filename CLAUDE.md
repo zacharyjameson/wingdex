@@ -49,18 +49,72 @@ result (not wired up yet -- see Open items).
   `data/` copies.
 - `data/schema/*.schema.json` -- the pipeline/site contract. Both sides
   validate against the same files.
-- `data/nhl/` -- gitignored, local pipeline output (games, peers,
-  players, career, team_summary). Regenerate with `uv run
-  wingdex-pipeline run --source fixtures` (offline) or `--source live`.
-- `pipeline/wingdex_pipeline/` -- `cli.py` (entry point), `ingest.py`,
-  `peers.py`, `sources/nhl.py` (API client), `metrics/` (rates,
-  percentiles, trend, form, style, career, player_metrics,
-  team_summary), `completeness.py`, `migrations.py`, `schema_version.py`.
-- `site/src/pages/` -- `index.astro` (home: team overview, no analysis
-  on this page by design), `players/index.astro`, `players/[id].astro`.
-  `lib/data/` -- validate-then-cache loaders. `lib/format/` -- pure
-  display-text helpers (unit tested, no stat logic). `sample-data/` --
-  committed fixture snapshot for a zero-Python-setup build/test
+- `data/nhl/`, `data/pwhl/` -- gitignored, local pipeline output (games,
+  peers, players, team_summary; `career/` is NHL-only -- PWHL has no
+  career-baseline endpoint wired up and `capabilities.career` is false
+  for it, even though `rate_form`/`style` are now true, see Open
+  items). Regenerate with `uv run wingdex-pipeline run --league nhl
+  --source fixtures` (offline) or `--source live`; swap `--league pwhl`
+  for the Clutch (`--team` defaults to `DET` either way). To bring
+  already-written derived data up to a new `CURRENT_SCHEMA_VERSION`
+  without a live refetch: `uv run wingdex-pipeline migrate-career-
+  baselines` bridges career-baseline files in place (offline, see
+  `migrations.py`); player-metrics/team-summary docs have no such
+  migration command since they're fully rewritten every run anyway --
+  recompute them by calling `metrics.player_metrics.
+  compute_and_write_player_metrics` + `metrics.team_summary.
+  compute_and_write_team_summary` directly against whatever's already
+  on disk (games/peers unchanged), skipping `ingest_team_games`/
+  `refresh_league_peers` entirely when there's nothing new to fetch.
+- `pipeline/wingdex_pipeline/` -- `cli.py` (entry point, `--league
+  nhl|pwhl`), `ingest.py`, `peers.py`, `sources/nhl.py` + `sources/
+  pwhl.py` (API clients -- PWHL's feed is JSONP-wrapped on some calls
+  and plain JSON on others, see `docs/DATA-SOURCES.md` 2.2; `sources/
+  pwhl.py` also owns `gameshifts` parsing, the separate per-game
+  skater-TOI fetch merged into each game document by `ingest.py`'s
+  `enrich_pwhl_games_with_shifts`, see `docs/DATA-SOURCES.md` 2.11),
+  `league_config.py` (per-league capability/config lookups),
+  `metrics/` (rates, percentiles, trend, form, style, career,
+  player_metrics, team_summary), `completeness.py` (fail-closed
+  invariants -- schedule-vs-disk game-id reconciliation, per-player
+  games-played reconciliation against the league peer table, and, as
+  of Phase C, two PWHL-specific checks: per-game skater-TOI
+  plausibility against a goalie-TOI game-length proxy, and per-player
+  season-TOI reconciliation against the league peer table's own
+  aggregate -- the latter two are soft warnings until a large
+  threshold, not fail-closed by default; see that module's docstring
+  for the exact bands), `contract_canary.py`, `migrations.py`,
+  `schema_version.py`.
+- `site/src/pages/` -- thin per-league route wrappers only:
+  `index.astro`/`players/index.astro`/`players/[id].astro` (NHL, at the
+  un-prefixed routes) and `clutch/index.astro`/`clutch/players/
+  index.astro`/`clutch/players/[id].astro` (PWHL, under `/clutch/`).
+  All the actual page content is shared, in `components/pages/`
+  (`HomePage.astro`, `PlayersIndexPage.astro`, `PlayerPage.astro`),
+  each taking a `league: "nhl" | "pwhl"` prop (`lib/paths.ts`'s
+  `League` type) -- no analysis on the home page, by design, in either
+  league. `lib/data/` -- validate-then-cache loaders, one per league
+  where the underlying file is per-league (`loadPlayers`,
+  `loadTeamSummary`), one shared otherwise (`loadLabels`,
+  `loadLeagueCapabilities`/`leagueEntry`, for `config/leagues.json`'s
+  republished capabilities -- `rate_form`/`style`/`career` (split from
+  one combined `advanced_metrics` flag, Phase C), read by the shared
+  page components to decide when to render an honest "not available
+  for the PWHL yet" state instead of a list that can never populate --
+  PWHL now has `rate_form`/`style` true, `career` still false, see Open
+  items). `lib/format/` -- pure display-text helpers (unit tested,
+  no stat logic). `lib/urls.ts` -- `homeHref`/`playersIndexHref`/
+  `playerHref`, each `League`-aware (adds the `/clutch/` prefix).
+  `components/InfoIcon.astro` -- the "(i)" affordance next to a label
+  (pure CSS `:hover`/`:focus-within`, no script); its text comes from
+  `config/labels.json`'s `info` block (stat concepts: percentile,
+  trend, career, last_n_games, streak, data_limitations,
+  leader_minimums) or, for per-stat caveats, `player_metrics.schema.
+  json`'s `stat_entry.caveat` (unchanged -- that's still the one
+  correct source for text that varies per stat/league). `config/
+  site.ts` -- the one `SITE_NAME`/`SITE_TAGLINE` constant, read by
+  `Header`/`Layout`/`Footer`. `sample-data/` -- committed fixture
+  snapshot for both leagues, for a zero-Python-setup build/test
   (`WINGDEX_DATA_DIR=./sample-data`).
 - `docs/DATA-SOURCES.md` -- observed API shapes, endpoints, quirks,
   source of truth, kept short. `docs/ROADMAP.md` -- deferred work, plus
@@ -128,5 +182,47 @@ npm test        # build + vitest + external-ref scan
   first cut, not final).
 - Public-launch checklist: validate `defensive_black_hole`'s threshold
   against other teams' real data before calling it final.
-- PWHL / Detroit Clutch: Phase 0 probe only (`docs/DATA-SOURCES.md`
-  section 2/3); no ingestion pipeline exists.
+- PWHL / Detroit Clutch: pipeline done (Phase B, 2026-12-22); site
+  integration done (Phase C/D, 2026-12-22) -- a CSS-only league-switch
+  pill in the header (no JS, two real `<a>`s), `/clutch/` routes
+  mirroring the NHL's (`/`, `/players/`, `/players/<id>/` vs.
+  `/clutch/`, `/clutch/players/`, `/clutch/players/<id>/`), the
+  required PWHL/HockeyTech footer attribution on Clutch pages only
+  (`docs/DATA-SOURCES.md` 2.9.4). `rate_form`/`style` done too (Phase C,
+  2026-12-22) via a second per-game fetch, `gameshifts`
+  (`docs/DATA-SOURCES.md` 2.11) -- PWHL skaters now have real per-game
+  TOI, so per-60 rates, rate-based last-N form, and style archetypes
+  all work for PWHL exactly like NHL (same evaluators, same noise
+  gates, not loosened for PWHL's smaller 3-game window -- with only 3
+  games played most skaters still honestly show `limited_sample`/
+  `insufficient_power`, not a fabricated verdict). `config/leagues.json`'s
+  single `advanced_metrics` flag is gone, replaced by three finer
+  flags -- `rate_form`/`style`/`career` -- true/true/true for NHL,
+  true/true/false for PWHL. Honest "not available for the PWHL yet"
+  states (never a silent gap) now only gate on `capabilities.career`
+  (career comparison, the home page's standout-season/down-year lists);
+  the home page's cooling-off list and every player-page style/rate-form
+  section render real content for PWHL now, same per-player sample-size
+  gating as NHL. **Still open: no PWHL career baseline.** A
+  `?feed=modulekit&view=player&category=seasonstats&player_id=<id>`
+  endpoint exists and was confirmed live (`docs/DATA-SOURCES.md`
+  2.11.3/2.11.4) -- simpler than NHL's name-filtered workaround (direct
+  `player_id` key) but carries no TOI, so a PWHL career *per-60*
+  baseline would need per-season league-stats pulls layered on top, not
+  this one endpoint alone. Not built this round. Home page is now a
+  responsive card grid (`site/src/styles/global.css`'s `.card-grid`)
+  and the player page a two-column layout (`.two-col-layout`) on wide
+  screens; stat-concept prose moved out of the page body into `(i)`
+  info icons (`InfoIcon.astro`, pure CSS/HTML, no script -- text lives
+  in `config/labels.json`'s `info` block). Still open: an owner decision
+  on the PWHL leader-list floor (`config/leagues.json`'s
+  `pwhl.team_summary.min_games_played_for_leaders: 4`, marked
+  "PROPOSED, not yet owner-locked" in its own comment).
+- D5 (375/768/1280px responsive check): no headless browser is
+  installed in this repo (no Playwright/Puppeteer) and none was added,
+  so this was checked as a CSS/breakpoint audit against
+  `global.css`'s `.card-grid` (2 cols at `min-width: 48rem` = 768px, 3
+  cols at `min-width: 80rem` = 1280px) and `.two-col-layout` (2 cols at
+  `min-width: 64rem` = 1024px) rather than real screenshots. Worth a
+  real visual pass (e.g. Playwright, as a dev-only dependency) before
+  public launch.

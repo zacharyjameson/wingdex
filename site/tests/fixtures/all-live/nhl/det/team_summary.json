@@ -1,10 +1,10 @@
 {
-  "schema_version": 9,
+  "schema_version": 11,
   "league": "nhl",
   "team": "DET",
   "season": "20262027",
   "data_source": "live",
-  "generated_at": "2026-12-18T15:45:58+00:00",
+  "generated_at": "2026-12-22T17:07:15+00:00",
   "min_games_played_for_leaders": 10,
   "leaders": {
     "points": [
@@ -12,36 +12,36 @@
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
-        "value": 30,
-        "games_played": 32
+        "value": 34,
+        "games_played": 34
       },
       {
-        "player_id": 8477429,
-        "name": "Andrew Copp",
-        "position": "C",
-        "value": 15,
-        "games_played": 32
+        "player_id": 8479337,
+        "name": "Alex DeBrincat",
+        "position": "R",
+        "value": 25,
+        "games_played": 34
       },
       {
-        "player_id": 8481523,
-        "name": "Kirby Dach",
-        "position": "C",
-        "value": 8,
-        "games_played": 31
+        "player_id": 8478042,
+        "name": "Viktor Arvidsson",
+        "position": "L",
+        "value": 25,
+        "games_played": 34
       },
       {
-        "player_id": 8475279,
-        "name": "Ben Chiarot",
+        "player_id": 8481542,
+        "name": "Moritz Seider",
         "position": "D",
-        "value": 5,
-        "games_played": 32
+        "value": 20,
+        "games_played": 34
       },
       {
-        "player_id": 8481607,
-        "name": "Albert Johansson",
-        "position": "D",
-        "value": 5,
-        "games_played": 21
+        "player_id": 8484471,
+        "name": "Emmitt Finnie",
+        "position": "C",
+        "value": 19,
+        "games_played": 34
       }
     ],
     "goals": [
@@ -49,36 +49,36 @@
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
+        "value": 13,
+        "games_played": 34
+      },
+      {
+        "player_id": 8479337,
+        "name": "Alex DeBrincat",
+        "position": "R",
         "value": 12,
-        "games_played": 32
+        "games_played": 34
+      },
+      {
+        "player_id": 8484471,
+        "name": "Emmitt Finnie",
+        "position": "C",
+        "value": 12,
+        "games_played": 34
+      },
+      {
+        "player_id": 8478042,
+        "name": "Viktor Arvidsson",
+        "position": "L",
+        "value": 10,
+        "games_played": 34
       },
       {
         "player_id": 8477429,
         "name": "Andrew Copp",
         "position": "C",
         "value": 7,
-        "games_played": 32
-      },
-      {
-        "player_id": 8481523,
-        "name": "Kirby Dach",
-        "position": "C",
-        "value": 2,
-        "games_played": 31
-      },
-      {
-        "player_id": 8475279,
-        "name": "Ben Chiarot",
-        "position": "D",
-        "value": 1,
-        "games_played": 32
-      },
-      {
-        "player_id": 8481607,
-        "name": "Albert Johansson",
-        "position": "D",
-        "value": 0,
-        "games_played": 21
+        "games_played": 34
       }
     ],
     "assists": [
@@ -86,115 +86,115 @@
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
-        "value": 18,
-        "games_played": 32
+        "value": 21,
+        "games_played": 34
+      },
+      {
+        "player_id": 8481542,
+        "name": "Moritz Seider",
+        "position": "D",
+        "value": 19,
+        "games_played": 34
+      },
+      {
+        "player_id": 8478042,
+        "name": "Viktor Arvidsson",
+        "position": "L",
+        "value": 15,
+        "games_played": 34
+      },
+      {
+        "player_id": 8479337,
+        "name": "Alex DeBrincat",
+        "position": "R",
+        "value": 13,
+        "games_played": 34
       },
       {
         "player_id": 8477429,
         "name": "Andrew Copp",
         "position": "C",
-        "value": 8,
-        "games_played": 32
-      },
-      {
-        "player_id": 8481523,
-        "name": "Kirby Dach",
-        "position": "C",
-        "value": 6,
-        "games_played": 31
-      },
-      {
-        "player_id": 8481607,
-        "name": "Albert Johansson",
-        "position": "D",
-        "value": 5,
-        "games_played": 21
-      },
-      {
-        "player_id": 8475279,
-        "name": "Ben Chiarot",
-        "position": "D",
-        "value": 4,
-        "games_played": 32
+        "value": 10,
+        "games_played": 34
       }
     ],
     "ice_time": [
       {
+        "player_id": 8481542,
+        "name": "Moritz Seider",
+        "position": "D",
+        "value": 1547,
+        "games_played": 34
+      },
+      {
+        "player_id": 8475753,
+        "name": "Justin Faulk",
+        "position": "D",
+        "value": 1274,
+        "games_played": 34
+      },
+      {
         "player_id": 8475279,
         "name": "Ben Chiarot",
         "position": "D",
-        "value": 1221,
-        "games_played": 32
+        "value": 1212,
+        "games_played": 34
       },
       {
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
-        "value": 1192,
-        "games_played": 32
+        "value": 1186,
+        "games_played": 34
       },
       {
-        "player_id": 8477429,
-        "name": "Andrew Copp",
-        "position": "C",
-        "value": 1141,
-        "games_played": 32
-      },
-      {
-        "player_id": 8481607,
-        "name": "Albert Johansson",
-        "position": "D",
-        "value": 1025,
-        "games_played": 21
-      },
-      {
-        "player_id": 8481523,
-        "name": "Kirby Dach",
-        "position": "C",
-        "value": 731,
-        "games_played": 31
+        "player_id": 8479337,
+        "name": "Alex DeBrincat",
+        "position": "R",
+        "value": 1168,
+        "games_played": 34
       }
     ],
     "hits": [
       {
-        "player_id": 8481523,
-        "name": "Kirby Dach",
-        "position": "C",
-        "value": 36,
-        "games_played": 31,
-        "per_game": 1.16
+        "player_id": 8484794,
+        "name": "Michael Brandsegg-Nyg\u00e5rd",
+        "position": "R",
+        "value": 159,
+        "games_played": 34,
+        "per_game": 4.68
       },
       {
-        "player_id": 8475279,
-        "name": "Ben Chiarot",
+        "player_id": 8478434,
+        "name": "Keegan Kolesar",
+        "position": "R",
+        "value": 89,
+        "games_played": 34,
+        "per_game": 2.62
+      },
+      {
+        "player_id": 8477971,
+        "name": "Andreas Englund",
         "position": "D",
-        "value": 32,
-        "games_played": 32,
-        "per_game": 1.0
+        "value": 74,
+        "games_played": 26,
+        "per_game": 2.85
       },
       {
-        "player_id": 8477429,
-        "name": "Andrew Copp",
-        "position": "C",
-        "value": 25,
-        "games_played": 32,
-        "per_game": 0.78
-      },
-      {
-        "player_id": 8482078,
-        "name": "Lucas Raymond",
-        "position": "L",
-        "value": 12,
-        "games_played": 32,
-        "per_game": 0.38
-      },
-      {
-        "player_id": 8481607,
-        "name": "Albert Johansson",
+        "player_id": 8481542,
+        "name": "Moritz Seider",
         "position": "D",
-        "value": 8,
-        "games_played": 21,
-        "per_game": 0.38
+        "value": 44,
+        "games_played": 34,
+        "per_game": 1.29
+      },
+      {
+        "player_id": 8479992,
+        "name": "Michael Rasmussen",
+        "position": "C",
+        "value": 42,
+        "games_played": 27,
+        "per_game": 1.56
       }
     ],
     "save_pct": {
@@ -207,6 +207,14 @@
           "value": 0.89373,
           "games_played": 16,
           "shots_against": 367
+        },
+        {
+          "player_id": 8476434,
+          "name": "John Gibson",
+          "position": "G",
+          "value": 0.86118,
+          "games_played": 18,
+          "shots_against": 389
         }
       ]
     }
@@ -215,7 +223,51 @@
     "heating_up": [],
     "cooling_off": [],
     "standout_season": [],
-    "down_year": []
+    "down_year": [
+      {
+        "player_id": 8476434,
+        "name": "John Gibson",
+        "position": "G",
+        "role": "goalie",
+        "scope": "season",
+        "tag": "ice_cold",
+        "stat_key": "save_pct",
+        "stat_label": "Save percentage form",
+        "basis": null,
+        "streak_games": null
+      }
+    ]
   },
-  "active_point_streaks": []
+  "active_point_streaks": [
+    {
+      "player_id": 8479337,
+      "name": "Alex DeBrincat",
+      "position": "R",
+      "games": 4,
+      "goals": 3,
+      "assists": 3,
+      "points": 6,
+      "start_date": "2026-12-11"
+    },
+    {
+      "player_id": 8475753,
+      "name": "Justin Faulk",
+      "position": "D",
+      "games": 4,
+      "goals": 2,
+      "assists": 2,
+      "points": 4,
+      "start_date": "2026-12-11"
+    },
+    {
+      "player_id": 8478042,
+      "name": "Viktor Arvidsson",
+      "position": "L",
+      "games": 4,
+      "goals": 1,
+      "assists": 4,
+      "points": 5,
+      "start_date": "2026-12-11"
+    }
+  ]
 }

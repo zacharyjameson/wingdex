@@ -1,11 +1,12 @@
 import fs from "node:fs";
-import { teamSummaryPath } from "../paths.js";
+import { teamSummaryPath, type League } from "../paths.js";
 import { validateAgainstSchema } from "../validation/ajv.js";
 import { DataContractError } from "../validation/DataContractError.js";
 import { SUPPORTED_SCHEMA_VERSION } from "../schemaVersion.js";
 import type { TeamSummaryDoc } from "../../types/teamSummary.js";
 
-let cache: TeamSummaryDoc | null = null;
+// Phase C: cached per league, same reasoning as loadPlayers.ts.
+const cache = new Map<League, TeamSummaryDoc>();
 
 /**
  * Loads + validates data/<league>/<team>/team_summary.json -- the home
@@ -15,14 +16,15 @@ let cache: TeamSummaryDoc | null = null;
  * performs NO stat logic when rendering this -- every leader/form list
  * already arrives sorted, floored, and empty-when-nobody-qualifies.
  */
-export function loadTeamSummary(): TeamSummaryDoc {
-  if (cache) return cache;
+export function loadTeamSummary(league: League = "nhl"): TeamSummaryDoc {
+  const cached = cache.get(league);
+  if (cached) return cached;
 
-  const file = teamSummaryPath();
+  const file = teamSummaryPath(league);
   if (!fs.existsSync(file)) {
     throw new DataContractError(
-      `team summary file does not exist: ${file}\n` +
-        `Run the pipeline first (cd pipeline && uv run wingdex-pipeline run --source fixtures), ` +
+      `${league} team summary file does not exist: ${file}\n` +
+        `Run the pipeline first (cd pipeline && uv run wingdex-pipeline run --source fixtures --league ${league}), ` +
         `or set WINGDEX_DATA_DIR=./sample-data to build against the committed sample dataset.`,
     );
   }
@@ -45,11 +47,11 @@ export function loadTeamSummary(): TeamSummaryDoc {
     );
   }
 
-  cache = doc;
-  return cache;
+  cache.set(league, doc);
+  return doc;
 }
 
 /** Exposed for tests only, so each test run starts from a clean cache. */
 export function _resetTeamSummaryCacheForTests(): void {
-  cache = null;
+  cache.clear();
 }

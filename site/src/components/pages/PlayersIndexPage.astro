@@ -1,0 +1,110 @@
+---
+// Shared "Players" index content for both leagues (Phase C) -- the
+// actual route files (src/pages/players/index.astro,
+// src/pages/clutch/players/index.astro) are thin wrappers that each
+// pick a `league` and render this. No page-specific logic lives in the
+// route files themselves, per the project's "same components, driven
+// by league config" rule.
+import Layout from "../Layout.astro";
+import { loadPlayers } from "../../lib/data/loadPlayers.js";
+import { loadLabels } from "../../lib/data/loadLabels.js";
+import { leagueEntry } from "../../lib/data/loadLeagueCapabilities.js";
+import { latestGeneratedAt } from "../../lib/format/lastUpdated.js";
+import { positionLabel } from "../../lib/format/position.js";
+import { playerHref } from "../../lib/urls.js";
+import type { League } from "../../lib/paths.js";
+import type { PositionGroup } from "../../types/player.js";
+
+export interface Props {
+  league: League;
+}
+const { league } = Astro.props;
+
+const players = loadPlayers(league);
+const labels = loadLabels();
+const { display_name: leagueDisplayName } = leagueEntry(league);
+const lastUpdated = latestGeneratedAt(players);
+// All players loaded in one build share the same pipeline run, so the
+// same data_source -- no per-player disagreement is possible. An empty
+// roster (no players at all) has nothing to flag either way.
+const isSampleData = players.some((p) => p.data_source === "fixtures");
+
+const GROUPS: Array<{ key: PositionGroup; label: string }> = [
+  { key: "forward", label: "Forwards" },
+  { key: "defense", label: "Defense" },
+  { key: "goalie", label: "Goalies" },
+];
+---
+<Layout
+  title="Players"
+  league={league}
+  lastUpdated={lastUpdated}
+  isSampleData={isSampleData}
+  sampleDataText={labels.sample_data_banner.text}
+>
+  <h1>Players</h1>
+  <p class="teach">{leagueDisplayName}.</p>
+  {
+    GROUPS.map(({ key, label }) => {
+      const group = players.filter((p) => p.position_group === key);
+      return (
+        <section>
+          <h2>{label}</h2>
+          {group.length === 0 ? (
+            <p class="empty">No players yet.</p>
+          ) : (
+            <ul class="player-list">
+              {group.map((p) => (
+                <li>
+                  <a href={playerHref(p.player_id, league)}>{p.name}</a>{" "}
+                  <span class="position">({positionLabel(p.position, labels)})</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      );
+    })
+  }
+</Layout>
+
+<style>
+  .teach {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    margin-top: 0;
+  }
+  section {
+    margin-bottom: var(--space-5);
+  }
+  .player-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+  .player-list li {
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--color-border);
+  }
+  .player-list li:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+  .player-list a {
+    text-decoration: none;
+    color: var(--color-text);
+    font-weight: 600;
+  }
+  .player-list a:hover {
+    color: var(--color-accent);
+  }
+  .position {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+  .empty {
+    color: var(--color-text-muted);
+  }
+</style>

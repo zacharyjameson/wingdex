@@ -1,0 +1,329 @@
+{
+  "SiteKit": {
+    "Gameshifts": {
+      "home": [
+        {
+          "jersey_number": "3",
+          "first_name": "Cayla",
+          "last_name": "Barnes",
+          "home": "1",
+          "shifts": [
+            {
+              "period": "1",
+              "start_time": "01:15",
+              "end_time": "00:29",
+              "length": "00:46",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "03:49",
+              "end_time": "02:39",
+              "length": "01:10",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "06:57",
+              "end_time": "05:39",
+              "length": "01:18",
+              "goal_on_shift": "1",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "10:25",
+              "end_time": "08:30",
+              "length": "01:55",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "13:25",
+              "end_time": "12:19",
+              "length": "01:06",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            }
+          ],
+          "player_id": 196
+        },
+        {
+          "jersey_number": "8",
+          "first_name": "Stephanie",
+          "last_name": "Markowski",
+          "home": "1",
+          "shifts": [
+            {
+              "period": "1",
+              "start_time": "01:21",
+              "end_time": "00:29",
+              "length": "00:52",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "03:49",
+              "end_time": "02:36",
+              "length": "01:13",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "06:57",
+              "end_time": "05:29",
+              "length": "01:28",
+              "goal_on_shift": "1",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "10:25",
+              "end_time": "08:30",
+              "length": "01:55",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "13:25",
+              "end_time": "12:32",
+              "length": "00:53",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            }
+          ],
+          "player_id": 219
+        },
+        {
+          "jersey_number": "4",
+          "first_name": "Mia",
+          "last_name": "Biotti",
+          "home": "1",
+          "shifts": [
+            {
+              "period": "1",
+              "start_time": "02:06",
+              "end_time": "01:16",
+              "length": "00:50",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "08:06",
+              "end_time": "06:57",
+              "length": "01:09",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "16:02",
+              "end_time": "15:27",
+              "length": "00:35",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "18:38",
+              "end_time": "17:44",
+              "length": "00:54",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "2",
+              "start_time": "00:51",
+              "end_time": "00:00",
+              "length": "00:51",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            }
+          ],
+          "player_id": 254
+        },
+        {
+          "jersey_number": "20",
+          "first_name": "Andrea",
+          "last_name": "Brändli",
+          "home": "1",
+          "shifts": [
+            {
+              "period": "1",
+              "start_time": "20:00",
+              "end_time": "00:00",
+              "length": "20:00",
+              "goal_on_shift": "1",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "2",
+              "start_time": "20:00",
+              "end_time": "00:00",
+              "length": "20:00",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "1"
+            },
+            {
+              "period": "3",
+              "start_time": "20:00",
+              "end_time": "00:00",
+              "length": "20:00",
+              "goal_on_shift": "1",
+              "penalty_on_shift": "1"
+            }
+          ],
+          "player_id": 408
+        }
+      ],
+      "visitor": [
+        {
+          "jersey_number": "4",
+          "first_name": "Elle",
+          "last_name": "Hartje",
+          "home": "0",
+          "shifts": [
+            {
+              "period": "1",
+              "start_time": "02:07",
+              "end_time": "00:46",
+              "length": "01:21",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "04:35",
+              "end_time": "03:49",
+              "length": "00:46",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "08:12",
+              "end_time": "07:09",
+              "length": "01:03",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "10:26",
+              "end_time": "09:47",
+              "length": "00:39",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "13:13",
+              "end_time": "12:20",
+              "length": "00:53",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            }
+          ],
+          "player_id": 206
+        },
+        {
+          "jersey_number": "7",
+          "first_name": "Emma",
+          "last_name": "Peschel",
+          "home": "0",
+          "shifts": [
+            {
+              "period": "1",
+              "start_time": "00:46",
+              "end_time": "00:00",
+              "length": "00:46",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "03:49",
+              "end_time": "03:11",
+              "length": "00:38",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "05:18",
+              "end_time": "04:33",
+              "length": "00:45",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "08:07",
+              "end_time": "07:16",
+              "length": "00:51",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "1",
+              "start_time": "10:33",
+              "end_time": "09:51",
+              "length": "00:42",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            }
+          ],
+          "player_id": 333
+        },
+        {
+          "jersey_number": "6",
+          "first_name": "Grace",
+          "last_name": "Wolfe",
+          "home": "0",
+          "shifts": [
+            {
+              "period": "1",
+              "start_time": "03:16",
+              "end_time": "02:00",
+              "length": "01:16",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "2",
+              "start_time": "07:11",
+              "end_time": "06:21",
+              "length": "00:50",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "2",
+              "start_time": "15:55",
+              "end_time": "14:55",
+              "length": "01:00",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            },
+            {
+              "period": "3",
+              "start_time": "08:56",
+              "end_time": "08:17",
+              "length": "00:39",
+              "goal_on_shift": "0",
+              "penalty_on_shift": "0"
+            }
+          ],
+          "player_id": 380
+        }
+      ]
+    }
+  }
+}

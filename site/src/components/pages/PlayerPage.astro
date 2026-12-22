@@ -1,0 +1,185 @@
+---
+// Shared player-page content for both leagues (Phase C) -- the actual
+// dynamic route files (src/pages/players/[id].astro,
+// src/pages/clutch/players/[id].astro) each own their own
+// getStaticPaths() (Astro requires that export live in the page file
+// itself) but otherwise just load this league's player and render it
+// here. Every "not available for this league" state below (style,
+// career, rate-based form) comes straight from the player doc's own
+// status fields -- see lib/format/form.ts, career.ts, style.ts -- not
+// from any league branching in this template.
+import Layout from "../Layout.astro";
+import StatRow from "../StatRow.astro";
+import StyleBars from "../StyleBars.astro";
+import FormChip from "../FormChip.astro";
+import InfoIcon from "../InfoIcon.astro";
+import Last10Table from "../Last10Table.astro";
+import Last10GamesTable from "../Last10GamesTable.astro";
+import StreaksBlock from "../StreaksBlock.astro";
+import { loadLabels } from "../../lib/data/loadLabels.js";
+import { describeMinSample } from "../../lib/format/minSample.js";
+import { resolveFormChip } from "../../lib/format/form.js";
+import { resolveStyle } from "../../lib/format/style.js";
+import { describeLast10Window } from "../../lib/format/last10Window.js";
+import { perGameStatPairs, nonPerGameStats } from "../../lib/format/perGameStats.js";
+import { positionLabel } from "../../lib/format/position.js";
+import { playersIndexHref } from "../../lib/urls.js";
+import type { League } from "../../lib/paths.js";
+import type { PlayerDoc } from "../../types/player.js";
+
+export interface Props {
+  player: PlayerDoc;
+  league: League;
+}
+const { player, league } = Astro.props;
+const labels = loadLabels();
+
+const currentStreakGames =
+  player.streaks.status === "ok" ? player.streaks.current_point_streak!.games : null;
+
+const hf = player.headline_form;
+const hfLast10 = hf ? resolveFormChip(hf.last10, "last10", labels, currentStreakGames) : null;
+const hfSeason = hf ? resolveFormChip(hf.season, "season", labels) : null;
+
+const seasonStyle = resolveStyle(player.style.season, labels);
+const last10Style = resolveStyle(player.style.last10, labels);
+
+const teamNote = player.multi_team_season
+  ? `Traded this season -- ranking uses his full-season, all-teams total; the trend and career views below are scoped to games with ${player.team.split(",").pop()} only.`
+  : null;
+
+const last10WindowText = describeLast10Window(player.last10_window);
+const perGamePairs = player.role === "skater" ? perGameStatPairs(player) : [];
+const otherStats = player.role === "skater" ? nonPerGameStats(player) : player.stats;
+---
+<Layout
+  title={player.name}
+  league={league}
+  lastUpdated={player.generated_at}
+  isSampleData={player.data_source === "fixtures"}
+  sampleDataText={labels.sample_data_banner.text}
+>
+  <p class="back"><a href={playersIndexHref(league)}>← All players</a></p>
+  <h1>{player.name} </h1>
+  <p class="meta">
+    ({positionLabel(player.position, labels)}) · {player.team}
+    {player.multi_team_season && <span class="badge">traded this season</span>}
+  </p>
+  {teamNote && <p class="team-note">{teamNote}</p>}
+
+  {
+    !player.meets_min_sample && (
+      <p class="insufficient-data">
+        <strong>Limited sample:</strong> {describeMinSample(player.min_sample)} Rankable stats below show
+        "limited sample" instead of a percentile until he clears that bar.
+      </p>
+    )
+  }
+
+  {
+    hf && hfLast10 && hfSeason && (
+      <p class="headline-chips">
+        <span class="headline-label">{hf.stat_label}:</span>
+        <FormChip chip={hfLast10} scopeLabel="last 10" tag={hf.last10.tag} id="headline-last10" />
+        <FormChip chip={hfSeason} scopeLabel="season" tag={hf.season.tag} id="headline-season" />
+      </p>
+    )
+  }
+
+  {/* D3: two columns on wide screens -- box score/game log/streaks on
+      the left, rankings/trend/career/style on the right; one column
+      (this source order) on mobile and tablet. See global.css's
+      .two-col-layout. */}
+  <div class="two-col-layout">
+    <div>
+      <Last10Table player={player} labels={labels} />
+      {player.role === "skater" && <StreaksBlock streaks={player.streaks} />}
+      <Last10GamesTable player={player} labels={labels} />
+    </div>
+    <div>
+      <h2>
+        Stats vs. position peers
+        <InfoIcon id="percentile-section" text={labels.info.percentile} label="What does percentile mean?" />
+      </h2>
+      <p class="teach window-note">
+        <strong>Last 10 games</strong>
+        <InfoIcon id="last-n-games" text={labels.info.last_n_games} label="What does &quot;Last N games&quot; mean?" />
+        {" "}-- {last10WindowText}
+      </p>
+      <div class="stats card">
+        {perGamePairs.map(({ perGame, per60 }) => <StatRow stat={perGame} per60={per60} labels={labels} />)}
+        {otherStats.map((stat) => <StatRow stat={stat} labels={labels} />)}
+      </div>
+
+      {
+        player.role === "skater" && (
+          <>
+            <h2>Style</h2>
+            <p class="teach">
+              What KIND of game he plays, never how good he is at it -- a quiet box score and an active one
+              can both belong to good players in different roles.
+            </p>
+            <StyleBars style={player.style.season} resolved={seasonStyle} scopeLabel="season" />
+            <StyleBars style={player.style.last10} resolved={last10Style} scopeLabel="last 10" />
+          </>
+        )
+      }
+    </div>
+  </div>
+</Layout>
+
+<style>
+  .back {
+    margin-bottom: var(--space-2);
+    font-size: var(--font-size-sm);
+  }
+  h1 {
+    margin-bottom: var(--space-1);
+  }
+  .meta {
+    color: var(--color-text-muted);
+    margin: 0 0 var(--space-3);
+  }
+  .badge {
+    margin-left: var(--space-2);
+    font-size: var(--font-size-xs);
+    background: var(--color-chip-bg);
+    border-radius: 999px;
+    padding: 0.1rem var(--space-2);
+  }
+  .team-note,
+  .insufficient-data {
+    font-size: var(--font-size-sm);
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    margin: var(--space-3) 0;
+  }
+  .team-note {
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-card);
+  }
+  .insufficient-data {
+    /* A real caution, not a decorative box: small-sample percentiles
+       below are suppressed until he clears the floor -- same warning
+       palette as the SAMPLE DATA banner's boxed-note tier. */
+    border: 1px solid var(--color-warning-border);
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+  }
+  .headline-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+    margin: var(--space-4) 0;
+  }
+  .headline-label {
+    font-weight: 600;
+    font-size: var(--font-size-sm);
+  }
+  .teach {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    max-width: 38rem;
+  }
+</style>

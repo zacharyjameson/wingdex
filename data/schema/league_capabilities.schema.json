@@ -103,7 +103,10 @@
       "allOf": [
         {
           "if": { "properties": { "rankable": { "const": false } }, "required": ["rankable"] },
-          "then": { "required": ["comparability"] }
+          "then": {
+            "properties": { "comparability": { "type": "string", "enum": ["scorer_dependent"] } },
+            "required": ["comparability"]
+          }
         }
       ]
     }

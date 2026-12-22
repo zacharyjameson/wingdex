@@ -50,4 +50,29 @@
 // documents gain a top-level `active_point_streaks` field
 // (types/teamSummary.ts's ActivePointStreakEntry), and each
 // form_highlight entry gains `basis`/`streak_games`.
-export const SUPPORTED_SCHEMA_VERSION = 9;
+//
+// Bumped to 10 (Phase C, PWHL/Detroit Clutch site support): mirrors
+// pipeline/wingdex_pipeline/schema_version.py's Phase B bump --
+// `form_entry.status`, `style_entry.status`, and `stat_entry.career.status`
+// each gain one new enum value, `"not_available_for_league"` (see
+// types/player.ts's FormStatus/StyleStatus/CareerStatus and
+// lib/format/form.ts, career.ts, style.ts's STATUS_FALLBACK maps). No
+// existing field gains a new required key and no NHL document's shape
+// changes -- this bump exists only so the site can read the real PWHL
+// data/pwhl/players/*.json docs already on disk at schema_version 10,
+// not because any NHL document actually changed shape.
+//
+// Bumped to 11 (Phase C, PWHL gameshifts): mirrors
+// pipeline/wingdex_pipeline/schema_version.py's 10 -> 11 bump --
+// game_player_stats.schema.json (pipeline-internal, never read by this
+// site) gained three provenance fields for the new gameshifts fetch;
+// player_metrics.schema.json's own shape did NOT change. The real
+// effect on this site is the CAPABILITY MODEL: config/leagues.json's
+// single `advanced_metrics` flag was split into `rate_form`/`style`/
+// `career` (see types/leagueCapabilities.ts's LeagueCapabilities and
+// components/pages/HomePage.astro) -- PWHL now has real per-60 rates,
+// rate-based form, and style archetypes (rate_form/style: true), with
+// career still false. No FormStatus/StyleStatus/CareerStatus enum
+// change (still just reaching "not_available_for_league" from a
+// different, finer-grained capability check).
+export const SUPPORTED_SCHEMA_VERSION = 11;

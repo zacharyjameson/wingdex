@@ -1,21 +1,51 @@
 ---
 // Site header, rendered on every page by Layout.astro, above the skip
 // link's target (#main) and the SAMPLE DATA banner. The site name links
-// home; nav links to Home and Players -- both go through lib/urls.ts so
-// they respect the configurable base path (WINGDEX_BASE_PATH /
-// astro.config.mjs's `base`) the same way every other internal link on
-// the site already does, rather than hardcoding "/".
+// to the CURRENT league's home (so it never silently drops a reader
+// back onto the wrong league); nav links to this league's own Home and
+// Players pages; the league switch is a second, independent control --
+// two plain links (no JavaScript, no form) to each league's home page,
+// styled as a sliding pill toggle with CSS alone. Every href goes
+// through lib/urls.ts so it respects both the configurable base path
+// (WINGDEX_BASE_PATH) and the per-league /clutch/ route prefix -- see
+// that module's module docstring.
 import { homeHref, playersIndexHref } from "../lib/urls.js";
+import { SITE_NAME } from "../config/site.js";
+import type { League } from "../lib/paths.js";
+
+export interface Props {
+  league: League;
+}
+const { league } = Astro.props;
+
+const LEAGUE_OPTIONS: Array<{ key: League; label: string }> = [
+  { key: "nhl", label: "Red Wings" },
+  { key: "pwhl", label: "Clutch" },
+];
 ---
 <header class="site-header">
   <div class="site-header-inner">
-    <a class="site-name" href={homeHref()}>wingdex</a>
+    <a class="site-name" href={homeHref(league)}>{SITE_NAME}</a>
     <nav aria-label="Primary">
       <ul>
-        <li><a href={homeHref()}>Home</a></li>
-        <li><a href={playersIndexHref()}>Players</a></li>
+        <li><a href={homeHref(league)}>Home</a></li>
+        <li><a href={playersIndexHref(league)}>Players</a></li>
       </ul>
     </nav>
+    <div class="league-switch" data-league={league} role="group" aria-label="Choose a league">
+      <span class="league-thumb" aria-hidden="true"></span>
+      {
+        LEAGUE_OPTIONS.map((option) => (
+          <a
+            class="league-option"
+            href={homeHref(option.key)}
+            aria-current={option.key === league ? "page" : undefined}
+          >
+            {option.label}
+          </a>
+        ))
+      }
+    </div>
   </div>
 </header>
 
@@ -31,7 +61,7 @@ import { homeHref, playersIndexHref } from "../lib/urls.js";
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem 1.5rem;
+    gap: var(--space-2) var(--space-5);
   }
   .site-name {
     font-weight: 700;
@@ -58,6 +88,59 @@ import { homeHref, playersIndexHref } from "../lib/urls.js";
   }
   nav a:hover {
     color: var(--color-accent);
+  }
+
+  /* League switch: a two-slot pill with a sliding background thumb,
+     positioned by the [data-league] attribute set server-side from this
+     page's own `league` prop -- the thumb's position is always correct
+     for the page you're actually on, with no client JS deciding it.
+     Both options are real, keyboard-reachable <a> elements (not a
+     styled <button>/<input type="radio">) since each one is a
+     navigation, not an in-page state change. */
+  .league-switch {
+    position: relative;
+    display: inline-flex;
+    background: var(--color-chip-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    padding: 2px;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+  }
+  .league-thumb {
+    position: absolute;
+    inset: 2px 50% 2px 2px;
+    background: var(--color-accent);
+    border-radius: 999px;
+    transition: transform 0.2s ease;
+  }
+  .league-switch[data-league="pwhl"] .league-thumb {
+    transform: translateX(100%);
+  }
+  .league-option {
+    position: relative;
+    z-index: 1;
+    display: inline-block;
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    color: var(--color-text);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 0.2s ease;
+  }
+  .league-option[aria-current="page"] {
+    color: var(--color-accent-contrast);
+  }
+  .league-option:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .league-thumb,
+    .league-option {
+      transition: none;
+    }
   }
 
   @media (min-width: 40rem) {

@@ -1,0 +1,38 @@
+{
+  "schema_version": 11,
+  "league": "pwhl",
+  "team": "DET",
+  "season": "11",
+  "data_source": "live",
+  "generated_at": "2026-12-22T16:57:51+00:00",
+  "min_games_played_for_leaders": 4,
+  "leaders": {
+    "points": [],
+    "goals": [],
+    "assists": [],
+    "ice_time": [],
+    "hits": [],
+    "save_pct": {
+      "min_shots_against": 250,
+      "entries": []
+    }
+  },
+  "form": {
+    "heating_up": [],
+    "cooling_off": [],
+    "standout_season": [],
+    "down_year": []
+  },
+  "active_point_streaks": [
+    {
+      "player_id": 13,
+      "name": "Hilary Knight",
+      "position": "RW",
+      "games": 3,
+      "goals": 1,
+      "assists": 2,
+      "points": 3,
+      "start_date": "2026-12-06"
+    }
+  ]
+}

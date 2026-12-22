@@ -1,0 +1,15 @@
+---
+import PlayerPage from "../../../components/pages/PlayerPage.astro";
+import { loadPlayers } from "../../../lib/data/loadPlayers.js";
+
+export function getStaticPaths() {
+  const players = loadPlayers("pwhl");
+  return players.map((player) => ({
+    params: { id: String(player.player_id) },
+    props: { player },
+  }));
+}
+
+const { player } = Astro.props;
+---
+<PlayerPage player={player} league="pwhl" />

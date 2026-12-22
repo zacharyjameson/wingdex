@@ -17,7 +17,15 @@ export type FormStatus =
   | "not_enough_career_data"
   | "career_baseline_unavailable"
   | "no_data"
-  | "not_applicable";
+  | "not_applicable"
+  // Schema v10 (Phase B/C): this league's config/leagues.json
+  // capabilities.rate_form (last10/last10-and-season scopes) or
+  // .career (season scope's season-vs-career comparison) is false for
+  // this stat's scope -- the underlying path doesn't exist for this
+  // league at all yet, not merely a sample-size gap more games could
+  // resolve. PWHL has rate_form true (Phase C gameshifts) but career
+  // still false. See metrics/form.py's rate_form_supported/career_supported.
+  | "not_available_for_league";
 
 export interface FormEntry {
   status: FormStatus;
@@ -50,7 +58,12 @@ export type StyleStatus =
   | "insufficient_games"
   | "insufficient_window_toi"
   | "no_data"
-  | "not_applicable";
+  | "not_applicable"
+  // Schema v10 (Phase B/C): this league's config/leagues.json
+  // capabilities.style is false -- no per-game skater ice time to
+  // build style axes from. PWHL now has this true (Phase C gameshifts).
+  // See metrics/style.py's not_available_for_league_style.
+  | "not_available_for_league";
 
 export interface StyleAxes {
   offense: number | null;
@@ -87,7 +100,12 @@ export type CareerStatus =
   | "insufficient_power"
   | "no_data"
   | "not_applicable"
-  | "career_baseline_unavailable";
+  | "career_baseline_unavailable"
+  // Schema v10 (Phase B/C): this league's config/leagues.json
+  // capabilities.career is false -- no career-history endpoint at all
+  // to compare against (PWHL this version, even though rate_form/style
+  // are now true), not merely a sample-size gap.
+  | "not_available_for_league";
 
 export type CareerThinReason = "season_thin" | "career_thin" | "both" | null;
 

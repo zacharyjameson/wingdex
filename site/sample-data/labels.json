@@ -14,6 +14,15 @@
   "home": {
     "no_flags_text": "No one is flagged right now."
   },
+  "info": {
+    "percentile": "Percentile says WHERE a player sits among his position peers this season -- 70th percentile means at or above about 70% of peers. It says nothing about how big the gap is, and never compares across positions.",
+    "trend": "Compares a player's last 10 games (3 for the PWHL) against his own season rate. A small sample bounces around by chance alone, the same way 10 coin flips don't always land 5-5 even with a fair coin -- so this only ever says \"up\" or \"down\" when the gap clears a statistical noise threshold, never from a raw eyeball of two numbers.",
+    "career": "Compares this season's rate against this player's own ratio-of-sums rate across every prior completed season -- a different question from the trend above (\"is this season unusual for him, over his whole career\" vs. \"has he moved recently relative to his own season so far\"). Not age- or era-adjusted.",
+    "last_n_games": "Always this player's own last up-to-N games with this team -- never the team's last N games on the schedule, which could include games he missed (healthy scratch, injury, call-up).",
+    "data_limitations": "Built from box-score totals only: no shift data, no shot-quality/expected-goals model, no zone-start or quality-of-competition adjustment. Single games are tiny samples -- see each stat's own percentile and trend for how much weight to put on a number.",
+    "leader_minimums": "A minimum games-played (or shots-faced, for goalies) floor applies before a player can top a leaderboard, so a hot start over one or two games can't lead a full-season list.",
+    "streak": "A point streak is consecutive games a player APPEARED IN with at least one point -- a game he didn't play in neither extends nor breaks it. A plain count, same as the box score: no ranking, no percentile, no noise gating."
+  },
   "sample_data_banner": {
     "text": "SAMPLE DATA, not real stats -- this page was built from a small, trimmed dev/test dataset (pipeline/tests/fixtures/nhl/), not a live pull from the NHL. Numbers here are real-but-tiny snapshots from a handful of players and one game, meant for testing, not analysis."
   },

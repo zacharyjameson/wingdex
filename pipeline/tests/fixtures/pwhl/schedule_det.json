@@ -1,0 +1,42 @@
+[
+  {
+    "sections": [
+      {
+        "data": [
+          {
+            "row": {
+              "game_id": "373",
+              "date_with_day": "Sat, Dec 12",
+              "home_goal_count": "3",
+              "visiting_goal_count": "2",
+              "game_status": "Final",
+              "home_team_city": "Detroit",
+              "visiting_team_city": "New York",
+              "venue_name": "Little Caesars Arena | Detroit",
+              "broadcasters": "broadcasters title",
+              "game_report": "Game Report",
+              "game_sheet": "Game Sheet",
+              "game_summary_long": "GAME SUMMARY",
+              "game_center": "Game Center"
+            }
+          },
+          {
+            "row": {
+              "game_id": "386",
+              "date_with_day": "Sat, Dec 19",
+              "home_goal_count": "-",
+              "visiting_goal_count": "-",
+              "game_status": "2:00 pm EST",
+              "home_team_city": "Detroit",
+              "visiting_team_city": "Vancouver",
+              "venue_name": "Little Caesars Arena | Detroit",
+              "broadcasters": "broadcasters title",
+              "game_center": "Game Center",
+              "mobile_calendar": "Add to Calendar"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

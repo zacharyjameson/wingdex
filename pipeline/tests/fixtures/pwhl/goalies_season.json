@@ -1,0 +1,122 @@
+[
+  {
+    "sections": [
+      {
+        "data": [
+          {
+            "row": {
+              "player_id": "408",
+              "rookie": "0",
+              "name": "Andrea Br\u00e4ndli",
+              "active": "1",
+              "team_code": "DET",
+              "games_played": "2",
+              "minutes_played": "123:41",
+              "saves": "45",
+              "shots": "52",
+              "save_percentage": "0.865",
+              "goals_against": "7",
+              "shutouts": "0",
+              "wins": "1",
+              "losses": "0",
+              "ot_losses": "1",
+              "shootout_losses": "0",
+              "shootout_goals_against": "0",
+              "shootout_attempts": "0",
+              "goals": "0",
+              "assists": "0",
+              "penalty_minutes": "0",
+              "shootout_percentage": "0.000",
+              "goals_against_average": "3.40",
+              "rank": 13
+            }
+          },
+          {
+            "row": {
+              "player_id": "28",
+              "rookie": "0",
+              "name": "Ann-Ren\u00e9e Desbiens",
+              "active": "1",
+              "team_code": "MTL",
+              "games_played": "2",
+              "minutes_played": "119:58",
+              "saves": "44",
+              "shots": "44",
+              "save_percentage": "1.000",
+              "goals_against": "0",
+              "shutouts": "2",
+              "wins": "2",
+              "losses": "0",
+              "ot_losses": "0",
+              "shootout_losses": "0",
+              "shootout_goals_against": "0",
+              "shootout_attempts": "0",
+              "goals": "0",
+              "assists": "0",
+              "penalty_minutes": "0",
+              "shootout_percentage": "0.000",
+              "goals_against_average": "0.00",
+              "rank": 1
+            }
+          },
+          {
+            "row": {
+              "player_id": "64",
+              "rookie": "0",
+              "name": "Kristen Campbell",
+              "active": "1",
+              "team_code": "VAN",
+              "games_played": "2",
+              "minutes_played": "119:41",
+              "saves": "65",
+              "shots": "67",
+              "save_percentage": "0.970",
+              "goals_against": "2",
+              "shutouts": "1",
+              "wins": "2",
+              "losses": "0",
+              "ot_losses": "0",
+              "shootout_losses": "0",
+              "shootout_goals_against": "0",
+              "shootout_attempts": "0",
+              "goals": "0",
+              "assists": "0",
+              "penalty_minutes": "0",
+              "shootout_percentage": "0.000",
+              "goals_against_average": "1.00",
+              "rank": 2
+            }
+          },
+          {
+            "row": {
+              "player_id": "366",
+              "rookie": "1",
+              "name": "Saskia Maurer",
+              "active": "1",
+              "team_code": "VGS",
+              "games_played": "2",
+              "minutes_played": "117:59",
+              "saves": "36",
+              "shots": "39",
+              "save_percentage": "0.923",
+              "goals_against": "3",
+              "shutouts": "0",
+              "wins": "1",
+              "losses": "1",
+              "ot_losses": "0",
+              "shootout_losses": "0",
+              "shootout_goals_against": "0",
+              "shootout_attempts": "0",
+              "goals": "0",
+              "assists": "0",
+              "penalty_minutes": "0",
+              "shootout_percentage": "0.000",
+              "goals_against_average": "1.53",
+              "rank": 3
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

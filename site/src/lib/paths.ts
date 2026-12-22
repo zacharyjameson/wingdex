@@ -54,16 +54,30 @@ export function schemaDir(): string {
   return path.resolve(REPO_ROOT, "data/schema");
 }
 
-export function playersDir(): string {
-  return path.join(dataDir(), "nhl", "players");
+// Phase C (PWHL/Detroit Clutch site support): every path that used to
+// be hardcoded to "nhl" now takes a `league` argument ("nhl" | "pwhl"),
+// mirroring pipeline/wingdex_pipeline/io_paths.py's own league-parameterized
+// functions -- the site reads exactly the directories the pipeline writes,
+// never a league-specific shortcut. TEAM stays a single site-wide
+// constant: both leagues' Detroit franchises use the same "det" directory
+// name on disk (see io_paths.py's team_summary_path, which lowercases the
+// team code the same way for either league).
+export type League = "nhl" | "pwhl";
+
+export function playersDir(league: League): string {
+  return path.join(dataDir(), league, "players");
 }
 
 export function labelsPath(): string {
   return path.join(dataDir(), "labels.json");
 }
 
+export function leagueCapabilitiesPath(): string {
+  return path.join(dataDir(), "league_capabilities.json");
+}
+
 export const TEAM = "det";
 
-export function teamSummaryPath(): string {
-  return path.join(dataDir(), "nhl", TEAM, "team_summary.json");
+export function teamSummaryPath(league: League): string {
+  return path.join(dataDir(), league, TEAM, "team_summary.json");
 }

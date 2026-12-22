@@ -2,6 +2,7 @@
 import type { StyleEntry } from "../types/player.js";
 import type { ResolvedStyle } from "../lib/format/style.js";
 import { ordinal, percentileBarStep } from "../lib/format/percentileTier.js";
+import InfoIcon from "./InfoIcon.astro";
 
 export interface Props {
   style: StyleEntry;
@@ -20,15 +21,10 @@ const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
 <div class="style-block">
   <p class="style-label">
     <strong>{resolved.label}</strong> <span class="scope">({scopeLabel})</span>
+    {resolved.description && (
+      <InfoIcon id={`style-${scopeLabel.replace(/\s+/g, "-")}`} text={resolved.description} label="Why this label?" />
+    )}
   </p>
-  {
-    resolved.description && (
-      <details class="caveat">
-        <summary>why this label</summary>
-        <p>{resolved.description}</p>
-      </details>
-    )
-  }
   {
     resolved.active && (
       <ul class="axes">

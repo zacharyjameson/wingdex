@@ -195,6 +195,47 @@ def _bridge_8_to_9(doc: dict[str, Any]) -> dict[str, Any]:
     return migrate_any_role_baseline_v8_to_v9(doc)
 
 
+def migrate_any_role_baseline_v9_to_v10(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 9 -> 10 (Phase B, PWHL pipeline): three enums on
+    `player_metrics.schema.json` (`form_entry.status`, `style_entry.
+    status`, `stat_entry.career.status`) gain one new allowed value,
+    `"not_available_for_league"` (see schema_version.py). A career
+    baseline file carries none of those three fields -- it has no
+    `form`/`style` at all, and its own top-level `status` is a different
+    enum (`"has_baseline"`/`"no_prior_seasons"`) that didn't change.
+    Pure bookkeeping, identical for both roles, same situation the
+    5 -> 6 and 8 -> 9 bumps were in.
+    """
+    return {**doc, "schema_version": 10}
+
+
+def _bridge_9_to_10(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v9_to_v10(doc)
+
+
+def migrate_any_role_baseline_v10_to_v11(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 10 -> 11 (Phase C, PWHL gameshifts): three new
+    required top-level fields on `game_player_stats.schema.json`
+    (`skater_toi_available`/`skater_toi_source_endpoint`/
+    `skater_toi_raw_response_hash`) and config/leagues.json's single
+    `advanced_metrics` capability splitting into `rate_form`/`style`/
+    `career` (see schema_version.py). Neither touches
+    `career_baseline.schema.json` -- a career baseline carries no
+    per-game TOI provenance fields and no capability flags of its own.
+    Pure bookkeeping, identical for both roles, same situation the
+    5 -> 6, 8 -> 9, and 9 -> 10 bumps were in. (Per-game document files
+    themselves are a SEPARATE concern this module doesn't cover at all
+    -- see schema_version.py's note on this bump and ingest.py's
+    `enrich_pwhl_games_with_shifts`, which rewrites every PWHL game file
+    it touches.)
+    """
+    return {**doc, "schema_version": 11}
+
+
+def _bridge_10_to_11(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v10_to_v11(doc)
+
+
 # One entry per known, bridgeable (version N) -> (version N+1) step, each
 # independently tested -- see module docstring. Ordered oldest-first for
 # readability; `migrate_career_baseline_file` looks these up by key, not
@@ -205,6 +246,8 @@ BRIDGES: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     4: _bridge_4_to_5,
     5: _bridge_5_to_6,
     8: _bridge_8_to_9,
+    9: _bridge_9_to_10,
+    10: _bridge_10_to_11,
 }
 
 

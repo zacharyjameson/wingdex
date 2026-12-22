@@ -12,6 +12,7 @@ const STATUS_FALLBACK: Record<string, string> = {
   insufficient_window_toi: "not enough ice time in this stretch to read a style",
   no_data: "not enough data to read a style",
   not_applicable: "style is not shown for goalies",
+  not_available_for_league: "not available for the PWHL yet (no ice-time data)",
 };
 
 export interface ResolvedStyle {

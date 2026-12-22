@@ -628,9 +628,16 @@ query parameters are required on every call: `key=446521baf8c38984` and
 `client_code=pwhl` (both unofficial, publicly embedded in the PWHL's own
 site — not a secret we're exposing).
 
-**Quirk affecting every endpoint:** responses are **JSONP-wrapped**, not
-raw JSON — the body is `(` + JSON + `)`. The pipeline must strip the outer
-parens before parsing, even though no `callback=` param was passed.
+**Quirk, corrected 2026-12-22 (Phase B `--source live` run):** responses
+are **sometimes** JSONP-wrapped — the body is `(` + JSON + `)` — and
+sometimes plain JSON, with no `callback=` param ever sent either way.
+Confirmed live: `?feed=modulekit&view=seasons` (section 2.1) returns
+plain JSON; `?feed=statviewfeed&view=schedule` (section 2.3) returns the
+wrapped form. The original Phase 0 probe only ever checked a schedule-
+shaped call and wrongly generalized "every endpoint" from that one data
+point. `sources/pwhl.py`'s `strip_jsonp` now tries the wrapped form
+first and falls back to parsing the text as plain JSON directly, rather
+than assuming either shape.
 
 ### 2.1 Season list: `?feed=modulekit&view=seasons`
 
@@ -649,9 +656,10 @@ and preseason/playoffs interleave with regular season numerically.
 
 ### 2.2 Teams: `?feed=modulekit&view=teamsbyseason&season_id=11`
 
-Detroit Clutch = `team_id=10` this season. Team IDs appear stable
-season-to-season (not reissued), but we'll still resolve by name each run
-rather than hardcoding, since PWHL has added expansion teams before.
+Detroit Clutch = `team_id=10`, `code="DET"` this season. Team IDs appear
+stable season-to-season (not reissued), but the pipeline still resolves
+by `code` each run (`sources.pwhl.resolve_team_id`) rather than
+hardcoding the id, since PWHL has added expansion teams before.
 
 ### 2.3 Team schedule: `?feed=statviewfeed&view=schedule&team=10&season=11&month=-1`
 
@@ -905,6 +913,269 @@ stops being probe-only.)
   probe reconfirmed) — explicitly **not** a seam, called out here only
   so it isn't mistaken for one.
 
+### 2.10 Phase B, 2026-12-22 — a real ingestion pipeline now exists
+
+The seams listed in 2.9.6 are resolved: `sources/pwhl.py`,
+`ingest.ingest_pwhl_team_games`, `peers.refresh_pwhl_league_peers`, and
+`contract_canary.run_live_pwhl_canary` now exist, `--league pwhl` works
+end to end against `--source live`, and `data/pwhl/` holds real Clutch
+data (3 finished games as of this run: game_id 370 away @ Vegas,
+373 home vs. NY, 386 home vs. Vancouver — the last of these had been
+scheduled-but-unplayed as of the 2026-12-17 probe and has since been
+played for real). Two new, real findings from this run, beyond the
+JSONP-wrapping correction already folded into the top of section 2:
+
+- **The one ambiguous bare `"F"` skater position code (predicted in
+  2.9.3 from a single sighting) occurred again for real**, live, in
+  this run's league-wide skater pull: player_id 213, Anneke Rankila.
+  `peers.merge_pwhl_skater_peers` skips a row whose position code isn't
+  one of config/leagues.json's pwhl `position_groups` entries, with a
+  printed warning, rather than crashing the entire league-wide peer
+  refresh over one player elsewhere in the league this pipeline isn't
+  even ingesting games for.
+- **PWHL goalie per-game rows have no `decision` (W/L) field at all**
+  in the observed `gamesummary` shape — confirmed again on all 3 games
+  this run. `GoalieGameStat.decision` is written as `null` for every
+  PWHL goalie row rather than guessed from the final score (see
+  `sources/pwhl.py`'s `_parse_pwhl_goalie_row`).
+
+Live call budget used this session: 1 (an initial `seasons` call that
+hit the JSONP-wrapping bug above before the fix) + 8 (`seasons`,
+`teamsbyseason`, `schedule`, 3× `gamesummary`, league skaters, league
+goalies — the first real `run --league pwhl --source live`) + 6 (a
+follow-up `canary --league pwhl --source live`) = 15 calls total, well
+inside the 40-call Phase B budget. 1 req/sec, honest User-Agent
+throughout (`http.py`'s `RateLimitedSession`, shared with the NHL
+side) — no retries or backoff triggered.
+
+As of this probe (2.11 below superseded this): not carried over from NHL
+for PWHL, all gated by one `config/leagues.json` flag
+(`capabilities.advanced_metrics`): career baseline comparison, style
+archetypes, and the rate-based (percentile + trend) path to a form tag.
+The streak-based path to a last10 "on fire" tag was the one exception
+(`metrics/streaks.py` is purely count-based, no TOI/per-60 math
+involved). **Superseded 2026-12-22 (Phase C, see 2.11.5 below):**
+`capabilities.advanced_metrics` was split into `rate_form`/`style`/
+`career`; PWHL now has `rate_form: true, style: true` (real per-game
+skater TOI via `gameshifts`) but still `career: false`.
+
+### 2.11 Phase C probe, 2026-12-22 — per-game skater TOI exists after all (via `gameshifts`), plus a usable career endpoint and a free, current, CC-BY mirror of it all
+
+This probe's question: does richer free PWHL data exist beyond what 2.1–2.10
+found — specifically per-game skater TOI, shot/strength-state detail, and
+multi-season history for Clutch players. Method: read the open-source
+`fastRhockey` R package (`sportsdataverse/fastRhockey` on GitHub —
+`pwhl_game_shifts.R`, `pwhl_player_toi.R`, `pwhl_game_corsi.R`, `pwhl_pbp.R`,
+`pwhl_player_game_log.R`, `pwhl_player_stats.R`, `pwhl_season_id.R`,
+`hockeytech_helpers.R`) and the Python `pwhl-scraper`
+(`IsabelleLefebvre97/pwhl-scraper` — `api/endpoints.py`,
+`scrapers/play_by_play.py`) — zero live calls spent on this step, GitHub
+source reading only. Then 11 live calls against the same feed/key/base URL
+as the rest of this section (1 req/sec, this project's real `USER_AGENT`),
+well inside a 25-call budget (shifts/TOI 6/12, play-by-play 2/5, history
+3/8), plus 1 small CSV download from a public GitHub Releases asset.
+
+**2.11.1 Per-game skater TOI exists:
+`?feed=modulekit&view=gameshifts&game_id=<id>`.**
+
+Missed by every earlier probe in this doc because 2.4/2.6/2.9 only ever
+looked at the box-score and league-stats *views*, never `gameshifts`.
+Confirmed live for all 3 of Detroit's finished games this season (370, 373,
+386) and one non-Detroit game (544, TOR @ SJ) found via a league-wide
+schedule pull (`?feed=modulekit&view=scorebar&numberofdaysahead=10000&
+numberofdaysback=10000` — useful on its own, see 2.11.3) — a league-wide
+capability, not something special about Detroit. Shape:
+`payload.SiteKit.Gameshifts.{home,visitor}[]`, one entry per player
+(`player_id`, `first_name`, `last_name`, `jersey_number`), each with a
+`shifts[]` array of `{period, start_time, end_time, length, goal_on_shift,
+penalty_on_shift}` — all `MM:SS` countdown-clock strings. Confirmed present
+for skaters, not just goalies (e.g. Shiann Darkangelo, a Detroit forward,
+had 29 shifts in game 373).
+
+**Exact reconciliation, not approximate:** summing `length` across a
+player's shifts in Detroit's 3 finished games and comparing to that
+player's season-aggregate `ice_time_minutes_seconds` from the league
+skater-stats view (2.6/2.9) matched to the second for all 3 players
+checked:
+
+| Player | Sum of 3 games' shifts | League-wide season aggregate |
+|---|---|---|
+| Hilary Knight | 4351s = 72:31 | 72:31 |
+| Cayla Barnes | 3928s = 65:28 | 65:28 |
+| Shiann Darkangelo | 3152s = 52:32 | 52:32 |
+
+This resolves the single biggest gap 2.4–2.9 identified: **per-game skater
+TOI is available, it's just on a different view than the box score.**
+Per-60 rate stats, rate-based form tags, and style archetypes were
+unlocked by adding one more fetch per game, not by waiting on a richer
+feed that doesn't exist — see 2.11.5 for the implementation.
+
+**Goalies appear in `Gameshifts` too** (confirmed: Nicole Hensley,
+game 370, 4 shifts of ~20:00 each = one per period/OT). Harmless for
+the skater-TOI merge (`sources/pwhl.py`'s `merge_shifts_into_game_document`
+only looks up ids present in the game document's own `skaters` list,
+never `goalies`), but worth knowing if this view is ever used for
+anything else: it is not skaters-only.
+
+**Timing:** game 544 (TOR @ SJ) was played 2026-12-20, two days before this
+probe (2026-12-22), and its shifts were already fully populated —
+consistent with 2.10's note that `gamesummary` is available same-day/
+next-day; `gameshifts` appears to follow the same timeline. Not tested
+closer to game-day than "2 days later" — don't read this as a same-night
+guarantee.
+
+**2.11.2 Play-by-play: a second, richer endpoint exists
+(`statviewfeed&view=gameCenterPlayByPlay`), but neither PBP endpoint
+carries raw on-ice/strength state — that's still a derived computation.**
+
+Two distinct PBP endpoints share the same `game_id`:
+
+- `?feed=gc&tab=pxpverbose&game_id=<id>` — the one 2.5/2.9 already
+  documented. Event vocabulary reconfirmed on a 4th game (370):
+  `goalie_change`, `faceoff`, `shot`, `hit`, `blocked_shot`, `goal`,
+  `penalty` — **still no `missed_shot`**, confirming Corsi/Fenwick are
+  proxies here too, not a probe artifact. Penalty events carry `minutes`,
+  `minutes_formatted`, `penalty_class` (`"Minor"` in every one of the 4
+  penalties checked this round — **no fighting major observed in any
+  probed game**, so that case remains unconfirmed either way),
+  `lang_penalty_description` (free text, e.g. `"Tripping"`, `"Boarding"`),
+  `pp` (whether it produced a power play), `bench`, `penalty_shot`.
+- `?feed=statviewfeed&view=gameCenterPlayByPlay&game_id=<id>&league_id=` —
+  used by `fastRhockey`'s `pwhl_pbp()`, not previously documented here.
+  Richer **goal** events only: nested `scoredBy`/`assists`/`goalie` objects
+  plus a `properties` block with real booleans — `isPowerPlay`,
+  `isShortHanded`, `isEmptyNet`, `isPenaltyShot`, `isInsuranceGoal`,
+  `isGameWinningGoal` — and `plus_players`/`minus_players` arrays (the
+  players actually on ice for that goal). **Confirmed NOT present on
+  `shot`/`blocked_shot` events in this same response** — only goals carry
+  on-ice context. `fastRhockey`'s own `pwhl_game_corsi.R` confirms this
+  isn't a raw-feed gap we missed: it builds on-ice Corsi/Fenwick by
+  cross-referencing `pwhl_pbp()` against `pwhl_game_shifts()`'s start/end
+  timestamps itself (`hockeytech_enrich_pbp()`), the same join we'd have to
+  write ourselves. `corsi_includes_missed = FALSE` is hardcoded in that
+  package too, matching our own finding.
+- Shot/blocked_shot location and quality fields reconfirmed on both
+  endpoints: `x_location`/`y_location` (or `xLocation`/`yLocation`),
+  `shot_type_description`, `shot_quality_description`/`shotQuality` (e.g.
+  `"Non quality on net"`, `"Non quality blocked"`).
+
+**2.11.3 History: a real per-player career endpoint exists, and a free
+pre-aggregated mirror of the whole feed exists too.**
+
+- **`?feed=modulekit&view=player&category=seasonstats&player_id=<id>`**
+  (found in `fastRhockey`'s `pwhl_player_stats.R`, corrects 2.8's "no
+  per-player endpoint found" — that was true only for *game-by-game* logs,
+  not season-by-season career stats). One call returns every PWHL season
+  the player has played, **across every team**, plus a `Total` row —
+  confirmed live for Hilary Knight (player_id 13): 4 rows, PWHL Boston
+  (2024) → Boston Fleet (2024-25) → Seattle Torrent (2025-26) → Detroit
+  Clutch (2026-27 so far), `Total` GP 79 matching the sum of the 4 rows
+  exactly. Also confirmed the clean "true rookie" case for a Detroit player
+  with no PWHL history before this season (player_id 347, Casey Borgiel):
+  exactly 1 `regular` row (this season) + `Total`, no error, no
+  empty-but-ambiguous response. **This is a better shape than the NHL
+  career workaround** (1.9.3) — keyed directly by `player_id`, no
+  name-substring-match risk at all.
+- Season-aggregate TOI is **not** in this `seasonstats` payload
+  (`minutes_played`/`seconds_played` came back `None` for every skater row
+  checked) — consistent with 2.6's finding that TOI lives on the
+  league-wide stats view, not the player-career view. A PWHL career-TOI
+  baseline would need one extra per-season league-stats pull per prior
+  season, not a single call.
+- **The league-wide schedule/`scorebar` view, pulled with a large
+  `numberofdaysback`/`numberofdaysahead` window, returns the entire
+  league's game history back to the 2023-24 inaugural season in one call**
+  (535 games, confirmed) — confirms Detroit Clutch has **zero games before
+  `season_id=10`** (this season's preseason) — a true expansion team, no
+  team-level history to carry over, only individual players' histories via
+  the endpoint above.
+- A prior season's league-wide skater stats (`season=8`, 2025-26,
+  pre-expansion 8-team league) pulled cleanly and cross-validated exactly
+  against Hilary Knight's career row (GP 22, PTS 14, both sources agree) —
+  confirms historical seasons are readable the same way as the current one,
+  just by changing `season`/`season_id`.
+- **Free, CC-BY-4.0-licensed, daily-updated mirror of essentially this
+  entire feed already exists and is far enough along to use directly:**
+  `sportsdataverse/fastRhockey-pwhl-data` (built from
+  `fastRhockey-pwhl-raw`'s daily scraper) publishes to GitHub Releases on
+  `sportsdataverse/sportsdataverse-data` under tags `pwhl_pbp`,
+  `pwhl_player_boxscores`, `pwhl_rosters`, `pwhl_schedules` — Parquet/CSV/
+  RDS, one file per season 2024–2027, `timestamp.json`/`.txt` showing a
+  same-day refresh (checked 2026-12-22: `.rds`/`timestamp.txt` assets dated
+  hours earlier the same day). Downloaded `player_box_2027.csv` (one small
+  file, 83KB) and confirmed it **already contains per-game skater TOI**
+  (`toi` as `MM:SS`, `time_on_ice` as decimal minutes) — summed from the
+  same `gameshifts` view — and the 3 Detroit rows match our own
+  `gameshifts`-derived totals for Hilary Knight to the second (24:44 /
+  25:37 / 22:10 across games 373/370/386). The repo's `LICENSE` file is
+  CC BY 4.0 (attribution required, no other restriction).
+
+**2.11.4 Recommendation.**
+
+1. ~~Highest-value, lowest-risk next step: add `gameshifts` to the PWHL
+   ingestion pipeline~~ **Done 2026-12-22, see 2.11.5.**
+2. **Add the `seasonstats` career endpoint as PWHL's career-baseline
+   fetch**, mirroring `metrics/career.py`'s NHL path — simpler than the
+   NHL one (direct `player_id` key, no name-substring risk), but note it
+   has no TOI, so a career per-60 baseline would need per-season
+   league-stats pulls layered on top, not this one endpoint alone. Also
+   note: most current Clutch roster players will have 1-3 prior PWHL
+   seasons on *other* teams (this is an expansion-draft roster), so a
+   "career baseline" for Clutch is really "this player's whole-league
+   history," same framing as the NHL traded-player case.
+3. **Treat `fastRhockey-pwhl-data`/`sportsdataverse-data` as a good
+   one-time historical-backfill source, not a nightly dependency.** Free,
+   clearly licensed (CC BY 4.0 — needs an attribution line if used), and
+   verified accurate, but it's a third party's pipeline with its own
+   uptime/schedule risk; relying on it nightly would trade one unofficial
+   dependency (HockeyTech direct) for two (HockeyTech + this mirror's own
+   daily job). Good for seeding 2024-2026 history fast without hundreds of
+   our own `gameshifts`/`gamesummary` calls against the live feed; not a
+   replacement for calling the live feed for the current season's nightly
+   runs.
+4. **Do not build the on-ice Corsi/Fenwick-by-shift join (`fastRhockey`'s
+   `pwhl_game_corsi` approach) for v1.** Real and buildable (we now have
+   both ingredients — PBP events and shifts — confirmed), but out of scope
+   per this project's "no deployment analysis" / "don't gold-plate" rules,
+   and the missing-shot-events gap means it's a proxy Corsi even once
+   built. Feasible-later, not a v1 recommendation.
+5. **Fighting-major detection remains unconfirmed either way** — all 7
+   penalty events seen across 2 probed games this round were 2-minute
+   minors. Not worth a dedicated live search given this probe's budget; if
+   a style label ever needs this, it's one more field
+   (`penalty_class`/`minutes`) already present on every penalty event, just
+   never observed at a 5-minute value yet.
+
+**2.11.5 Implemented, 2026-12-22.** `gameshifts` is now a second,
+separate fetch per finished PWHL game (`sources/pwhl.py`'s
+`parse_game_shifts`/`merge_shifts_into_game_document`,
+`ingest.py`'s `enrich_pwhl_games_with_shifts`), same one-fetch-per-
+finished-game idempotency contract as `gamesummary`, mark-unavailable-
+not-guess on failure. `config/leagues.json`'s `advanced_metrics` flag
+split into `rate_form`/`style`/`career`; PWHL now has the first two
+true, `career` still false (item 2 above not built this round). Real
+run against Detroit's 3 finished games (370, 373, 386) reconfirmed
+2.11.1's table exactly (same 3 players, same per-second totals) and
+found no new discrepancies:
+
+- Team-level skater-TOI-vs-goalie-TOI-proxy ratio across the 3 games:
+  4.57x–4.83x (goalie TOI as a per-game "game length" proxy, since no
+  independent period/OT length is parsed) — informed this
+  implementation's plausibility-check bands in `completeness.py`
+  (warn outside 3.5x–6.5x, hard-fail outside 2.0x–9.0x; real data sits
+  comfortably mid-band).
+  - Every DET skater who appeared in `gamesummary` for a game also had
+    a matching `gameshifts` row in all 3 games (zero missing entries).
+  - Per-player reconciliation (own 3-game TOI sum vs. league-wide
+    season-aggregate TOI) matched exactly (0s diff) for every one of
+    the 20 Detroit skaters checked in the real `--source live` run —
+    no soft warnings, let alone a hard failure.
+- A real near-zero-TOI case: Jessica Adolfsson (player_id 215) dressed
+  for game 386 and logged exactly 2 shifts totaling 3 seconds of ice
+  time for the whole game — confirms the pipeline's "mark it and
+  report the real tiny number, don't guess or round up" approach
+  handles a genuine edge case, not just a hypothetical one.
+
 ---
 
 ## 3. Direct comparison: what each league actually gives us
@@ -920,18 +1191,19 @@ stops being probe-only.)
 | Giveaways | yes | **no** |
 | Takeaways | yes | **no** |
 | Faceoff % | yes | yes |
-| **Time on ice (per game)** | **yes** | **no (skaters)** — goalies only |
+| **Time on ice (per game)** | **yes** | **yes, as of 2026-12-22 (2.11.1/2.11.5)** — a separate `gameshifts` fetch, not the box score |
 | TOI (season aggregate) | yes | yes |
 | Shot location (x/y) | yes (play-by-play) | yes (play-by-play) |
 
-This means **the v1 stat set cannot be identical across leagues** if we
-want every stat to use real data — PWHL skaters have no per-game TOI, so
-no PWHL skater per-60 rate stat is possible at game granularity this
-season. Per-game stats (points, shots, hits, blocks) and season-aggregate
-TOI-based rates are fine for both. This is exactly why the brief scoped
-Phase 0's PWHL work to "probe only" — the Clutch pipeline needs a slightly
-different stat menu, which is a Phase-whenever-we-get-to-it decision, not
-a v1 blocker since v1 ships Red Wings only.
+**Superseded 2026-12-22 (Phase C, 2.11):** the "PWHL skaters have no
+per-game TOI" row above was true when this table was written (Phase 0)
+but isn't anymore — it lives on a different view (`gameshifts`) than
+the box score every earlier probe checked. PWHL skater per-60 rates,
+rate-based form, and style archetypes are now real, implemented
+capabilities (`config/leagues.json`'s `pwhl.capabilities.rate_form`/
+`.style`). Giveaways/takeaways and a wired-up career baseline remain
+genuine gaps (no endpoint found for the former; a `seasonstats`
+endpoint exists for the latter, see 2.11.3/2.11.4, just not built yet).
 
 ---
 

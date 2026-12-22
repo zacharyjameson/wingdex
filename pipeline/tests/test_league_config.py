@@ -54,9 +54,13 @@ def test_nhl_goalie_shots_against_minimum() -> None:
     assert min_sample("nhl")["goalie_shots_against"] == 250
 
 
-def test_pwhl_skater_toi_minimum_is_null_because_unavailable() -> None:
-    # Confirmed during Phase 0 probing: PWHL has no per-game skater TOI.
-    assert min_sample("pwhl")["skater_toi_seconds"] is None
+def test_pwhl_skater_toi_minimum_matches_nhl() -> None:
+    # Phase C (docs/DATA-SOURCES.md 2.11.1): PWHL skater TOI exists
+    # after all, on a separate view (gameshifts) Phase 0 probing never
+    # checked. Reuses NHL's exact exposure floor -- see
+    # config/leagues.json's pwhl.min_sample.skater_toi_seconds_note.
+    assert min_sample("pwhl")["skater_toi_seconds"] == 9000
+    assert min_sample("pwhl")["skater_toi_seconds"] == min_sample("nhl")["skater_toi_seconds"]
 
 
 def test_giveaway_takeaway_stat_is_not_rankable_and_flagged_scorer_dependent() -> None:
@@ -100,14 +104,25 @@ def test_nhl_capabilities_true_for_toi_and_giveaways() -> None:
     assert caps["skater_game_level_giveaways_takeaways"] is True
 
 
-def test_pwhl_capabilities_false_for_toi_and_giveaways() -> None:
+def test_pwhl_capabilities_false_for_giveaways_only() -> None:
+    # Phase C: skater_game_level_toi flipped true (gameshifts, docs/
+    # DATA-SOURCES.md 2.11.1) -- giveaways/takeaways remain unavailable
+    # (no endpoint found for that at all, any phase).
     caps = capabilities("pwhl")
-    assert caps["skater_game_level_toi"] is False
+    assert caps["skater_game_level_toi"] is True
     assert caps["skater_game_level_giveaways_takeaways"] is False
 
 
-def test_pwhl_has_no_stat_definitions_yet() -> None:
-    # No PWHL ingestion pipeline exists yet -- out of scope for v1 beyond
-    # the Phase 0 probe. The capability model should still be queryable
-    # without erroring.
-    assert stat_definitions("pwhl") == []
+def test_pwhl_has_per_game_and_per_60_stat_definitions() -> None:
+    # Phase C: PWHL now has real per-game skater TOI (gameshifts), so
+    # it gets per-60 stat_definitions too, same as NHL -- see
+    # config/leagues.json's pwhl.stat_definitions and
+    # pwhl.capabilities.rate_form/style. Career stays unavailable
+    # (capabilities.career: false).
+    defs = stat_definitions("pwhl")
+    assert defs
+    keys = {sd["key"] for sd in defs}
+    assert "points_per_game" in keys
+    assert "points_per_60" in keys
+    assert "save_pct" in keys
+    assert any(key.endswith("_per_60") for key in keys)

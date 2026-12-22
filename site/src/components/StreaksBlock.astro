@@ -14,11 +14,14 @@ import {
   describeCurrentPointStreak,
   describeLongestPointStreak,
 } from "../lib/format/streaks.js";
+import { loadLabels } from "../lib/data/loadLabels.js";
+import InfoIcon from "./InfoIcon.astro";
 
 export interface Props {
   streaks: Streaks;
 }
 const { streaks } = Astro.props;
+const labels = loadLabels();
 
 if (streaks.status !== "ok") {
   throw new Error("StreaksBlock: only call this for a skater (streaks.status === 'ok')");
@@ -32,12 +35,10 @@ const longestText = describeLongestPointStreak(longest);
 const pointlessText = describeCurrentPointlessStreak(pointless);
 ---
 <section class="streaks card" aria-labelledby="streaks-heading">
-  <h2 id="streaks-heading">Point streaks</h2>
-  <p class="teach">
-    A point streak is consecutive games he APPEARED IN with at least one point -- a game he didn't play in
-    neither extends nor breaks it. Plain counts, same as the box score above: no ranking, no percentile, no
-    noise gating.
-  </p>
+  <h2 id="streaks-heading" class="card-title">
+    Point streaks
+    <InfoIcon id="streak-player" text={labels.info.streak} label="What counts as a point streak?" />
+  </h2>
   <ul>
     <li><strong>Current:</strong> {currentText}</li>
     <li><strong>Longest this season:</strong> {longestText}</li>
@@ -49,12 +50,6 @@ const pointlessText = describeCurrentPointlessStreak(pointless);
   .streaks h2 {
     font-size: var(--font-size-md);
     margin: 0 0 var(--space-2);
-  }
-  .teach {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
-    max-width: 38rem;
-    margin-top: 0;
   }
   .streaks ul {
     list-style: none;

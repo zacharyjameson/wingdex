@@ -1,0 +1,42 @@
+{
+  "SiteKit": {
+    "Teamsbyseason": [
+      {
+        "id": "10",
+        "name": "Detroit Clutch",
+        "city": "Detroit",
+        "code": "DET",
+        "nickname": "Clutch",
+        "team_caption": "",
+        "division_id": "3",
+        "division_long_name": "Western Conference",
+        "division_short_name": "Western Conf",
+        "team_logo_url": "https://assets.leaguestat.com/pwhl/logos/10.png"
+      },
+      {
+        "id": "4",
+        "name": "New York Sirens",
+        "city": "New York",
+        "code": "NY",
+        "nickname": "Sirens",
+        "team_caption": "",
+        "division_id": "2",
+        "division_long_name": "Eastern Conference",
+        "division_short_name": "Eastern Conf",
+        "team_logo_url": "https://assets.leaguestat.com/pwhl/logos/4.png"
+      },
+      {
+        "id": "6",
+        "name": "Toronto Sceptres",
+        "city": "Toronto",
+        "code": "TOR",
+        "nickname": "Sceptres",
+        "team_caption": "",
+        "division_id": "2",
+        "division_long_name": "Eastern Conference",
+        "division_short_name": "Eastern Conf",
+        "team_logo_url": "https://assets.leaguestat.com/pwhl/logos/6.png"
+      }
+    ]
+  }
+}

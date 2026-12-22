@@ -32,31 +32,36 @@ export interface PerGamePair {
 }
 
 /**
- * This skater's four per-game stats, each paired with its own per-60
- * counterpart, in display order. Throws (rather than silently skipping)
- * if a player doc is missing one of these keys -- that means the
- * pipeline/site are out of sync on the stat contract, exactly the kind
- * of thing that should fail a build loudly, not render a blank row.
+ * This skater's per-game stats that have a per-60 counterpart ON THIS
+ * PLAYER'S OWN DOC, each paired with it, in display order. A league
+ * with no per-60 stat_definitions at all would have its player docs
+ * carry the per-game stats as plain, unpaired rows instead (see
+ * nonPerGameStats below) -- as of Phase C gameshifts, PWHL has real
+ * per-60 stats too and is no longer such a league. Reading "does the
+ * counterpart exist on this doc" rather than reaching for
+ * config/leagues.json directly keeps this function working for any
+ * league without the site needing its own copy of which leagues have
+ * per-60 stats.
  */
 export function perGameStatPairs(player: PlayerDoc): PerGamePair[] {
   const byKey = new Map(player.stats.map((s) => [s.key, s]));
-  return PER_GAME_STAT_ORDER.map((key) => {
+  const pairs: PerGamePair[] = [];
+  for (const key of PER_GAME_STAT_ORDER) {
     const perGame = byKey.get(key);
+    if (!perGame) continue;
     const per60Key = PER_GAME_TO_PER_60[key]!;
     const per60 = byKey.get(per60Key);
-    if (!perGame || !per60) {
-      throw new Error(
-        `player ${player.player_id} (${player.name}) is missing stat "${key}" or its per-60 ` +
-          `counterpart "${per60Key}" -- pipeline/site stat contract is out of sync.`,
-      );
-    }
-    return { perGame, per60 };
-  });
+    if (per60) pairs.push({ perGame, per60 });
+  }
+  return pairs;
 }
 
-/** Every OTHER skater stat (currently just giveaway_takeaway_diff) --
- * shown as its own row, unaffected by the per-game/per-60 pairing. */
+/** Every stat NOT already shown as a per-game/per-60 pair above --
+ * for NHL, that's just giveaway_takeaway_diff; for a league with no
+ * per-60 stats at all (PWHL this version), every per-game stat lands
+ * here instead, as its own plain row (no "adjusted for ice time"
+ * detail line, since there's nothing to adjust by). */
 export function nonPerGameStats(player: PlayerDoc): StatEntry[] {
-  const pairedKeys = new Set([...PER_GAME_STAT_ORDER, ...Object.values(PER_GAME_TO_PER_60)]);
+  const pairedKeys = new Set(perGameStatPairs(player).flatMap((p) => [p.perGame.key, p.per60.key]));
   return player.stats.filter((s) => !pairedKeys.has(s.key));
 }

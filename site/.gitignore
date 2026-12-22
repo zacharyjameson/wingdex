@@ -2,3 +2,8 @@
 dist/
 .astro/
 node_modules/
+# Scratch output dirs for tests/sample-data-banner.test.ts's own spawned
+# `astro build` runs -- created under site/ (not the OS tmp dir) so the
+# rename Astro does at the end of a build stays on one filesystem; see
+# that test file's own comment.
+.tmp-test/

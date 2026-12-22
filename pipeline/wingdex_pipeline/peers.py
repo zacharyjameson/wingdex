@@ -33,10 +33,15 @@ from typing import Any
 
 from wingdex_pipeline.io_paths import goalie_peers_path, skater_peers_path
 from wingdex_pipeline.league_config import min_sample, position_group_for
-from wingdex_pipeline.models import GoalieSeasonPeer, SkaterSeasonPeer, per_60
+from wingdex_pipeline.models import GoalieSeasonPeer, SkaterSeasonPeer, parse_mmss_to_seconds, per_60
 from wingdex_pipeline.schema_validate import validate_document
 from wingdex_pipeline.schema_version import CURRENT_SCHEMA_VERSION
 from wingdex_pipeline.sources.nhl import NHLSource
+from wingdex_pipeline.sources.pwhl import LEAGUE as PWHL_LEAGUE
+from wingdex_pipeline.sources.pwhl import (
+    PWHLSource,
+    _skater_peer_position_group_or_none,
+)
 
 
 def now_iso() -> str:
@@ -232,3 +237,177 @@ def _write_json(path: Path, document: dict[str, Any]) -> None:
     with path.open("w", encoding="utf-8") as f:
         json.dump(document, f, indent=2)
         f.write("\n")
+
+
+def _pwhl_int(value: Any, default: int = 0) -> int:
+    if value is None or value == "":
+        return default
+    return int(value)
+
+
+def _pwhl_float_or_none(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    return float(value)
+
+
+def merge_pwhl_skater_peers(rows: list[dict[str, Any]]) -> list[SkaterSeasonPeer]:
+    """League-wide skater season peers from a single
+    `?feed=statviewfeed&view=players&position=skaters` pull (docs/
+    DATA-SOURCES.md 2.6) -- one call, one report, unlike the NHL's two-
+    report merge (peers.py's own `merge_skater_peers`), since this
+    report already carries everything PWHL exposes per skater in one
+    row. Fields arrive as STRINGS (confirmed, docs/DATA-SOURCES.md 2.6)
+    -- coerced here.
+
+    **Per-60 fields (Phase C):** `points_per_60`/`shots_per_60`/
+    `hits_per_60`/`blocked_shots_per_60` are now computed from this same
+    row's own `ice_time_minutes_seconds` -- the league-wide SEASON
+    aggregate TOI, which this report has always carried
+    (`capabilities.season_aggregate_toi` was already true before Phase
+    C; see docs/DATA-SOURCES.md 2.6/2.9). Earlier versions of this
+    function left these `None` on the (overly broad) reasoning that
+    "PWHL has no per-game skater TOI, so no per-60 at all" -- true for
+    the GAME-level rolling-window rate (`ratio_of_sums` over
+    `rolling_games` in metrics/player_metrics.py/style.py, which does
+    need PER-GAME TOI from `gameshifts`, see sources/pwhl.py), but this
+    SEASON-level rate only ever needed the season aggregate TOI this
+    report already had -- there was no real blocker for it before Phase
+    C, just an unnecessarily conservative v1 cut. `takeaway_giveaway_diff`
+    stays `None` -- giveaways/takeaways are confirmed absent from this
+    feed entirely (docs/DATA-SOURCES.md 2.4/2.6), unrelated to the TOI
+    question.
+
+    A row whose `position` code this league's config can't classify
+    (confirmed live: exactly one bare "F" row leaguewide, docs/
+    DATA-SOURCES.md 2.9.3) is skipped with a loud, visible print --
+    never silently dropped, and never allowed to fail the WHOLE league
+    pull over one ambiguous bench player elsewhere in the league.
+    """
+    peers: list[SkaterSeasonPeer] = []
+    for row in rows:
+        position = row["position"]
+        position_group = _skater_peer_position_group_or_none(position)
+        if position_group is None:
+            print(
+                f"[wingdex-pipeline] WARNING: skipping PWHL skater peer row with unclassifiable "
+                f"position {position!r} (player_id={row.get('player_id')}, name={row.get('name')!r}) "
+                "-- see sources/pwhl.py and docs/DATA-SOURCES.md 2.9.3."
+            )
+            continue
+        games_played = _pwhl_int(row.get("games_played"))
+        faceoff_attempts = _pwhl_int(row.get("faceoff_attempts"))
+        faceoff_wins = _pwhl_int(row.get("faceoff_wins"))
+        toi_seconds = parse_mmss_to_seconds(row.get("ice_time_minutes_seconds")) or 0
+        goals = _pwhl_int(row.get("goals"))
+        assists = _pwhl_int(row.get("assists"))
+        points = _pwhl_int(row.get("points"))
+        shots = _pwhl_int(row.get("shots"))
+        hits = _pwhl_int(row.get("hits"))
+        blocked_shots = _pwhl_int(row.get("shots_blocked_by_player"))
+        peers.append(
+            SkaterSeasonPeer(
+                player_id=_pwhl_int(row["player_id"]),
+                name=row["name"],
+                team=row["team_code"],
+                position=position,
+                position_group=position_group,
+                games_played=games_played,
+                toi_seconds=toi_seconds,
+                goals=goals,
+                assists=assists,
+                points=points,
+                shots=shots,
+                hits=hits,
+                blocked_shots=blocked_shots,
+                # Confirmed absent from this feed entirely -- see
+                # docs/DATA-SOURCES.md 2.4/2.6.
+                giveaways=None,
+                takeaways=None,
+                faceoff_win_pct=(faceoff_wins / faceoff_attempts) if faceoff_attempts > 0 else None,
+                # Season-level per-60 (Phase C) -- see function docstring.
+                points_per_60=per_60(points, toi_seconds),
+                shots_per_60=per_60(shots, toi_seconds),
+                hits_per_60=per_60(hits, toi_seconds),
+                blocked_shots_per_60=per_60(blocked_shots, toi_seconds),
+                # Still None -- no giveaways/takeaways data at all to
+                # difference, unrelated to the TOI question.
+                takeaway_giveaway_diff=None,
+            )
+        )
+    return peers
+
+
+def parse_pwhl_goalie_peers(rows: list[dict[str, Any]]) -> list[GoalieSeasonPeer]:
+    """League-wide goalie season peers from
+    `?feed=statviewfeed&view=players&position=goalies` (docs/
+    DATA-SOURCES.md 2.7) -- one call, fields as STRINGS, coerced here.
+    Unlike skaters, PWHL goalies DO carry real season TOI
+    (`minutes_played`, "MM:SS" total -- reusing `parse_mmss_to_seconds`,
+    which handles minutes > 59 fine).
+    """
+    peers: list[GoalieSeasonPeer] = []
+    for row in rows:
+        peers.append(
+            GoalieSeasonPeer(
+                player_id=_pwhl_int(row["player_id"]),
+                name=row["name"],
+                team=row["team_code"],
+                games_played=_pwhl_int(row.get("games_played")),
+                wins=_pwhl_int(row.get("wins")),
+                losses=_pwhl_int(row.get("losses")),
+                ot_losses=_pwhl_int(row.get("ot_losses")),
+                shots_against=_pwhl_int(row.get("shots")),
+                saves=_pwhl_int(row.get("saves")),
+                goals_against=_pwhl_int(row.get("goals_against")),
+                save_pct=_pwhl_float_or_none(row.get("save_percentage")),
+                gaa=_pwhl_float_or_none(row.get("goals_against_average")),
+                shutouts=_pwhl_int(row.get("shutouts")),
+                toi_seconds=parse_mmss_to_seconds(row.get("minutes_played")) or 0,
+            )
+        )
+    return peers
+
+
+def refresh_pwhl_league_peers(source: PWHLSource, *, season_id: str) -> PeersResult:
+    """PWHL counterpart of `refresh_league_peers` -- 2 live calls total
+    (one skater report, one goalie report; see docs/DATA-SOURCES.md 2.6/
+    2.7), vs. the NHL's ~19 (its reports are paginated at 100 rows/call;
+    PWHL's `limit=500` returns the whole league in one call each, no
+    pagination needed). Shares `build_skater_peer_document`/
+    `build_goalie_peer_document`/validation/write with the NHL path --
+    only the fetch + row-parsing above is league-specific.
+    """
+    skater_rows = source.get_skater_season_rows(season_id).rows
+    goalie_rows = source.get_goalie_season_rows(season_id).rows
+
+    skater_peers = merge_pwhl_skater_peers(skater_rows)
+    goalie_peers = parse_pwhl_goalie_peers(goalie_rows)
+
+    samples = min_sample(PWHL_LEAGUE)
+    generated_at = now_iso()
+
+    skater_doc = build_skater_peer_document(
+        league=PWHL_LEAGUE,
+        season=season_id,
+        min_toi_seconds=samples.get("skater_toi_seconds"),
+        peers=skater_peers,
+        generated_at=generated_at,
+    )
+    goalie_doc = build_goalie_peer_document(
+        league=PWHL_LEAGUE,
+        season=season_id,
+        min_shots_against=samples.get("goalie_shots_against"),
+        peers=goalie_peers,
+        generated_at=generated_at,
+    )
+
+    validate_document(skater_doc, "skater_season_peer.schema.json")
+    validate_document(goalie_doc, "goalie_season_peer.schema.json")
+
+    _write_json(skater_peers_path(PWHL_LEAGUE, season_id), skater_doc)
+    _write_json(goalie_peers_path(PWHL_LEAGUE, season_id), goalie_doc)
+
+    return PeersResult(
+        season=season_id, skater_count=len(skater_peers), goalie_count=len(goalie_peers)
+    )

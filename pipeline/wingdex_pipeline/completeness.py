@@ -40,6 +40,73 @@ work purely from data the pipeline has already fetched/written this run.
    aggregate) -- they must agree, or something is wrong (a missed game, a
    row that silently lost its TOI, a peer table that's stale relative to
    what we've actually ingested).
+
+3. **Per-game team TOI plausibility** (`check_game_toi_plausibility`,
+   Phase C): for a game whose skater TOI is actually available (PWHL's
+   `gameshifts` fetch succeeded -- see `sources/pwhl.py` and
+   `ingest.py`'s `enrich_pwhl_games_with_shifts`), this team's total
+   summed skater `toi_seconds` for that game should be a plausible
+   multiple of how long the game actually went. This pipeline has no
+   independent "game length" field (it doesn't parse period/OT format),
+   so it uses this SAME team's own goalie(s)' summed `toi_seconds` in
+   that game as the proxy -- a goalie who plays the whole game (the
+   common case) gives an exact game length; a goalie pull for an extra
+   attacker would make the proxy a slight UNDERcount, which is fine for
+   a plausibility check, not an exact one. With ~5 skaters at a time at
+   full strength (4 on a penalty kill, up to 6 on a delayed penalty with
+   the goalie pulled), total skater TOI should sit somewhere around
+   4-6x the game-length proxy:
+   - **`GAME_TOI_WARN_LOW_MULTIPLIER`/`GAME_TOI_WARN_HIGH_MULTIPLIER`
+     (3.5x / 6.5x):** outside this band is a loud warning (printed, run
+     continues) -- unusual (e.g. a very penalty-heavy game, or a goalie
+     pulled for a long stretch), but not necessarily wrong.
+   - **`GAME_TOI_HARD_LOW_MULTIPLIER`/`GAME_TOI_HARD_HIGH_MULTIPLIER`
+     (2.0x / 9.0x):** outside THIS much wider band is almost certainly a
+     real bug (wrong units, a dropped team's worth of skaters, a
+     doubled response) rather than a benign on-ice-strength quirk, and
+     raises `CompletenessError` -- fail closed rather than publish a
+     total that's surely wrong.
+   A game with no skater TOI available at all (fetch failed, or never
+   attempted) is skipped by this check entirely -- there is nothing
+   plausible or implausible to say about data that doesn't exist, and
+   that gap is already reported loudly elsewhere (`ingest.py`'s
+   unavailable-games list).
+
+4. **Per-player season TOI reconciliation** (`check_toi_reconciliation`,
+   Phase C): for a single-team-season player, the sum of this team's own
+   per-game `toi_seconds` (only counted when every one of his games has
+   it available -- see below) should equal the league-wide peer table's
+   own season `toi_seconds` for him, the same "two different ways of
+   counting the same underlying games must agree" logic
+   `check_player_games_reconciliation` already applies to games played,
+   just applied to seconds instead. Unlike that check, this one is NOT
+   purely fail-closed -- real seconds-level data can legitimately be off
+   by a rounding second or two (every underlying value here is already
+   an exact integer-second sum with no floating-point rounding step, but
+   a shift that straddles a period boundary could plausibly be
+   attributed to the wrong side of it by a second):
+   - **`TOI_RECONCILIATION_TOLERANCE_SECONDS` (2 seconds):** at or below
+     this, no warning at all -- indistinguishable from exact.
+   - Above that tolerance but below the hard threshold below: a loud
+     warning (returned as a string list for the caller to print, run
+     continues) -- worth a human's attention, not proof of a real bug.
+   - **Hard threshold:** `max(TOI_RECONCILIATION_HARD_FLOOR_SECONDS
+     (60), TOI_RECONCILIATION_HARD_FRACTION (0.15) * season toi)` --
+     raises `CompletenessError`. The fraction catches a real error
+     proportionally for a low-TOI player (where a flat 60s floor alone
+     would be too lenient); the flat floor keeps a low-TOI player from
+     hard-failing over a handful of genuinely tiny seconds.
+   A player with ANY game missing TOI (shifts unavailable for that one
+   game) is skipped by this check entirely for the same reason games
+   with no TOI are skipped by check #3 -- his own-team sum would be a
+   known UNDERCOUNT, not a real mismatch, and reporting that as a
+   warning or failure would be misleading noise on top of an already-
+   reported gap. A multi-team-season player is checked for the same
+   "can never exceed" direction `check_player_games_reconciliation`
+   already uses for games played (his own-team seconds are necessarily
+   a part, not the whole, of his season total) -- exceeding it is
+   impossible and hard-fails; being less than it is expected and never
+   warned about.
 """
 
 from __future__ import annotations
@@ -47,7 +114,6 @@ from __future__ import annotations
 from typing import Any
 
 from wingdex_pipeline.io_paths import games_dir
-from wingdex_pipeline.sources.nhl import list_finished_games
 
 
 class CompletenessError(Exception):
@@ -59,15 +125,24 @@ class CompletenessError(Exception):
 
 
 def check_schedule_completeness(
-    schedule: dict[str, Any], *, league: str, team: str
+    expected_ids: set[int], *, league: str, team: str
 ) -> None:
     """Raise CompletenessError unless the on-disk games/ directory for
-    `team` holds exactly one file per finished, regular-season game the
-    schedule reports -- no fewer (a missing game), no more (an orphaned
-    file from a stale team code or a game that's since been reclassified).
-    """
-    expected_ids = {g["id"] for g in list_finished_games(schedule, team)}
+    `team` holds exactly one file per finished, regular-season game id
+    in `expected_ids` -- no fewer (a missing game), no more (an orphaned
+    file from a stale team code or a game that's since been
+    reclassified).
 
+    `expected_ids` is computed by the CALLER (`ingest.ingest_team_games`
+    for NHL via `sources.nhl.list_finished_games`;
+    `ingest.ingest_pwhl_team_games` for PWHL via
+    `sources.pwhl.list_finished_game_ids`) -- this function deliberately
+    doesn't know which league's schedule shape produced the set, only
+    that it reuses the SAME "what counts as finished" definition the
+    ingestion loop itself just used to decide what to fetch (the point
+    is catching a write-time gap, not re-litigating what "finished"
+    means for either league).
+    """
     directory = games_dir(league, team)
     on_disk_ids: set[int] = set()
     if directory.exists():
@@ -100,12 +175,27 @@ def check_schedule_completeness(
     raise CompletenessError(" ".join(parts))
 
 
-def _own_games_played(rows: list[dict[str, Any]]) -> int:
+def _own_games_played(rows: list[dict[str, Any]], *, require_toi: bool) -> int:
     """How many of this player's own per-game rows actually show him
-    playing -- `toi_seconds > 0`, per the module docstring. A row with
-    `toi_seconds` missing or zero (dressed but never appeared, or a data
-    gap) does not count as a game played.
+    playing.
+
+    `require_toi=True` (NHL skaters, and every league's goalies -- see
+    `check_player_games_reconciliation`): `toi_seconds > 0`, per the
+    module docstring. A row with `toi_seconds` missing or zero (dressed
+    but never appeared, or a data gap) does not count as a game played.
+
+    `require_toi=False` (Phase B: PWHL skaters, which have no per-game
+    TOI field at all -- see docs/DATA-SOURCES.md section 2): every row
+    counts, full stop. This is still the same underlying "did he appear"
+    signal as the TOI check, just a different observable proxy for it --
+    `sources/pwhl.py`'s per-game parser only ever emits a skater row for
+    a player who appears in that game's own lineup
+    (`home_team_lineup.players[]`/`visitor_team_lineup.players[]`), the
+    same way `sources/nhl.py`'s goalie filter already relies on row
+    presence (not stat values) to mean "appeared."
     """
+    if not require_toi:
+        return len(rows)
     return sum(1 for row in rows if (row.get("toi_seconds") or 0) > 0)
 
 
@@ -115,6 +205,7 @@ def check_player_games_reconciliation(
     goalie_rows_by_player: dict[int, list[dict[str, Any]]],
     skater_peers_by_id: dict[int, dict[str, Any]],
     goalie_peers_by_id: dict[int, dict[str, Any]],
+    skater_requires_toi: bool = True,
 ) -> None:
     """Raise CompletenessError listing every player whose own-team games
     played (from our per-game files) doesn't reconcile with the league
@@ -127,18 +218,25 @@ def check_player_games_reconciliation(
     him in practice) -- this function silently skips a missing peer row
     rather than duplicating that error, so the two failure messages never
     compete to explain the same root cause.
+
+    `skater_requires_toi` (Phase B, default True): False for a league
+    whose skater rows have no per-game TOI at all (PWHL -- see
+    config/leagues.json's `capabilities.skater_game_level_toi`). Goalies
+    ALWAYS require `toi_seconds > 0` regardless of league -- a dressed
+    backup goalie who never left the bench is a real, confirmed pattern
+    in BOTH leagues' feeds (see sources/nhl.py and sources/pwhl.py).
     """
     mismatches: list[str] = []
 
-    for role, rows_by_player, peers_by_id in (
-        ("skater", skater_rows_by_player, skater_peers_by_id),
-        ("goalie", goalie_rows_by_player, goalie_peers_by_id),
+    for role, rows_by_player, peers_by_id, require_toi in (
+        ("skater", skater_rows_by_player, skater_peers_by_id, skater_requires_toi),
+        ("goalie", goalie_rows_by_player, goalie_peers_by_id, True),
     ):
         for player_id, rows in rows_by_player.items():
             peer = peers_by_id.get(player_id)
             if peer is None:
                 continue
-            own_games = _own_games_played(rows)
+            own_games = _own_games_played(rows, require_toi=require_toi)
             season_games = peer["games_played"]
             multi_team_season = "," in peer["team"]
 
@@ -178,3 +276,164 @@ def check_player_games_reconciliation(
         "this pass."
     )
     raise CompletenessError(message)
+
+
+# Phase C (PWHL gameshifts) -- see module docstring items 3/4 for the
+# full reasoning behind every threshold below.
+GAME_TOI_WARN_LOW_MULTIPLIER = 3.5
+GAME_TOI_WARN_HIGH_MULTIPLIER = 6.5
+GAME_TOI_HARD_LOW_MULTIPLIER = 2.0
+GAME_TOI_HARD_HIGH_MULTIPLIER = 9.0
+
+TOI_RECONCILIATION_TOLERANCE_SECONDS = 2
+TOI_RECONCILIATION_HARD_FLOOR_SECONDS = 60
+TOI_RECONCILIATION_HARD_FRACTION = 0.15
+
+
+def check_game_toi_plausibility(game_docs: list[dict[str, Any]], *, league: str) -> list[str]:
+    """See module docstring item 3. Returns the list of soft-warning
+    strings (empty if none); raises `CompletenessError` immediately if
+    ANY game is outside the hard band (collecting every hard failure
+    into one message, same "report them all, not just the first" style
+    as `check_player_games_reconciliation`). `league` is accepted only
+    for the warning/error text (which league's game this is) -- the
+    check itself is the same arithmetic regardless of league.
+    """
+    warnings: list[str] = []
+    hard_failures: list[str] = []
+
+    for doc in game_docs:
+        if not doc.get("skater_toi_available"):
+            continue  # nothing plausible or implausible to say -- see module docstring
+
+        total_skater_toi = sum((s.get("toi_seconds") or 0) for s in doc.get("skaters", []))
+        game_length_proxy = sum((g.get("toi_seconds") or 0) for g in doc.get("goalies", []))
+        if game_length_proxy <= 0:
+            # No usable game-length proxy (e.g. a game with no goalie
+            # TOI recorded at all) -- can't form a band, skip rather
+            # than divide by zero or fabricate a verdict.
+            continue
+
+        ratio = total_skater_toi / game_length_proxy
+        context = (
+            f"{league} game {doc.get('game_id')} ({doc.get('team')} vs. "
+            f"{doc.get('opponent')}, {doc.get('game_date')}): total skater TOI "
+            f"{total_skater_toi}s is {ratio:.2f}x the {game_length_proxy}s goalie-TOI "
+            "game-length proxy"
+        )
+        if ratio < GAME_TOI_HARD_LOW_MULTIPLIER or ratio > GAME_TOI_HARD_HIGH_MULTIPLIER:
+            hard_failures.append(
+                f"{context} -- outside the "
+                f"{GAME_TOI_HARD_LOW_MULTIPLIER}x-{GAME_TOI_HARD_HIGH_MULTIPLIER}x hard band."
+            )
+        elif ratio < GAME_TOI_WARN_LOW_MULTIPLIER or ratio > GAME_TOI_WARN_HIGH_MULTIPLIER:
+            warnings.append(
+                f"{context} -- outside the usual "
+                f"{GAME_TOI_WARN_LOW_MULTIPLIER}x-{GAME_TOI_WARN_HIGH_MULTIPLIER}x band "
+                "(unusual, not necessarily wrong -- see completeness.py)."
+            )
+
+    if hard_failures:
+        raise CompletenessError(
+            f"game TOI plausibility check failed for {len(hard_failures)} game(s):\n  - "
+            + "\n  - ".join(hard_failures)
+            + "\nThis is a fail-closed invariant -- see "
+            "pipeline/wingdex_pipeline/completeness.py item 3. A real cause is usually a "
+            "parsing bug (wrong units, a dropped side), not a benign on-ice-strength quirk."
+        )
+
+    for warning in warnings:
+        print(f"[wingdex-pipeline] WARNING: {warning}")
+
+    return warnings
+
+
+def check_toi_reconciliation(
+    *,
+    skater_rows_by_player: dict[int, list[dict[str, Any]]],
+    skater_peers_by_id: dict[int, dict[str, Any]],
+    goalie_rows_by_player: dict[int, list[dict[str, Any]]],
+    goalie_peers_by_id: dict[int, dict[str, Any]],
+    skater_toi_tracked: bool = True,
+) -> list[str]:
+    """See module docstring item 4. Returns the list of soft-warning
+    strings (empty if none); raises `CompletenessError` for any hard
+    mismatch (collecting every one, same style as
+    `check_player_games_reconciliation`).
+
+    `skater_toi_tracked` (default True): False for a league/run where
+    skater TOI isn't tracked at all (not currently any -- PWHL's
+    `skater_game_level_toi` capability is True as of Phase C -- but kept
+    as an explicit opt-out, same defensive shape
+    `check_player_games_reconciliation`'s `skater_requires_toi` already
+    has, rather than assuming every future league has game-level skater
+    TOI). Goalies are ALWAYS checked regardless of this flag -- both
+    leagues already have real per-game goalie TOI.
+    """
+    warnings: list[str] = []
+    hard_failures: list[str] = []
+
+    roles: list[tuple[str, dict[int, list[dict[str, Any]]], dict[int, dict[str, Any]]]] = []
+    if skater_toi_tracked:
+        roles.append(("skater", skater_rows_by_player, skater_peers_by_id))
+    roles.append(("goalie", goalie_rows_by_player, goalie_peers_by_id))
+
+    for role, rows_by_player, peers_by_id in roles:
+        for player_id, rows in rows_by_player.items():
+            peer = peers_by_id.get(player_id)
+            if peer is None:
+                continue  # a different, already-fail-closed problem elsewhere
+
+            toi_values = [row.get("toi_seconds") for row in rows]
+            if any(v is None for v in toi_values):
+                # At least one of his own games has no TOI available at
+                # all -- the sum would be a known undercount, not a
+                # real mismatch. Skip silently; see module docstring.
+                continue
+            own_sum = sum(toi_values)
+            season_toi = peer.get("toi_seconds")
+            if season_toi is None:
+                continue  # peer row itself has no season TOI to compare against
+            multi_team_season = "," in peer["team"]
+
+            if multi_team_season:
+                if own_sum > season_toi:
+                    hard_failures.append(
+                        f"{role} {peer['name']} (id={player_id}, multi-team season, "
+                        f"team={peer['team']!r}): {own_sum}s own-team TOI exceeds his "
+                        f"league-wide season total of {season_toi}s -- impossible even "
+                        "accounting for a trade."
+                    )
+                continue
+
+            diff = abs(own_sum - season_toi)
+            if diff <= TOI_RECONCILIATION_TOLERANCE_SECONDS:
+                continue
+
+            hard_threshold = max(
+                TOI_RECONCILIATION_HARD_FLOOR_SECONDS,
+                TOI_RECONCILIATION_HARD_FRACTION * season_toi,
+            )
+            message = (
+                f"{role} {peer['name']} (id={player_id}, team={peer['team']!r}): "
+                f"{own_sum}s own-team TOI vs. {season_toi}s in the league peer "
+                f"table (diff {diff}s)"
+            )
+            if diff > hard_threshold:
+                hard_failures.append(f"{message} -- exceeds the hard threshold of {hard_threshold:.0f}s.")
+            else:
+                warnings.append(f"{message} -- within tolerance of a real cause, not yet alarming.")
+
+    if hard_failures:
+        raise CompletenessError(
+            f"TOI reconciliation failed for {len(hard_failures)} player(s):\n  - "
+            + "\n  - ".join(hard_failures)
+            + "\nThis is a fail-closed invariant -- see "
+            "pipeline/wingdex_pipeline/completeness.py item 4. A real cause is usually a "
+            "missing/duplicated shift, a stale peer table, or a game double-counted."
+        )
+
+    for warning in warnings:
+        print(f"[wingdex-pipeline] WARNING: {warning}")
+
+    return warnings

@@ -158,6 +158,7 @@ def classify_last10_form(
     trend_result: TrendResult,
     window_toi_seconds: int,
     streak_qualifies: bool = False,
+    rate_form_supported: bool = True,
 ) -> FormResult:
     """Last-10-vs-season form (scope `SCOPE_LAST10`).
 
@@ -172,9 +173,29 @@ def classify_last10_form(
     own, already-decided pass/fail (see module docstring) -- independent
     of every gate above, so it's checked and can return on_fire on its
     own even when the rate side's gates aren't cleared.
+
+    `rate_form_supported` (Phase B, default True): False for a league
+    whose `capabilities.rate_form` is False -- no current league
+    (Phase C added real per-game skater TOI, and with it rate_form, for
+    PWHL too) -- the rate-based test (percentile + trend-noise-cleared
+    gap) is never evaluated at all in that case, not even attempted and
+    found wanting, since it isn't a meaningful comparison for this
+    league in the first place (see config/leagues.json's per-league
+    capabilities). The streak path is UNAFFECTED by this flag -- it's
+    the one form
+    mechanism that works for every league, see module docstring. When
+    False and the streak test also doesn't qualify, status is
+    `"not_available_for_league"`, an honest "this isn't a thing here
+    yet," never one of the rate test's own insufficient_* statuses
+    (which would wrongly imply more data could someday fix it).
     """
     if category not in FORM_ELIGIBLE_CATEGORIES:
         return FormResult("not_applicable", None, None)
+
+    if not rate_form_supported:
+        if streak_qualifies:
+            return FormResult("ok", TAG_ON_FIRE, "streak")
+        return FormResult("not_available_for_league", None, None)
 
     # The rate-based test's own gates, in EXACTLY the same order/
     # precedence this function has always used -- computed into a status
@@ -223,7 +244,8 @@ def classify_season_form(
     stat_status: str,
     meets_min_sample: bool,
     season_percentile: float | None,
-    career_result: CareerResult,
+    career_result: CareerResult | None,
+    career_supported: bool = True,
 ) -> FormResult:
     """Season-vs-career form (scope `SCOPE_SEASON`).
 
@@ -240,9 +262,22 @@ def classify_season_form(
     (the same `skater_toi_seconds`/`goalie_shots_against` threshold
     every other season stat already has to clear) -- proposed as the
     season form's own sample floor rather than inventing a new number.
+
+    `career_supported` (Phase B, default True): False for a league whose
+    `capabilities.career` is False (still PWHL, as of Phase C -- real
+    per-game skater TOI unlocked rate_form/style, but no career-history
+    endpoint is wired up yet) -- there is no career baseline at all for
+    that league this version (see metrics/career.py and
+    config/leagues.json's per-league capabilities), so `career_result`
+    is never computed/passed (None) and this function returns an
+    honest `"not_available_for_league"` status instead of ever touching
+    `career_result`.
     """
     if category not in FORM_ELIGIBLE_CATEGORIES:
         return FormResult("not_applicable", None)
+    if not career_supported:
+        return FormResult("not_available_for_league", None)
+    assert career_result is not None  # guaranteed when career_supported=True
     if stat_status != "ranked" or not meets_min_sample:
         return FormResult("limited_sample", None)
 

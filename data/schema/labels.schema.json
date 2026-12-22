@@ -4,7 +4,7 @@
   "title": "Form/style tag display text",
   "description": "Hand-maintained display text for the form (on_fire/ice_cold) and style (archetype) overlay tags computed in pipeline/wingdex_pipeline/metrics/form.py and metrics/style.py. Kept as data, not code, so copy can be tuned without touching classification logic. The pipeline validates this against this schema and republishes it verbatim to data/labels.json (same pattern as config/leagues.json -> data/league_capabilities.json) so the site never hardcodes this English text.",
   "type": "object",
-  "required": ["headline", "form", "style", "per60_detail", "home", "sample_data_banner", "positions", "last10_table"],
+  "required": ["headline", "form", "style", "per60_detail", "home", "sample_data_banner", "positions", "last10_table", "info"],
   "additionalProperties": false,
   "properties": {
     "$comment": { "type": "string" },
@@ -101,9 +101,24 @@
         "no_flags_text": { "type": "string", "minLength": 1 }
       }
     },
+    "info": {
+      "type": "object",
+      "description": "Added 2026-12-22 (D1, info icons): one short explanation per concept, shown via InfoIcon.astro's small '(i)' affordance next to the label it explains, instead of a permanent paragraph of prose in the page body. Each value is the full explanation text (a sentence or two); the visible label stays a single short line everywhere these are used. Per-stat caveats (hits scorer-dependent, blocks team-dependent, power-play note) are NOT here -- those already live with each stat_definition's own `caveat` field in config/leagues.json and flow through the data contract (player_metrics.schema.json's stat_entry.caveat), the one correct source for text that varies per stat and per league.",
+      "required": ["percentile", "trend", "career", "last_n_games", "data_limitations", "leader_minimums", "streak"],
+      "additionalProperties": false,
+      "properties": {
+        "percentile": { "type": "string", "minLength": 1 },
+        "trend": { "type": "string", "minLength": 1 },
+        "career": { "type": "string", "minLength": 1 },
+        "last_n_games": { "type": "string", "minLength": 1 },
+        "data_limitations": { "type": "string", "minLength": 1 },
+        "leader_minimums": { "type": "string", "minLength": 1 },
+        "streak": { "type": "string", "minLength": 1 }
+      }
+    },
     "headline": {
       "type": "object",
-      "description": "Tooltip-style display text for the top-level headline_form field, keyed by the stat_key of whichever stat_definition is flagged headline:true for a role (points_per_60 for skaters, save_pct for goalies -- see config/leagues.json).",
+      "description": "Tooltip-style display text for the top-level headline_form field, keyed by the stat_key of whichever stat_definition is flagged headline:true for a role (points_per_60 for skaters in both NHL and PWHL as of Phase C/gameshifts -- see config/leagues.json's capabilities.rate_form/style -- save_pct for goalies in either league).",
       "required": ["points_per_60", "save_pct"],
       "additionalProperties": false,
       "properties": {

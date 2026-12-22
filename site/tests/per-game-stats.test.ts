@@ -159,9 +159,15 @@ describe("perGameStatPairs", () => {
     expect(pointsPair.per60.percentile).toBeNull();
   });
 
-  it("throws loudly if a stat the site expects is missing (contract drift)", () => {
-    const doc = player([stat("points_per_game")]); // missing points_per_60 and everything else
-    expect(() => perGameStatPairs(doc)).toThrow(/missing stat/);
+  it("skips a per-game stat with no per-60 counterpart on this doc, rather than throwing (PWHL: a league with no per-60 stats at all)", () => {
+    const doc = player([stat("points_per_game")]); // no points_per_60, and no per-60 stats exist at all
+    expect(perGameStatPairs(doc)).toEqual([]);
+  });
+
+  it("a PWHL-shaped doc (every per-game stat, no per-60 counterparts) pairs nothing", () => {
+    const pwhlKeys = ["points_per_game", "goals_per_game", "assists_per_game", "shots_per_game", "hits_per_game", "blocked_shots_per_game"];
+    const doc = player(pwhlKeys.map((k) => stat(k)));
+    expect(perGameStatPairs(doc)).toEqual([]);
   });
 });
 
@@ -170,5 +176,11 @@ describe("nonPerGameStats", () => {
     const doc = player(ALL_SKATER_KEYS.map((k) => stat(k)));
     const rest = nonPerGameStats(doc);
     expect(rest.map((s) => s.key)).toEqual(["giveaway_takeaway_diff"]);
+  });
+
+  it("a PWHL-shaped doc (no per-60 stats at all) returns every stat as a plain, unpaired row", () => {
+    const pwhlKeys = ["points_per_game", "goals_per_game", "assists_per_game", "shots_per_game", "hits_per_game", "blocked_shots_per_game"];
+    const doc = player(pwhlKeys.map((k) => stat(k)));
+    expect(nonPerGameStats(doc).map((s) => s.key)).toEqual(pwhlKeys);
   });
 });
