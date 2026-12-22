@@ -32,12 +32,31 @@ export interface LeagueStreakForm {
   require_multipoint_game_in_streak: boolean;
 }
 
+// One zone's display label and ice-coordinate bounds (metrics/shots.py's
+// zone_for) -- only `key`/`label` are read by this site (the rink SVG
+// draws its own fixed background, it doesn't need the raw bounds); the
+// bounds are still published because league_capabilities.json is a
+// verbatim republish of config/leagues.json, not a site-trimmed copy.
+export interface ShotZoneDef {
+  key: string;
+  label: string;
+  x_min: number;
+  x_max: number;
+  y_min: number;
+  y_max: number;
+}
+
+export interface LeagueShotZones {
+  zones: ShotZoneDef[];
+}
+
 export interface LeagueEntry {
   display_name: string;
   status: "active" | "probed_only";
   capabilities: LeagueCapabilities;
   window_games: number;
   streak_form: LeagueStreakForm;
+  shot_zones?: LeagueShotZones;
 }
 
 export interface LeagueCapabilitiesDoc {

@@ -21,7 +21,7 @@ from pathlib import Path
 from wingdex_pipeline import inspect as inspect_module
 from wingdex_pipeline.contract_canary import run_live_canary, run_live_pwhl_canary
 from wingdex_pipeline.http import RateLimitedSession
-from wingdex_pipeline.ingest import ingest_pwhl_team_games, ingest_team_games
+from wingdex_pipeline.ingest import ingest_pwhl_team_games, ingest_team_games, ingest_team_shots
 from wingdex_pipeline.labels_config import publish_labels
 from wingdex_pipeline.league_config import publish_league_capabilities
 from wingdex_pipeline.metrics.player_metrics import compute_and_write_player_metrics
@@ -75,6 +75,13 @@ def run(*, team: str, source_name: str, max_calls: int | None = None) -> int:
     )
     if ingest_result.written_game_ids:
         print(f"  new game ids: {ingest_result.written_game_ids}")
+
+    print(f"[wingdex-pipeline] ingesting shot events for finished {team} games (1 extra call/game)...")
+    shots_result = ingest_team_shots(source, team=team)
+    print(
+        f"  wrote shots for {len(shots_result.written_game_ids)} new game(s), skipped "
+        f"{len(shots_result.skipped_game_ids)} already-ingested game(s)"
+    )
 
     print("[wingdex-pipeline] refreshing league-wide peer tables...")
     peers_result = refresh_league_peers(source, season=ingest_result.season)

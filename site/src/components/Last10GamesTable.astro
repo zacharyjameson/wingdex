@@ -55,8 +55,20 @@ const games = player.last10_games;
     font-size: var(--font-size-base);
     margin: 0 0 var(--space-2);
   }
+  /* Scroll-shadow hint, same recipe as StatsTable's own (see that
+     component's comment for the full reasoning). */
   .table-scroll {
     overflow-x: auto;
+    background:
+      linear-gradient(to right, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 100% 0,
+      linear-gradient(to right, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 100% 0;
+    background-repeat: no-repeat;
+    background-color: var(--color-bg-card);
+    background-size: 1.5rem 100%, 1.5rem 100%, 0.75rem 100%, 0.75rem 100%;
+    background-position: 0 0, 100% 0, 0 0, 100% 0;
+    background-attachment: local, local, scroll, scroll;
   }
   table {
     border-collapse: collapse;
@@ -78,5 +90,15 @@ const games = player.last10_games;
   }
   td.left {
     text-align: left;
+  }
+  /* Pinned while the rest of a game's row scrolls horizontally, same
+     reasoning as StatsTable's Stat column -- the date is what makes a
+     row identifiable once the per-game numbers scroll out of view. */
+  th:first-child,
+  td:first-child {
+    position: sticky;
+    left: 0;
+    background: var(--color-bg-card);
+    z-index: 1;
   }
 </style>

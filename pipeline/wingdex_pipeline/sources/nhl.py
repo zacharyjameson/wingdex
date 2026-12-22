@@ -33,9 +33,11 @@ from urllib.parse import quote
 
 from wingdex_pipeline.http import RateLimitedSession
 from wingdex_pipeline.league_config import position_group_for
+from wingdex_pipeline.metrics.shots import zone_for
 from wingdex_pipeline.models import (
     GamePlayerStatsDocument,
     GoalieGameStat,
+    ShotEvent,
     SkaterGameStat,
     parse_mmss_to_seconds,
 )
@@ -152,6 +154,18 @@ class FetchedBoxscore:
     branch needs to stand on its own: exactly which endpoint was called,
     and the raw bytes as received (before any parsing), so a content hash
     can prove the derived file matches what the API actually returned.
+    """
+
+    data: dict[str, Any]
+    raw_bytes: bytes
+    source_endpoint: str
+
+
+@dataclass(frozen=True)
+class FetchedPlayByPlay:
+    """Same provenance shape as `FetchedBoxscore`, for the
+    gamecenter play-by-play endpoint (Phase 2, shot-location task) --
+    see `docs/DATA-SOURCES.md` 1.4/1.10 for the observed shape.
     """
 
     data: dict[str, Any]
@@ -281,6 +295,7 @@ def build_name_filtered_career_url(
 class NHLSource(Protocol):
     def get_team_schedule_season(self, team: str) -> dict[str, Any]: ...
     def get_boxscore(self, game_id: int) -> FetchedBoxscore: ...
+    def get_play_by_play(self, game_id: int) -> FetchedPlayByPlay: ...
     def get_skater_summary_rows(self, season: str) -> list[dict[str, Any]]: ...
     def get_skater_realtime_rows(self, season: str) -> list[dict[str, Any]]: ...
     def get_goalie_summary_rows(self, season: str) -> list[dict[str, Any]]: ...
@@ -311,6 +326,11 @@ class NHLLiveSource:
         url = f"{API_WEB_BASE}/gamecenter/{game_id}/boxscore"
         data, raw_bytes = self._http.get_json_with_raw(url)
         return FetchedBoxscore(data=data, raw_bytes=raw_bytes, source_endpoint=url)
+
+    def get_play_by_play(self, game_id: int) -> FetchedPlayByPlay:
+        url = f"{API_WEB_BASE}/gamecenter/{game_id}/play-by-play"
+        data, raw_bytes = self._http.get_json_with_raw(url)
+        return FetchedPlayByPlay(data=data, raw_bytes=raw_bytes, source_endpoint=url)
 
     def get_skater_summary_rows(self, season: str) -> list[dict[str, Any]]:
         return paginate(lambda start: self._fetch_stats_page("skater/summary", season, start))
@@ -429,6 +449,13 @@ class NHLFixtureSource:
         # happens to retrieve it right now.
         source_endpoint = f"{API_WEB_BASE}/gamecenter/{game_id}/boxscore"
         return FetchedBoxscore(data=data, raw_bytes=raw_bytes, source_endpoint=source_endpoint)
+
+    def get_play_by_play(self, game_id: int) -> FetchedPlayByPlay:
+        path = self._dir / f"pbp_{game_id}.json"
+        raw_bytes = path.read_bytes()
+        data = json.loads(raw_bytes)
+        source_endpoint = f"{API_WEB_BASE}/gamecenter/{game_id}/play-by-play"
+        return FetchedPlayByPlay(data=data, raw_bytes=raw_bytes, source_endpoint=source_endpoint)
 
     def get_skater_summary_rows(self, season: str) -> list[dict[str, Any]]:
         return self._load("skater_summary.json")["data"]
@@ -641,3 +668,160 @@ def _parse_goalie_row(row: dict[str, Any]) -> GoalieGameStat:
         decision=row.get("decision"),
         starter=bool(row.get("starter", False)),
     )
+
+
+# Shootout attempts are excluded from shot ingestion entirely -- a
+# fundamentally different 1-on-1 context, not a sample of a player's
+# normal shot profile (see models.py's ShotEvent docstring).
+_SHOOTOUT_PERIOD_TYPE = "SO"
+_SHOT_TYPE_DESC_KEYS = {"shot-on-goal", "missed-shot", "blocked-shot", "goal"}
+_OUTCOME_BY_TYPE_DESC_KEY = {
+    "shot-on-goal": "save",
+    "goal": "goal",
+    "missed-shot": "miss",
+    "blocked-shot": "block",
+}
+
+
+def normalize_shot_coords(x: float, y: float, *, attacking_side: str) -> tuple[float, float]:
+    """Flip raw ice coordinates so the shooter's team always attacks
+    positive x -- a 180-degree rotation about center ice (negate both
+    x and y), the standard convention for "every shot normalized to one
+    attacking direction," not a left/right mirror (docs/DATA-SOURCES.md
+    1.10.4). `attacking_side` is "left" or "right", already resolved by
+    the caller from `homeTeamDefendingSide` plus whether the shooter's
+    team is home or away.
+    """
+    if attacking_side == "left":
+        return -x, -y
+    return x, y
+
+
+def _attacking_side(*, shooter_is_home: bool, home_team_defending_side: str) -> str:
+    """Home attacks the OPPOSITE of what it defends; away attacks the
+    SAME side home defends (they're on opposite ends of the ice).
+    """
+    home_attacking_side = "left" if home_team_defending_side == "right" else "right"
+    if shooter_is_home:
+        return home_attacking_side
+    return "right" if home_attacking_side == "left" else "left"
+
+
+def _strength_state(situation_code: str | None, *, shooter_is_home: bool) -> str:
+    """`situationCode` is a 4-digit string:
+    [awayGoalieInNet, awaySkaters, homeSkaters, homeGoalieInNet] --
+    confirmed against real penalty events (docs/DATA-SOURCES.md 1.10.1):
+    a penalty on the away team flips the next code's homeSkaters digit
+    up (home power play), and vice versa. Missing/malformed codes (e.g.
+    a shootout attempt, already filtered out upstream, or a genuinely
+    absent field) fall back to "other" rather than guessing.
+    """
+    if not situation_code or len(situation_code) != 4 or not situation_code.isdigit():
+        return "other"
+    away_goalie_in, away_skaters, home_skaters, home_goalie_in = (int(c) for c in situation_code)
+    if shooter_is_home:
+        own_skaters, opp_skaters, own_goalie_in, opp_goalie_in = (
+            home_skaters,
+            away_skaters,
+            home_goalie_in,
+            away_goalie_in,
+        )
+    else:
+        own_skaters, opp_skaters, own_goalie_in, opp_goalie_in = (
+            away_skaters,
+            home_skaters,
+            away_goalie_in,
+            home_goalie_in,
+        )
+    if own_skaters > opp_skaters:
+        return "pp"
+    if own_skaters < opp_skaters:
+        return "pk"
+    if own_goalie_in and opp_goalie_in:
+        return "ev"
+    return "other"
+
+
+def parse_play_by_play_shots(
+    fetched: FetchedPlayByPlay, *, team: str, zones_config: dict[str, Any]
+) -> list[ShotEvent]:
+    """Every shot attempt (goal/save/miss/block) in a finished game,
+    for BOTH teams -- `team` is only used to confirm this game actually
+    involves the team we're ingesting for (same validation
+    `parse_boxscore` does), not to filter the output: a goalie's zone
+    read needs shots AGAINST his team too, and a single finished game
+    only needs fetching once regardless of which team's players end up
+    using it (see models.py's GameShotsDocument docstring).
+    """
+    raw = fetched.data
+    home = raw["homeTeam"]
+    away = raw["awayTeam"]
+    home_abbrev, away_abbrev = home["abbrev"], away["abbrev"]
+    if team not in (home_abbrev, away_abbrev):
+        raise ValueError(
+            f"Team {team!r} did not play in game {raw.get('id')} ({away_abbrev} @ {home_abbrev})"
+        )
+
+    team_id_by_player_id = {rs["playerId"]: rs["teamId"] for rs in raw["rosterSpots"]}
+    home_id = home["id"]
+    game_date = raw["gameDate"]
+
+    shots: list[ShotEvent] = []
+    for play in raw.get("plays", []):
+        type_desc_key = play.get("typeDescKey")
+        if type_desc_key not in _SHOT_TYPE_DESC_KEYS:
+            continue
+        if play.get("periodDescriptor", {}).get("periodType") == _SHOOTOUT_PERIOD_TYPE:
+            continue
+
+        details = play.get("details", {})
+        shooter_id = (
+            details.get("scoringPlayerId")
+            if type_desc_key == "goal"
+            else details.get("shootingPlayerId")
+        )
+        x, y = details.get("xCoord"), details.get("yCoord")
+        if shooter_id is None or x is None or y is None:
+            # Defensive only -- never observed missing on a real shot-type
+            # event during probing, but a shot we can't locate or attribute
+            # is worth skipping loudly-by-omission rather than guessing.
+            continue
+
+        shooter_team_id = team_id_by_player_id.get(shooter_id)
+        shooter_is_home = shooter_team_id == home_id
+        shooter_team_abbrev = home_abbrev if shooter_is_home else away_abbrev
+
+        attacking_side = _attacking_side(
+            shooter_is_home=shooter_is_home,
+            home_team_defending_side=play.get("homeTeamDefendingSide", "right"),
+        )
+        x_norm, y_norm = normalize_shot_coords(x, y, attacking_side=attacking_side)
+
+        shots.append(
+            ShotEvent(
+                game_id=raw["id"],
+                game_date=game_date,
+                period=play["periodDescriptor"]["number"],
+                time_in_period=play["timeInPeriod"],
+                shooter_id=shooter_id,
+                shooter_team=shooter_team_abbrev,
+                goalie_id=details.get("goalieInNetId"),
+                # Confirmed live (docs/DATA-SOURCES.md 1.10): a blocked
+                # shot's `blockingPlayerId` can belong to the SHOOTER's
+                # own team (`"reason": "teammate-blocked"` -- a shot
+                # deflected by a teammate in front of the net before it
+                # could reach the goalie). Real, not a parsing bug --
+                # attribution to the shooter above is unaffected either
+                # way.
+                blocker_id=details.get("blockingPlayerId") if type_desc_key == "blocked-shot" else None,
+                x=float(x),
+                y=float(y),
+                x_norm=float(x_norm),
+                y_norm=float(y_norm),
+                zone=zone_for(x_norm, y_norm, zones_config),
+                shot_type=details.get("shotType"),
+                outcome=_OUTCOME_BY_TYPE_DESC_KEY[type_desc_key],
+                strength_state=_strength_state(play.get("situationCode"), shooter_is_home=shooter_is_home),
+            )
+        )
+    return shots

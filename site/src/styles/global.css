@@ -9,7 +9,9 @@
   --color-text: #1a1a1a;
   --color-text-muted: #595959;
   --color-border: #d9d9d9;
-  --color-accent: #8a1538; /* a dark red, incidental -- not a team logo/mark */
+  /* Red Wings red family (text/link use, never a team logo/mark) --
+     AA-contrast (9.35:1) against both --color-bg and --color-accent-contrast. */
+  --color-accent: #8a1538;
   --color-accent-contrast: #ffffff;
   --color-chip-bg: #f0f0f0;
   --color-chip-hot-bg: #fde7df;
@@ -25,7 +27,14 @@
      full viewport width and needs to read clearly from a glance. */
   --color-banner-bg: #c99a00;
   --color-banner-text: #1a1200;
-  --max-width: 52rem;
+  /* Fluid page container: ~1360px cap with generous side padding on a
+     wide viewport, shrinking to a smaller fixed gutter on mobile (see
+     the width-scoped padding override near the bottom of this file).
+     Previously 52rem (~832px) -- far too narrow on a 1440px window,
+     leaving roughly two-thirds of it as dead space on both sides. Every
+     page's <main> AND the header/footer bars share this exact value so
+     their content edges line up vertically. */
+  --max-width: 85rem;
 
   /* Spacing scale (rem). One scale, used everywhere, instead of each
      component inventing its own rem values -- the "restrained,
@@ -48,6 +57,12 @@
 
   --radius-sm: 4px;
   --radius-md: 10px;
+
+  /* The shadow half of a scrollable table's edge-fade hint (see any
+     .table-scroll rule) -- the only visible cue, since nothing else
+     about these tables looks interactive, that there's more to see by
+     scrolling sideways within the card. */
+  --color-scroll-shadow: rgba(0, 0, 0, 0.18);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -57,7 +72,11 @@
     --color-text: #f0f0f0;
     --color-text-muted: #b0b0b0;
     --color-border: #3a3a3a;
-    --color-accent: #e07a94;
+    /* Was a dusty, low-contrast pink (#e07a94) -- a brighter, more
+       saturated shade of the same Red Wings red family, chosen for
+       AA-contrast (5.3-5.8:1) against this theme's near-black
+       background/card, not just a color swap. */
+    --color-accent: #ff4d5e;
     --color-accent-contrast: #1a1a1a;
     --color-chip-bg: #262626;
     --color-chip-hot-bg: #3a2016;
@@ -69,6 +88,23 @@
     --color-warning-text: #ffd76a;
     --color-banner-bg: #8a6d00;
     --color-banner-text: #fff6d9;
+    --color-scroll-shadow: rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* Per-league accent override (Layout.astro sets body class="league-nhl"
+   or "league-pwhl"): the Clutch gets its own distinct accent instead of
+   inheriting the Red Wings' red -- a teal, clearly different hue, not a
+   shade of the same color. Both chosen for AA-contrast (>=4.5:1)
+   against their own theme's background/card at the SAME
+   --color-accent-contrast the Wings already use, so no second
+   contrast-text variable is needed. Not a team logo/mark. */
+body.league-pwhl {
+  --color-accent: #0f766e;
+}
+@media (prefers-color-scheme: dark) {
+  body.league-pwhl {
+    --color-accent: #2dd4bf;
   }
 }
 
@@ -79,6 +115,9 @@
 html {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color-scheme: light dark;
+  /* Explicit, not just relying on the browser default -- the owner
+     asked for a 16px base with a clear scale on top of it. */
+  font-size: 16px;
 }
 
 body {
@@ -86,6 +125,16 @@ body {
   background: var(--color-bg);
   color: var(--color-text);
   line-height: 1.5;
+  /* Belt-and-suspenders against a horizontal scrollbar: nothing on the
+     page is meant to extend past the viewport width, but a couple of
+     intentionally off-canvas/invisible elements still do for layout
+     purposes even though they're never seen -- the skip link's
+     left:-9999px position before focus, and an InfoIcon tooltip
+     positioned past the right edge while hidden (visibility: hidden,
+     not display: none, so it can transition in on hover/focus). Both
+     are deliberate and harmless; this just stops either one from
+     making the page itself scroll sideways. */
+  overflow-x: hidden;
 }
 
 main {
@@ -173,12 +222,19 @@ table,
 
 .chip {
   display: inline-block;
+  max-width: 100%;
   padding: var(--space-1) var(--space-3);
   border-radius: 999px;
   background: var(--color-chip-bg);
   font-size: var(--font-size-xs);
   font-weight: 600;
-  white-space: nowrap;
+  /* Not nowrap: a normal on-fire/ice-cold tag is short enough to sit on
+     one line regardless, but the not-available fallback text a chip
+     can also carry ("Career comparison not available (no prior
+     seasons tracked for this league yet)") is a full sentence -- on a
+     narrow screen that must wrap inside the pill, never run off the
+     edge of the viewport past max-width: 100%. */
+  white-space: normal;
   /* Color is never the only signal: every chip's own text already names
      the tag ("On fire (last 10)", not a bare dot), so a reader who can't
      distinguish the hot/cold background tint still gets the same
@@ -195,6 +251,27 @@ table,
 .chip .scope {
   font-weight: 400;
   opacity: 0.8;
+}
+
+/* Confidence badge (schema v13, early-read percentiles via statistical
+   shrinkage -- see lib/format/confidenceTier.ts): a small, neutral pill
+   next to a percentile bar, style chip, or goalie leader row whenever
+   confidence_tier is anything other than "established" -- an
+   established-tier read shows no badge at all (same as before this
+   feature existed), so a badge appearing is itself the signal that a
+   number is a shrunk early/settling-tier estimate, not a full sample.
+   Deliberately NOT colored like the hot/cold chips above (this isn't a
+   good/bad judgment, just a sample-size disclosure), so it reuses the
+   same neutral chip background in both light and dark mode. */
+.confidence-badge {
+  display: inline-block;
+  padding: 0.05rem var(--space-2);
+  border-radius: 999px;
+  background: var(--color-chip-bg);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* Percentile bar -- a plain horizontal fill from 0-100, used anywhere a
@@ -295,6 +372,74 @@ table,
   width: 100%;
 }
 
+/* Percentile bar FILL COLOR, Baseball-Savant style: cool (low) to red
+   (high), 11 precomputed steps (nearest 10 -- see
+   lib/format/percentileTier.ts's percentileColorStep). A second,
+   independent class from the pbar-w-* WIDTH classes above -- a bar's
+   element carries one of each (e.g. "pbar-w-70 pbar-color-70"). Fixed
+   hex values, not theme variables: the gradient itself (ColorBrewer's
+   diverging RdBu scale) is meant to read the same in light and dark
+   mode, same as the existing hot/cold chip colors. The exact percentile
+   number is always shown as text next to the bar too -- color is never
+   the only signal. */
+.pbar-color-0 {
+  background: #053061;
+}
+.pbar-color-10 {
+  background: #2166ac;
+}
+.pbar-color-20 {
+  background: #4393c3;
+}
+.pbar-color-30 {
+  background: #92c5de;
+}
+.pbar-color-40 {
+  background: #d1e5f0;
+}
+.pbar-color-50 {
+  background: #cfcfcf;
+}
+.pbar-color-60 {
+  background: #fddbc7;
+}
+.pbar-color-70 {
+  background: #f4a582;
+}
+.pbar-color-80 {
+  background: #d6604d;
+}
+.pbar-color-90 {
+  background: #b2182b;
+}
+.pbar-color-100 {
+  background: #67001f;
+}
+
+/* Early-read percentile bars (schema v13, statistical shrinkage --
+   confidence_tier "early_read"/"settling"): a visibly lighter, hatched
+   fill, so a shrunk-estimate percentile is never mistaken for a
+   full-sample "established" one at a glance, without hiding the bar
+   entirely the way a bare "limited sample" text used to. Reduced
+   opacity (not a different color) keeps the same underlying
+   pbar-color-* hue legible; the diagonal stripe is drawn with a
+   repeating-linear-gradient on the fill element itself -- no inline
+   style, no image asset, no script, same CSP-safe "precomputed
+   same-origin class" pattern as the pbar-w-* and pbar-color-* classes
+   above. Applied
+   as a third class alongside one pbar-w-* and one pbar-color-*
+   (e.g. "pct-bar-fill pbar-w-40 pbar-color-30 pbar-hatched"). */
+.pbar-hatched {
+  opacity: 0.6;
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.55) 0,
+    rgba(255, 255, 255, 0.55) 2px,
+    transparent 2px,
+    transparent 6px
+  );
+}
+
 @media (min-width: 40rem) {
   main {
     padding: var(--space-6) var(--space-5);
@@ -336,6 +481,19 @@ table,
     grid-template-columns: 1fr 1fr;
   }
 }
+/* A CSS grid track's default min-width is `auto`, which respects its
+   content's own minimum size -- a wide table or an un-wrapping long
+   line inside a grid cell can then force the WHOLE grid (and the page
+   around it) wider than its 1fr share, overflowing the page container
+   and whatever sits above it. This is exactly what was happening here
+   (styling pass v2): the right column's stats table pushed the page
+   wider than the container, while the left column's 1fr share sat mostly
+   empty beside it. min-width: 0 lets each column actually shrink to its
+   assigned track and scroll its own overflow internally instead
+   (see .table-scroll on the tables within). */
+.two-col-layout > * {
+  min-width: 0;
+}
 
 /* A card section's heading, paired with an InfoIcon -- keeps the icon
    vertically centered against the heading text instead of the
@@ -343,5 +501,7 @@ table,
 .card-title {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+  column-gap: var(--space-2);
 }

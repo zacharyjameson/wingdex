@@ -1,0 +1,281 @@
+---
+// "Stats vs. position peers" (styling pass v2, D4): ONE compact table,
+// one row per stat -- Stat (i) | Season | Per 60 | Percentile bar +
+// number | Last-N trend | vs. career -- replacing the old StatRow.astro,
+// which repeated a full paragraph-per-fact block (season value line,
+// percentile sentence, per-60 detail line, trend sentence, career
+// sentence, form chips) for every single stat -- a wall of near-
+// identical text once a skater has eight-plus stats. All the
+// explanatory PROSE moved into (i) popovers already existed per-field;
+// this component just stops re-rendering it as paragraphs and instead
+// puts one compact value per column. Form/style chips are NOT repeated
+// here -- they appear once, in the player page's hero strip.
+import type { StatEntry } from "../types/player.js";
+import type { LabelsDoc } from "../types/labels.js";
+import type { League } from "../lib/paths.js";
+import { percentileTierLabel, ordinal, percentileBarStep, percentileColorStep } from "../lib/format/percentileTier.js";
+import { confidenceBadgeText, confidenceTierDescription, isShrunkTier } from "../lib/format/confidenceTier.js";
+import { resolveTrendText, trendArrow } from "../lib/format/trend.js";
+import { resolveCareerText } from "../lib/format/career.js";
+import { windowGamesLabel } from "../lib/format/windowLabel.js";
+import InfoIcon from "./InfoIcon.astro";
+
+export interface StatsTableRow {
+  stat: StatEntry;
+  /** This stat's per-60 (ice-time-adjusted) counterpart, when one
+   * exists on this player's own doc -- null for a stat with no per-60
+   * pairing (see lib/format/perGameStats.ts), rendered as a plain "—". */
+  per60: StatEntry | null;
+}
+
+export interface Props {
+  rows: StatsTableRow[];
+  labels: LabelsDoc;
+  league: League;
+  /** This player's confidence.season.games_played (player.ts) -- every
+   * stat on a player's page shares one season-scope sample, so this is
+   * passed once rather than per row. Used only to build the "(N GP)"
+   * badge suffix for a non-established stat. */
+  seasonGamesPlayed: number;
+}
+const { rows, labels, league, seasonGamesPlayed } = Astro.props;
+const last10ColumnLabel = windowGamesLabel(league);
+
+function caveatText(stat: StatEntry): string {
+  return [
+    stat.caveat,
+    stat.comparability === "scorer_dependent"
+      ? "Scorer-dependent: recorded by an in-arena scorer, and scoring tendencies vary from building to building -- fine to track for one player over time, not reliable to compare across players on different teams."
+      : null,
+  ]
+    .filter((t): t is string => Boolean(t))
+    .join(" ");
+}
+
+function peerGroupLabel(stat: StatEntry): string {
+  return stat.category === "goaltending" ? "goalies" : "position peers";
+}
+---
+<section class="stats-table card" aria-labelledby="stats-heading">
+  <h2 id="stats-heading" class="card-title">
+    Stats vs. position peers
+    <InfoIcon id="percentile-section" text={labels.info.percentile} label="What does percentile mean?" />
+  </h2>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col" class="col-stat">
+            Stat
+          </th>
+          <th scope="col">Season</th>
+          <th scope="col">Per 60</th>
+          <th scope="col" class="col-pct">
+            Percentile
+          </th>
+          <th scope="col" class="col-text">
+            {last10ColumnLabel}
+          </th>
+          <th scope="col" class="col-text">
+            Vs. career
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          rows.map(({ stat, per60 }) => {
+            const caveat = caveatText(stat);
+            return (
+              <tr>
+                <th scope="row" class="col-stat">
+                  {stat.label}
+                  {caveat && (
+                    <InfoIcon
+                      id={`stat-caveat-${stat.key}`}
+                      text={caveat}
+                      label={`What ${stat.label} does (and doesn't) mean`}
+                    />
+                  )}
+                </th>
+                <td class="num">{stat.season_value ?? "—"}</td>
+                <td class="num">{per60 ? (per60.season_value ?? "—") : "—"}</td>
+                <td class="col-pct">
+                  {(stat.status === "ranked" || stat.status === "early_read") && stat.percentile !== null ? (
+                    <span class="pct-cell-wrap">
+                      <span
+                        class="pct-cell"
+                        role="img"
+                        aria-label={`${ordinal(stat.percentile)} percentile among ${peerGroupLabel(stat)} (${percentileTierLabel(stat.percentile)})${
+                          isShrunkTier(stat.confidence_tier) ? " -- early read, built from a shrunk estimate" : ""
+                        }`}
+                      >
+                        <span class="pct-bar-track">
+                          <span
+                            class={`pct-bar-fill pbar-w-${percentileBarStep(stat.percentile)} pbar-color-${percentileColorStep(stat.percentile)}${
+                              isShrunkTier(stat.confidence_tier) ? " pbar-hatched" : ""
+                            }`}
+                          />
+                        </span>
+                        <span class="pct-value">{ordinal(stat.percentile)}</span>
+                      </span>
+                      {confidenceBadgeText(stat.confidence_tier, seasonGamesPlayed, labels) && (
+                        <span class="confidence-badge">
+                          {confidenceBadgeText(stat.confidence_tier, seasonGamesPlayed, labels)}
+                          <InfoIcon
+                            id={`confidence-${stat.key}`}
+                            text={confidenceTierDescription(stat.confidence_tier, labels) ?? ""}
+                            label="What does this confidence badge mean?"
+                          />
+                        </span>
+                      )}
+                    </span>
+                  ) : stat.status === "limited_sample" ? (
+                    <span class="muted">Too few games yet</span>
+                  ) : stat.status === "unranked" ? (
+                    <span class="muted">Not ranked</span>
+                  ) : (
+                    <span class="muted">No data</span>
+                  )}
+                </td>
+                <td class="col-text">
+                  <span aria-hidden="true">{trendArrow(stat.trend)}</span> {resolveTrendText(stat.trend)}
+                </td>
+                <td class="col-text">{resolveCareerText(stat.career)}</td>
+              </tr>
+            );
+          })
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<style>
+  .stats-table {
+    padding: var(--space-3) 0 var(--space-4);
+  }
+  .stats-table h2 {
+    padding: 0 var(--space-4);
+  }
+  /* A horizontal scroll-shadow hint (pure CSS, no JS -- the classic
+     dual-gradient trick): a soft shadow fades in at whichever edge
+     still has unscrolled content, and disappears once scrolled all
+     the way to it. Six columns don't fit 375px, and nothing about a
+     plain table otherwise signals it's the card, not the page, that
+     scrolls. Repeated verbatim on every .table-scroll in the site
+     (Last10Table/Last10GamesTable/PlayersIndexPage) -- a shared class
+     would need a global stylesheet import these scoped-style
+     components don't have. */
+  .table-scroll {
+    overflow-x: auto;
+    background:
+      linear-gradient(to right, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 100% 0,
+      linear-gradient(to right, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 100% 0;
+    background-repeat: no-repeat;
+    background-color: var(--color-bg-card);
+    background-size: 1.5rem 100%, 1.5rem 100%, 0.75rem 100%, 0.75rem 100%;
+    background-position: 0 0, 100% 0, 0 0, 100% 0;
+    background-attachment: local, local, scroll, scroll;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-sm);
+  }
+  th,
+  td {
+    padding: var(--space-2);
+    text-align: right;
+    vertical-align: top;
+    border-top: 1px solid var(--color-border);
+  }
+  thead th {
+    border-top: none;
+    color: var(--color-text-muted);
+    font-weight: 600;
+    font-size: var(--font-size-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-align: right;
+    white-space: nowrap;
+  }
+  tbody tr:first-child th,
+  tbody tr:first-child td {
+    border-top: none;
+  }
+  .col-stat,
+  th.col-stat {
+    text-align: left;
+    font-weight: 600;
+    /* Allowed to wrap (not nowrap) -- the longest labels ("Blocked
+       shots per game") would otherwise force this column wider than
+       it needs to be, which on the two-column desktop layout pushes
+       the whole table into scrolling even though there's room to
+       spare if the label just wraps to a second line. */
+    max-width: 11rem;
+    /* Pinned while the rest of the row scrolls horizontally -- six
+       columns don't fit a 375px screen, and without this the stat
+       name itself (the one thing you need in view to read any other
+       column) would be the first thing to scroll out of sight. */
+    position: sticky;
+    left: 0;
+    background: var(--color-bg-card);
+    z-index: 1;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .col-pct {
+    min-width: 6.5rem;
+  }
+  .pct-cell-wrap {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.15rem;
+    width: 100%;
+  }
+  .pct-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    justify-content: flex-end;
+    width: 100%;
+  }
+  .pct-bar-track {
+    display: inline-block;
+    width: 3.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--color-chip-bg);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .pct-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+  }
+  .pct-value {
+    font-variant-numeric: tabular-nums;
+    min-width: 2.4rem;
+    text-align: right;
+    color: var(--color-text-muted);
+  }
+  .muted {
+    color: var(--color-text-muted);
+    font-style: italic;
+    white-space: nowrap;
+  }
+  .col-text {
+    text-align: left;
+    white-space: normal;
+    min-width: 8rem;
+    max-width: 12rem;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+</style>

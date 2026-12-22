@@ -6,6 +6,7 @@
   "data_source": "fixtures",
   "generated_at": "2026-12-17T20:20:15+00:00",
   "min_games_played_for_leaders": 10,
+  "team_games_played": 32,
   "leaders": {
     "points": [
       {
@@ -197,19 +198,18 @@
         "per_game": 0.38
       }
     ],
-    "save_pct": {
-      "min_shots_against": 250,
-      "entries": [
-        {
-          "player_id": 8480193,
-          "name": "Daniil Tarasov",
-          "position": "G",
-          "value": 0.89373,
-          "games_played": 16,
-          "shots_against": 367
-        }
-      ]
-    }
+    "save_pct": [
+      {
+        "player_id": 8480193,
+        "name": "Daniil Tarasov",
+        "position": "G",
+        "value": 0.89373,
+        "games_played": 16,
+        "shots_against": 367,
+        "gaa": null,
+        "confidence_tier": "established"
+      }
+    ]
   },
   "form": {
     "heating_up": [],

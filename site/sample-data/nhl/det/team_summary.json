@@ -1,11 +1,12 @@
 {
-  "schema_version": 11,
+  "schema_version": 14,
   "league": "nhl",
   "team": "DET",
   "season": "20262027",
   "data_source": "fixtures",
-  "generated_at": "2026-12-22T17:12:20+00:00",
-  "min_games_played_for_leaders": 10,
+  "generated_at": "2026-12-22T22:53:47+00:00",
+  "min_games_played_for_leaders": 1,
+  "team_games_played": 1,
   "leaders": {
     "points": [
       {
@@ -197,19 +198,28 @@
         "per_game": 0.38
       }
     ],
-    "save_pct": {
-      "min_shots_against": 250,
-      "entries": [
-        {
-          "player_id": 8480193,
-          "name": "Daniil Tarasov",
-          "position": "G",
-          "value": 0.89373,
-          "games_played": 16,
-          "shots_against": 367
-        }
-      ]
-    }
+    "save_pct": [
+      {
+        "player_id": 8485545,
+        "name": "Michal Postava",
+        "position": "G",
+        "value": 0.89743,
+        "games_played": 3,
+        "shots_against": 39,
+        "gaa": 2.33009,
+        "confidence_tier": "early_read"
+      },
+      {
+        "player_id": 8480193,
+        "name": "Daniil Tarasov",
+        "position": "G",
+        "value": 0.89373,
+        "games_played": 16,
+        "shots_against": 367,
+        "gaa": 2.73956,
+        "confidence_tier": "established"
+      }
+    ]
   },
   "form": {
     "heating_up": [],

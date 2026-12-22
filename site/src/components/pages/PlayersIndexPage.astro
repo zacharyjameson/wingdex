@@ -5,15 +5,25 @@
 // pick a `league` and render this. No page-specific logic lives in the
 // route files themselves, per the project's "same components, driven
 // by league config" rule.
+//
+// Rebuilt as a roster TABLE per position group (styling pass v2, D6):
+// Name / POS / GP / PTS (or SV% for a goalie group) / a last-10 form
+// chip, one row per player, the whole row clickable -- replacing the
+// old plain single-column list of bare names, which gave a reader no
+// way to tell anything about a player before clicking through.
 import Layout from "../Layout.astro";
+import FormChip from "../FormChip.astro";
 import { loadPlayers } from "../../lib/data/loadPlayers.js";
 import { loadLabels } from "../../lib/data/loadLabels.js";
 import { leagueEntry } from "../../lib/data/loadLeagueCapabilities.js";
 import { latestGeneratedAt } from "../../lib/format/lastUpdated.js";
 import { positionLabel } from "../../lib/format/position.js";
+import { resolveFormChip } from "../../lib/format/form.js";
+import { windowGamesScopeLabel } from "../../lib/format/windowLabel.js";
+import { formatSavePct } from "../../lib/format/toi.js";
 import { playerHref } from "../../lib/urls.js";
 import type { League } from "../../lib/paths.js";
-import type { PositionGroup } from "../../types/player.js";
+import type { PlayerDoc, PositionGroup } from "../../types/player.js";
 
 export interface Props {
   league: League;
@@ -28,12 +38,26 @@ const lastUpdated = latestGeneratedAt(players);
 // same data_source -- no per-player disagreement is possible. An empty
 // roster (no players at all) has nothing to flag either way.
 const isSampleData = players.some((p) => p.data_source === "fixtures");
+const last10ScopeLabel = windowGamesScopeLabel(league);
 
-const GROUPS: Array<{ key: PositionGroup; label: string }> = [
-  { key: "forward", label: "Forwards" },
-  { key: "defense", label: "Defense" },
-  { key: "goalie", label: "Goalies" },
+const GROUPS: Array<{ key: PositionGroup; label: string; isGoalieGroup: boolean }> = [
+  { key: "forward", label: "Forwards", isGoalieGroup: false },
+  { key: "defense", label: "Defense", isGoalieGroup: false },
+  { key: "goalie", label: "Goalies", isGoalieGroup: true },
 ];
+
+/** The roster table's 4th column value: season points for a skater,
+ * season save percentage for a goalie -- never both, since a player's
+ * doc only ever carries one role's totals (the other role's fields are
+ * always null, see types/player.ts's TotalsEntry). */
+function statColumnValue(player: PlayerDoc): string {
+  if (player.role === "goalie") {
+    const pct = player.season_totals_with_team.save_pct;
+    return pct === null ? "—" : formatSavePct(pct);
+  }
+  const pts = player.season_totals_with_team.points;
+  return pts === null ? "—" : String(pts);
+}
 ---
 <Layout
   title="Players"
@@ -45,7 +69,7 @@ const GROUPS: Array<{ key: PositionGroup; label: string }> = [
   <h1>Players</h1>
   <p class="teach">{leagueDisplayName}.</p>
   {
-    GROUPS.map(({ key, label }) => {
+    GROUPS.map(({ key, label, isGoalieGroup }) => {
       const group = players.filter((p) => p.position_group === key);
       return (
         <section>
@@ -53,14 +77,51 @@ const GROUPS: Array<{ key: PositionGroup; label: string }> = [
           {group.length === 0 ? (
             <p class="empty">No players yet.</p>
           ) : (
-            <ul class="player-list">
-              {group.map((p) => (
-                <li>
-                  <a href={playerHref(p.player_id, league)}>{p.name}</a>{" "}
-                  <span class="position">({positionLabel(p.position, labels)})</span>
-                </li>
-              ))}
-            </ul>
+            <div class="card roster-card">
+              <div class="table-scroll">
+                <table class="roster-table">
+                  <thead>
+                    <tr>
+                      <th scope="col" class="col-name">
+                        Name
+                      </th>
+                      <th scope="col">POS</th>
+                      <th scope="col">GP</th>
+                      <th scope="col">{isGoalieGroup ? "SV%" : "PTS"}</th>
+                      <th scope="col" class="col-form">
+                        Form
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {group.map((p) => {
+                      const chip = p.headline_form ? resolveFormChip(p.headline_form.last10, "last10", labels) : null;
+                      return (
+                        <tr class="roster-row">
+                          <td class="col-name">
+                            <a class="row-link" href={playerHref(p.player_id, league)}>
+                              {p.name}
+                            </a>
+                          </td>
+                          <td>
+                            <span class="pos-pill">{positionLabel(p.position, labels)}</span>
+                          </td>
+                          <td class="num">{p.games_played_with_team}</td>
+                          <td class="num">{statColumnValue(p)}</td>
+                          <td class="col-form">
+                            {chip && chip.active ? (
+                              <FormChip chip={chip} scopeLabel={last10ScopeLabel} tag={p.headline_form!.last10.tag} id={`roster-${p.player_id}`} />
+                            ) : (
+                              <span class="no-form">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           )}
         </section>
       );
@@ -77,32 +138,118 @@ const GROUPS: Array<{ key: PositionGroup; label: string }> = [
   section {
     margin-bottom: var(--space-5);
   }
-  .player-list {
-    list-style: none;
-    margin: 0;
+  .roster-card {
     padding: 0;
-    display: grid;
-    gap: var(--space-2);
+    overflow: hidden;
   }
-  .player-list li {
-    padding: var(--space-2) 0;
+  /* Scroll-shadow hint, same recipe as StatsTable's own (see that
+     component's comment for the full reasoning). */
+  .table-scroll {
+    overflow-x: auto;
+    background:
+      linear-gradient(to right, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 100% 0,
+      linear-gradient(to right, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 100% 0;
+    background-repeat: no-repeat;
+    background-color: var(--color-bg-card);
+    background-size: 1.5rem 100%, 1.5rem 100%, 0.75rem 100%, 0.75rem 100%;
+    background-position: 0 0, 100% 0, 0 0, 100% 0;
+    background-attachment: local, local, scroll, scroll;
+  }
+  .roster-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-sm);
+  }
+  .roster-table th,
+  .roster-table td {
+    padding: var(--space-3) var(--space-4);
+    text-align: right;
+    white-space: nowrap;
     border-top: 1px solid var(--color-border);
   }
-  .player-list li:first-child {
+  .roster-table thead th {
     border-top: none;
-    padding-top: 0;
+    color: var(--color-text-muted);
+    font-weight: 600;
+    font-size: var(--font-size-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
   }
-  .player-list a {
-    text-decoration: none;
+  .roster-table tbody tr:first-child td {
+    border-top: none;
+  }
+  /* Matches ".roster-table th, .roster-table td" above compound-for-
+     compound (ancestor class + element type on both), not just
+     ".col-name" alone -- Astro's style scoping appends a
+     data-astro-cid attribute to EVERY compound in a descendant
+     selector, which inflates ".roster-table td"'s specificity beyond
+     what a bare ".col-name" class selector can out-specificity even
+     later in source order. A weaker selector here silently lost to
+     the general right-align rule and every name rendered flush right
+     instead of left. */
+  .roster-table td.col-name,
+  .roster-table th.col-name {
+    text-align: left;
+    width: 100%;
+    /* Pinned while the rest of the row scrolls horizontally -- POS/GP/
+       PTS(or SV%)/Form don't all fit a 375px screen, and the name is
+       the one thing a reader needs in view the whole time to know
+       whose row they're looking at. */
+    position: sticky;
+    left: 0;
+    background: var(--color-bg-card);
+    z-index: 1;
+  }
+  .col-form {
+    text-align: left;
+  }
+  /* Whole-row click target: a single stretched link in the name cell,
+     via ::after on the positioned <tr>, instead of relying on the
+     reader to land precisely on the name text -- "the whole row is the
+     link," per the owner's request. */
+  .roster-row {
+    position: relative;
+  }
+  .roster-row:hover,
+  .roster-row:focus-within {
+    background: var(--color-chip-bg);
+  }
+  .row-link {
     color: var(--color-text);
+    text-decoration: none;
     font-weight: 600;
   }
-  .player-list a:hover {
+  .row-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .row-link:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+  .roster-row:hover .row-link {
     color: var(--color-accent);
   }
-  .position {
+  .pos-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    padding: 0.1rem var(--space-2);
+    border-radius: 999px;
+    background: var(--color-chip-bg);
     color: var(--color-text-muted);
     font-size: var(--font-size-xs);
+    font-weight: 700;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .no-form {
+    color: var(--color-text-muted);
   }
   .empty {
     color: var(--color-text-muted);

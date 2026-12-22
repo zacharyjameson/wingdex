@@ -7,6 +7,7 @@
 // this player's doc, so they're simply never in the column list.
 import type { PlayerDoc } from "../types/player.js";
 import type { LabelsDoc } from "../types/labels.js";
+import type { League } from "../lib/paths.js";
 import { formatWindowDateRange } from "../lib/format/last10Window.js";
 import {
   totalsColumnsFor,
@@ -15,17 +16,24 @@ import {
   last10RowLabel,
   columnLabel,
 } from "../lib/format/last10Totals.js";
+import { leagueEntry } from "../lib/data/loadLeagueCapabilities.js";
 
 export interface Props {
   player: PlayerDoc;
   labels: LabelsDoc;
+  league: League;
 }
-const { player, labels } = Astro.props;
+const { player, labels, league } = Astro.props;
 
 const columns = totalsColumnsFor(player.role);
 const dateRange = formatWindowDateRange(player.last10_window);
 const heading = lastNGamesHeading(player.last10_window, dateRange);
-const rowLabel = last10RowLabel(player.last10_window, labels.last10_table.row_labels.last10);
+// "Last 10" (NHL) / "Last 3" (PWHL) -- this league's own configured
+// window size (config/leagues.json's window_games), not the static
+// "Last 10" labels.json text, which was the same for every league and
+// so overstated a full PWHL (3-game) window as "Last 10" -- see
+// lib/format/windowLabel.ts.
+const rowLabel = last10RowLabel(player.last10_window, `Last ${leagueEntry(league).window_games}`);
 ---
 <section class="last10-table card" aria-labelledby="last10-heading">
   <h2 id="last10-heading">{heading}</h2>
@@ -63,8 +71,23 @@ const rowLabel = last10RowLabel(player.last10_window, labels.last10_table.row_la
     max-width: 38rem;
     margin-top: 0;
   }
+  /* Scroll-shadow hint, same recipe as StatsTable's own (see that
+     component's comment for the full reasoning) -- a no-op in
+     practice for this particular table (GP/G/A/PTS comfortably fits
+     375px), kept for consistency with the site's other scrollable
+     tables rather than as a fix for an overflow this one doesn't have. */
   .table-scroll {
     overflow-x: auto;
+    background:
+      linear-gradient(to right, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 100% 0,
+      linear-gradient(to right, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 100% 0;
+    background-repeat: no-repeat;
+    background-color: var(--color-bg-card);
+    background-size: 1.5rem 100%, 1.5rem 100%, 0.75rem 100%, 0.75rem 100%;
+    background-position: 0 0, 100% 0, 0 0, 100% 0;
+    background-attachment: local, local, scroll, scroll;
   }
   table {
     border-collapse: collapse;

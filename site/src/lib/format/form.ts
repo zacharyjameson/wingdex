@@ -29,7 +29,20 @@ const STATUS_FALLBACK: Record<string, string> = {
   career_baseline_unavailable: "career data temporarily unavailable",
   no_data: "not enough data",
   not_applicable: "not tracked for this stat",
-  not_available_for_league: "not available for the PWHL yet (no ice-time data)",
+};
+
+// `not_available_for_league` is reached two different ways (see
+// config/leagues.json's capabilities.rate_form/.career, split in Phase
+// C): a last10-scope form tag needs rate_form (per-game ice time --
+// PWHL has this now, via gameshifts); a season-scope one needs career
+// (a career-history endpoint -- PWHL still doesn't have one). The old
+// single fallback string ("no ice-time data") was simply wrong for a
+// league with rate_form=true but career=false, which is exactly PWHL's
+// situation today -- these two scope-specific messages replace it so
+// the displayed reason always matches the actual gap.
+const NOT_AVAILABLE_FALLBACK: Record<"last10" | "season", string> = {
+  last10: "not available for this league yet (no per-game ice-time data)",
+  season: "career comparison not available (no prior seasons tracked for this league yet)",
 };
 
 export interface ResolvedFormChip {
@@ -70,6 +83,9 @@ export function resolveFormChip(
   }
   if (form.status === "ok") {
     return { active: false, text: "no notable hot or cold form right now", description: null };
+  }
+  if (form.status === "not_available_for_league") {
+    return { active: false, text: NOT_AVAILABLE_FALLBACK[scope], description: null };
   }
   return { active: false, text: STATUS_FALLBACK[form.status] ?? "form unavailable", description: null };
 }

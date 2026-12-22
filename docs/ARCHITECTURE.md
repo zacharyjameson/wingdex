@@ -172,6 +172,31 @@ night, not just for a one-off local run:
 All of this is tested in `pipeline/tests/test_http.py` against a fake
 `requests.Session.get` (no real network, no flaky-timing tests).
 
+### Nightly call-budget implication (shot-location zones, 2026-12-22)
+
+`ingest_team_shots` (`ingest.py`) adds **one extra live call per
+finished game** beyond the existing boxscore fetch -- a second fetch of
+the gamecenter play-by-play endpoint, used only to build the shot-
+location zones (`metrics/shots.py`). This roughly **doubles the
+per-game live-call cost** of a nightly run for NHL: a night with one
+new finished DET game now costs ~2 calls for that game (boxscore +
+play-by-play) instead of 1, on top of the existing per-run overhead
+(schedule, league-wide peer refresh, any new career-baseline fetches).
+Still well inside `RateLimitedSession`'s 300-call default budget for
+any realistic one-night gap between runs (even a multi-day gap with
+several missed games stays in the low dozens of calls). PWHL shot
+ingestion isn't wired up yet (see `docs/METRICS.md`'s "Shot-location
+zones" section), so this doubling applies to NHL only for now; wiring
+PWHL in later will add the same one-extra-call-per-game cost there too.
+
+A one-time backfill (fetching play-by-play for every already-ingested
+game that predates this feature) was run once, live, under an
+owner-authorized budget, rather than waiting for those older games to
+naturally re-trigger a fetch (they never will -- `ingest_team_shots`
+is idempotent per game, same as every other per-game fetch in this
+pipeline, so a game missing a shots file only gets one on the next run
+that doesn't already skip it).
+
 ## On-demand contract canary
 
 ```sh

@@ -48,9 +48,9 @@ describe("resolveStyle — one honest string per style.status", () => {
   // for PWHL as of Phase C gameshifts) -- see metrics/style.py's
   // style_supported. Distinct from every other fallback here, which
   // all mean "evaluated, but not enough signal."
-  it("not_available_for_league (PWHL): says so, not enough-signal text", () => {
+  it("not_available_for_league: says so, not enough-signal text", () => {
     const resolved = resolveStyle(style({ status: "not_available_for_league" }), labels);
     expect(resolved.active).toBe(false);
-    expect(resolved.label).toBe("not available for the PWHL yet (no ice-time data)");
+    expect(resolved.label).toBe("not available for this league yet (no per-game ice-time data)");
   });
 });

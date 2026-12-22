@@ -1,0 +1,175 @@
+---
+// Shot-location section for a player page (Phase 2, 2026-12-22) --
+// a skater gets a zone distribution table + shot-type split + a rink
+// scatter of his own real shots; a goalie gets a shots-faced/goals-
+// allowed/save% zone table + a zone-shaded rink + the noise-gated
+// "most goals allowed from X" one-line insight. Honest "not available"/
+// "no shots recorded yet" states for a player/league without real
+// shot data -- never a silently empty section. See
+// metrics/player_metrics.py's _skater_shot_zones/_goalie_shot_zones
+// for exactly what each status means.
+import type { PlayerDoc, SkaterShotZones, GoalieShotZones } from "../types/player.js";
+import type { LabelsDoc } from "../types/labels.js";
+import type { LeagueEntry } from "../types/leagueCapabilities.js";
+import InfoIcon from "./InfoIcon.astro";
+import ShotDotRink from "./ShotDotRink.astro";
+import ShotZoneRink from "./ShotZoneRink.astro";
+import { zoneLabel } from "../lib/format/zoneLabel.js";
+import { shotRinkBounds } from "../lib/format/shotRinkBounds.js";
+import { formatPercent } from "../lib/format/percent.js";
+
+export interface Props {
+  player: PlayerDoc;
+  labels: LabelsDoc;
+  league: LeagueEntry;
+}
+const { player, labels, league } = Astro.props;
+const t = labels.shot_zones;
+const sz = player.shot_zones;
+const heading = player.role === "skater" ? t.skater_heading : t.goalie_heading;
+
+const bounds = shotRinkBounds(league);
+// The real NHL goal line is the slot zone's attacking-side edge
+// (x_max) -- drawn as the rink's reference line/net, read straight
+// from config rather than re-deriving it here.
+const slotZone = league.shot_zones?.zones.find((z) => z.key === "slot");
+const goalLineX = slotZone ? slotZone.x_max : bounds.xMax * 0.8;
+
+function insightSentence(insight: GoalieShotZones["insight"]): string {
+  if (insight.status === "not_available_for_league") return t.insight_not_available_text;
+  if (insight.status === "too_few_shots_to_call") return t.insight_too_few_text;
+  const label = insight.zone ? zoneLabel(insight.zone, league) : "";
+  return t.insight_ok_template
+    .replace("{zone}", label)
+    .replace("{goals_against}", String(insight.goals_against))
+    .replace("{shots_faced}", String(insight.shots_faced));
+}
+---
+<section class="shot-zone-section card" aria-labelledby="shot-zone-heading">
+  <h2 id="shot-zone-heading" class="card-title">
+    {heading}
+    <InfoIcon id="shot-zones" text={labels.info.shot_zones} label="What are shot zones?" />
+  </h2>
+
+  {sz.status === "not_available_for_league" && <p class="muted">{t.not_available_text}</p>}
+  {sz.status === "no_shots_recorded" && <p class="muted">{t.no_shots_recorded_text}</p>}
+
+  {
+    sz.status === "ok" && player.role === "skater" && (
+      <Fragment>
+        <ShotDotRink shots={(sz as SkaterShotZones).shots} bounds={bounds} goalLineX={goalLineX} />
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t.zone_table_columns.zone}</th>
+                <th scope="col">{t.zone_table_columns.shots}</th>
+                <th scope="col">{t.zone_table_columns.goals}</th>
+                <th scope="col">{t.zone_table_columns.shooting_pct}</th>
+                <th scope="col">{t.zone_table_columns.share_of_shots}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(sz as SkaterShotZones).zones.map((z) => (
+                <tr>
+                  <td class="left">{zoneLabel(z.zone, league)}</td>
+                  <td>{z.shots}</td>
+                  <td>{z.goals}</td>
+                  <td>{z.shooting_pct === null ? "—" : formatPercent(z.shooting_pct)}</td>
+                  <td>{formatPercent(z.share_of_shots)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <h3 class="shot-type-heading">{t.shot_type_heading}</h3>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t.shot_type_table_columns.shot_type}</th>
+                <th scope="col">{t.shot_type_table_columns.attempts}</th>
+                <th scope="col">{t.shot_type_table_columns.share}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(sz as SkaterShotZones).shot_type_split.map((s) => (
+                <tr>
+                  <td class="left">{s.shot_type}</td>
+                  <td>{s.attempts}</td>
+                  <td>{s.share === null ? "—" : formatPercent(s.share)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Fragment>
+    )
+  }
+
+  {
+    sz.status === "ok" && player.role === "goalie" && (
+      <Fragment>
+        <ShotZoneRink zones={(sz as GoalieShotZones).zones} bounds={bounds} goalLineX={goalLineX} league={league} />
+        <p class="insight">{insightSentence((sz as GoalieShotZones).insight)}</p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t.zone_table_columns.zone}</th>
+                <th scope="col">{t.zone_table_columns.shots_faced}</th>
+                <th scope="col">{t.zone_table_columns.goals_against}</th>
+                <th scope="col">{t.zone_table_columns.save_pct}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(sz as GoalieShotZones).zones.map((z) => (
+                <tr>
+                  <td class="left">{zoneLabel(z.zone, league)}</td>
+                  <td>{z.shots_faced}</td>
+                  <td>{z.goals_against}</td>
+                  <td>{z.save_pct === null ? "—" : formatPercent(z.save_pct)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Fragment>
+    )
+  }
+</section>
+
+<style>
+  .shot-zone-section {
+    margin-top: var(--space-4);
+  }
+  .muted {
+    color: var(--color-text-muted);
+  }
+  .shot-type-heading {
+    font-size: var(--font-size-base);
+    margin: var(--space-4) 0 var(--space-2);
+  }
+  .insight {
+    font-weight: 600;
+    margin: var(--space-3) 0;
+  }
+  .table-scroll {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-sm);
+  }
+  th,
+  td {
+    padding: var(--space-1) var(--space-2);
+    text-align: right;
+    border-bottom: 1px solid var(--color-border);
+  }
+  th.left,
+  td.left {
+    text-align: left;
+  }
+</style>

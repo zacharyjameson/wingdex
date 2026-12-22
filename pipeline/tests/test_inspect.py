@@ -28,6 +28,7 @@ def _stat(
     season_value: float | None = 2.0,
     status: str = "ranked",
     percentile: float | None = 70.0,
+    confidence_tier: str = "established",
     rankable: bool = True,
     comparability: str | None = None,
     caveat: str | None = None,
@@ -65,7 +66,8 @@ def _stat(
         "higher_is_better": higher_is_better,
         "season_value": season_value,
         "status": status,
-        "percentile": percentile if status == "ranked" else None,
+        "percentile": percentile if status in ("ranked", "early_read") else None,
+        "confidence_tier": confidence_tier if rankable else "not_applicable",
         "trend": {
             "rolling_value": rolling_value,
             "season_with_team_value": season_with_team_value,
@@ -115,11 +117,13 @@ def _player_doc(
     stats: list[dict[str, Any]] | None = None,
     style: dict[str, Any] | None = None,
     streaks: dict[str, Any] | None = None,
+    confidence: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     not_applicable_style_entry = {
         "status": "not_applicable",
         "archetype": None,
         "label": None,
+        "confidence_tier": "not_applicable",
         "axes": {"offense": None, "shots": None, "hits": None, "blocks": None},
         "toi_percentile": None,
         "relative_plus_minus_per_60": None,
@@ -186,6 +190,18 @@ def _player_doc(
         "games_played_with_team": games_played_with_team,
         "meets_min_sample": meets_min_sample,
         "min_sample": {"metric": "skater_toi_seconds", "threshold": 9000, "actual": 9000},
+        "confidence": confidence
+        if confidence is not None
+        else {
+            "season": {
+                "tier": "established" if meets_min_sample else "insufficient",
+                "games_played": games_played_with_team,
+            },
+            "last10_style": {
+                "tier": "established" if role == "skater" else "not_applicable",
+                "games_played": games_played_with_team if role == "skater" else 0,
+            },
+        },
         "last10_window": {
             "games_count": games_played_with_team,
             "start_date": "2026-11-01" if games_played_with_team > 0 else None,
@@ -220,6 +236,7 @@ def _player_doc(
             if streaks is not None
             else (ok_streaks_entry if role == "skater" else not_applicable_streaks_entry)
         ),
+        "shot_zones": {"status": "not_available_for_league"},
     }
 
 

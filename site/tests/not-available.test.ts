@@ -16,7 +16,15 @@ import { fileURLToPath } from "node:url";
 
 const SITE_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const distDir = path.join(SITE_ROOT, "dist");
-const NOT_AVAILABLE_TEXT = "not available for the PWHL yet (no ice-time data)";
+// Styling pass v2 copy fix: the old single fallback ("not available for
+// the PWHL yet (no ice-time data)") was wrong once PWHL got real
+// per-game ice time (rate_form/style both true) -- the only remaining
+// gap is the career comparison specifically, so the text now says that,
+// and the last10-scope fallback no longer blames "ice time" at all. See
+// lib/format/form.ts's NOT_AVAILABLE_FALLBACK and style.ts's
+// STATUS_FALLBACK.
+const RATE_FORM_NOT_AVAILABLE_TEXT = "not available for this league yet (no per-game ice-time data)";
+const CAREER_NOT_AVAILABLE_TEXT = "career comparison not available (no prior seasons tracked for this league yet)";
 
 function firstClutchPlayerHtml(): string | null {
   const dir = path.join(distDir, "clutch", "players");
@@ -27,11 +35,11 @@ function firstClutchPlayerHtml(): string | null {
 }
 
 describe("PWHL player page — honest 'not available' states, never a silent gap", () => {
-  it("the Style section is present and says style isn't available for this league", () => {
+  it("the Style section renders real per-player content for PWHL (capabilities.style is true as of Phase C gameshifts), not a league-level not-available state", () => {
     const html = firstClutchPlayerHtml();
     if (!html) return;
     expect(html).toContain("<h2");
-    expect(html).toContain(NOT_AVAILABLE_TEXT);
+    expect(html).not.toContain(RATE_FORM_NOT_AVAILABLE_TEXT);
   });
 
   it("every stat's career comparison says so in plain language", () => {
@@ -40,14 +48,15 @@ describe("PWHL player page — honest 'not available' states, never a silent gap
     expect(html).toContain("career comparison not available for this league yet");
   });
 
-  it("a stat's rate-based last10/season form chip falls back honestly rather than crashing", () => {
+  it("the hero's season-scope headline form chip falls back honestly for a league with no career data, rather than crashing", () => {
     const html = firstClutchPlayerHtml();
     if (!html) return;
-    // Every PWHL stat's rate-based form entries carry status
-    // not_available_for_league with a null label -- resolveFormChip's
-    // STATUS_FALLBACK must have supplied real text, not thrown or left
-    // a gap.
-    expect(html).toContain(NOT_AVAILABLE_TEXT);
+    // capabilities.career is still false for PWHL -- the headline
+    // form's season-scope chip (shown once, in the hero strip) hits
+    // resolveFormChip's career-specific not_available_for_league
+    // fallback; capabilities.rate_form/style are both true now, so the
+    // generic "no per-game ice-time data" fallback is not expected here.
+    expect(html).toContain(CAREER_NOT_AVAILABLE_TEXT);
   });
 });
 
@@ -65,7 +74,7 @@ describe("Clutch (PWHL) home page — not-available cards only for the career-ga
     // Both share the exact not-available-card text (never the generic
     // "no one is flagged right now" empty state, which would wrongly
     // imply these COULD populate later this season).
-    const occurrences = html.split("Not available for the PWHL yet (no ice-time data)").length - 1;
+    const occurrences = html.split("Career comparison not available (no prior seasons tracked for this league yet)").length - 1;
     expect(occurrences).toBe(2);
   });
 
@@ -81,7 +90,7 @@ describe("Clutch (PWHL) home page — not-available cards only for the career-ga
       /<section class="form-list card"[^>]*>\s*<h3[^>]*>Cooling off<\/h3>[\s\S]*?<\/section>/,
     );
     expect(coolingSection).not.toBeNull();
-    expect(coolingSection![0]).not.toContain("Not available for the PWHL yet");
+    expect(coolingSection![0]).not.toContain("Not available for this league yet");
   });
 
   it("Heating up stays a real, normal list (the streak-based path works for every league)", () => {
@@ -94,6 +103,6 @@ describe("Clutch (PWHL) home page — not-available cards only for the career-ga
       /<section class="form-list card"[^>]*>\s*<h3[^>]*>Heating up<\/h3>[\s\S]*?<\/section>/,
     );
     expect(heatingSection).not.toBeNull();
-    expect(heatingSection![0]).not.toContain("Not available for the PWHL yet");
+    expect(heatingSection![0]).not.toContain("Not available for this league yet");
   });
 });

@@ -22,15 +22,23 @@ sorted, floored, and formatted-ready.
   and save percentage (goalies). Read straight from the league-wide peer
   tables, filtered to this team's current roster (every `player_id` with
   an already-written player doc).
-- **Minimum games floor.** Skater leader lists require
+- **Minimum games floor (skaters only).** Skater leader lists require
   `config/leagues.json`'s `team_summary.min_games_played_for_leaders`
   (currently 10, matching the rolling-window size) so a one- or two-game
-  call-up can't top a leaderboard on a tiny sample. The goalie
-  save-percentage list does **not** use this floor -- it uses the
-  existing `min_sample.goalie_shots_against` rule instead, the same one
-  every goalie's own page already enforces (shots against is the actual
-  denominator of the rate being led, same reasoning as everywhere else a
-  goalie is gated on shots rather than games).
+  call-up can't top a leaderboard on a tiny sample.
+- **Goalie save-percentage list has no floor (schema v13, early-read
+  task, 2026-12-22).** Every goalie who has appeared at all shows --
+  save %, GP, shots faced, and GAA, sorted by raw save % -- with a small
+  confidence badge ("Early read (2 GP)", etc., see "Early-read
+  percentiles via statistical shrinkage" below) standing in for the
+  250-shots floor this list used to enforce. A 1-game backup goalie
+  shutting the door for a period is real information a fan watching that
+  game already has; hiding it from the home page just because the
+  season-long rate isn't trustworthy *yet* was throwing away a thing the
+  page could say honestly (show the number, label it clearly as early)
+  instead of not at all. The 250-shots-faced threshold still exists and
+  still matters -- it's now the **established tier** boundary for a
+  goalie's own percentile rank, not a home-page visibility gate.
 - **Form highlights** (heating up / cooling off / standout season vs.
   career / down year vs. career): read straight from each player doc's
   already-computed `headline_form` -- **no new tag, no new threshold**.
@@ -83,16 +91,23 @@ document is.
     every role fairly instead of penalizing low-minutes players or
     over-trusting high-minutes ones at the same game count.
   - **Goalies** need **250 shots faced this season** before save
-    percentage is shown as a ranked comparison. Computed from this
-    season's real league data (all 81 NHL goalies, pulled 2026-12-15):
-    goalies have faced 27.14 shots per start on average this season, so
-    **250 shots-against is roughly equivalent to 9.2 starts**. Shots
-    faced, not a start count, because a relief appearance of one period
-    faces far fewer shots than a full start, and save percentage's
-    actual denominator is shots, not games or starts.
+    percentage is shown at the **established** confidence tier.
+    Computed from this season's real league data (all 81 NHL goalies,
+    pulled 2026-12-15): goalies have faced 27.14 shots per start on
+    average this season, so **250 shots-against is roughly equivalent to
+    9.2 starts**. Shots faced, not a start count, because a relief
+    appearance of one period faces far fewer shots than a full start,
+    and save percentage's actual denominator is shots, not games or
+    starts. Below 250 shots, a goalie now gets an **early-read**
+    percentile (built from statistical shrinkage, not a raw rate) rather
+    than no percentile at all -- see "Early-read percentiles via
+    statistical shrinkage" below.
 
   Both thresholds live in `config/leagues.json` (`min_sample`), not
-  hardcoded in Python, so they can be tuned without a code change.
+  hardcoded in Python, so they can be tuned without a code change. (As
+  of schema v13, they're also the **established**-tier boundary for the
+  confidence-tier system described below -- the same two numbers, one
+  new meaning layered on top.)
 
 - **Per-game headline, per-60 detail (owner-approved 2026-12-17).** Every
   skater's four rate stats (points, shots, hits, blocked shots) now have
@@ -434,14 +449,138 @@ the explanation.
   always oriented the same way regardless** -- higher percentile is
   always better, for every stat, once it's in the player document.
 
-- **Minimum sample / "limited sample" status.** A player below the
-  Phase 1 ice-time (skaters) or shots-against (goalies) threshold never
-  gets a numeric rank for a rankable stat -- the player document reports
-  `"status": "limited_sample"` with `percentile: null` instead. A handful
-  of games is too small a sample to say anything reliable about where a
-  player really stands; showing a precise-looking percentile from 20
-  minutes of ice time would be a false sense of confidence; refusing to
-  rank it and saying so plainly is the honest alternative.
+- **Minimum sample and confidence tiers.** A player's exposure (ice
+  time for a skater, shots faced for a goalie) to a stat determines one
+  of four **confidence tiers**, computed once per player per scope
+  (`metrics/confidence.py`'s `classify_confidence_tier`) and reused for
+  every rankable stat and for style:
+
+  - **`established`** -- at or above the existing Phase 1 threshold
+    (150 min TOI for a skater, 250 shots faced for a goalie). Shown
+    exactly as before this feature existed: the player's own raw season
+    rate, ranked against the position pool's raw rates.
+  - **`settling`** -- at least half the established threshold, but
+    below it.
+  - **`early_read`** -- above a small floor (see below) but below half
+    the established threshold.
+  - **`insufficient`** -- below even that floor (a single shift, a
+    mop-up relief appearance). No percentile at all, same as the old
+    flat `limited_sample` status.
+
+  `settling` and `early_read` are new: a player in either tier now gets
+  a real percentile, built from a **shrunk estimate** instead of his
+  raw rate, rather than nothing. See the next section for what that
+  means and why it's still honest.
+
+- **Early-read percentiles via statistical shrinkage (schema v13,
+  2026-12-22).** The problem with ranking a player on 2 games of data:
+  his raw rate is almost pure noise. A player who scores on his first
+  shift isn't actually a 164-point-pace player; he got a bounce. The
+  textbook fix for "a raw rate measured on too little data" is
+  **shrinkage** -- also called **regression to the mean**: blend the
+  player's own small sample with a sensible prior (here, the position
+  pool's established-tier average) in proportion to how much evidence
+  each side has. A player with almost no ice time ends up looking
+  almost exactly like "an average player at his position," because
+  that's the most honest guess available; as his own sample grows, the
+  blend leans more and more on what he's actually done, until past the
+  established threshold it's just his raw rate again -- no blending at
+  all.
+
+  The formula (`metrics/shrinkage.py`'s `shrink_rate`), in the same
+  units as the stat itself:
+
+  ```
+  shrunk = (observed_events + prior_rate * k) / (exposure + k)
+  ```
+
+  `k` is the prior's weight, expressed in the stat's own denominator
+  units (ice time, games, or shots) -- think of it as "how many minutes/
+  games/shots of *fake* average play the prior is worth." A small `k`
+  lets a player's own results dominate almost immediately; a large `k`
+  keeps him anchored near the position average until he's accumulated a
+  lot of real evidence. **Chosen per-stat** (`config/leagues.json`'s
+  `shrinkage_k`/`shrinkage_k_unit` on each `stat_definition`) so a noisy
+  counting stat shrinks harder than a stable one:
+
+  | Stat (NHL) | `k` | unit | why |
+  |---|---|---|---|
+  | `points_per_60` | 120 | TOI minutes | goals/primary points are rare, bursty events -- shrink hard |
+  | `points_per_game` | 6 | games | same event, game-denominated |
+  | `shots_per_60` | 20 | TOI minutes | a shot attempt is common and fairly stable shift to shift |
+  | `shots_per_game` | 3 | games | |
+  | `hits_per_60` | 40 | TOI minutes | more scorer/style-dependent than shots, shrink a bit harder |
+  | `hits_per_game` | 4 | games | |
+  | `blocked_shots_per_60` | 50 | TOI minutes | noisiest of the four activity stats -- depends heavily on team shot-share that game |
+  | `blocked_shots_per_game` | 5 | games | |
+  | `save_pct` | 150 | shots faced | a goalie's shot-level outcome is close to a coin flip early -- shrink hard, same order of magnitude as the 250-shot established threshold |
+  | `gaa` | 90 | TOI minutes | derived from the same saves/shots process as save_pct, shrunk on the same logic |
+
+  PWHL adds two per-game-only counting stats with their own `k`:
+  `goals_per_game` (8 games) and `assists_per_game` (6 games) -- a goal
+  is rarer and bouncier than a point (which includes assists), so it
+  gets a slightly larger `k` than `points_per_game`.
+
+  **These numbers are a first cut, not owner-locked** -- picked by
+  reasoning about relative event rarity/noisiness, not fit against real
+  variance data (that would need a season's worth of game logs to do
+  properly, out of scope for this pass). `config/leagues.json`'s
+  `early_read` block says so explicitly in its own `_comment`. Treat
+  them the same way as `defensive_black_hole`'s -1.0 ceiling in
+  `config/labels.json` -- reasonable defaults to revisit once there's
+  real data to check them against.
+
+  **The early-read floor and peer pool.** Below `early_read.min_exposure`
+  (300 seconds / 5 minutes of TOI for a skater, 5 shots faced for a
+  goalie, both in `config/leagues.json`) a player gets no percentile at
+  all -- a single shift is excluded not because the *math* would fail
+  (shrinkage is well-defined even at zero exposure -- it just returns
+  the prior rate exactly), but because a result that's 100% "we have no
+  idea, here's the average" isn't worth presenting as "his" number. The
+  **early-read peer pool** a shrunk value is ranked against is built the
+  same way: every peer clearing that same small floor, each peer's own
+  value *also shrunk* -- comparing one early-season player to a pool of
+  honestly-labeled early-season peers, not to the full established pool
+  computed a different way. `settling_exposure_fraction` (0.5) sets the
+  `early_read` / `settling` boundary at half the established threshold;
+  all three numbers are in the same `early_read` config block, with the
+  same "not yet owner-locked" caveat.
+
+  **What never changes:** the prior is always the *established* pool's
+  mean (never a shrunk one, to avoid the prior itself drifting as more
+  early-read players get added), `toi_per_game` is never shrunk (it's a
+  simple average with no "events" to blend, so it stays the plain
+  established-pool comparison at every tier), and -- most importantly --
+  **noise gates on *change* claims are untouched.** A last-10-games
+  trend, a form tag (`on_fire`/`ice_cold`/etc.), and point streaks still
+  require their existing minimum event counts and still say "too few
+  events to call a trend" when underpowered. Shrinkage answers "where
+  does he stand right now" (a *descriptive* question, where "here's our
+  best guess, clearly labeled as a guess" is better than silence); it
+  does not touch "has he changed" (a *comparative* question, where a
+  confident-sounding wrong answer is worse than admitting the data can't
+  support one yet).
+
+  **Style archetypes** (`metrics/style.py`) use the exact same
+  shrunk percentiles against the exact same locked thresholds (70/40/
+  55/40 and the provisional `defensive_black_hole` -1.0 rule) -- not
+  retuned for early reads. A style label can now appear from game 1,
+  always carrying its own confidence badge and, until `established`, a
+  "provisional -- may change as more games are played" note. A player
+  with literally zero TOI/shots still gets `confidence_tier:
+  "insufficient"` and no style label at all -- shrinkage needs *some*
+  exposure to blend with; it isn't a way to invent a read from nothing.
+
+  **Confidence tiers in the data.** Every player document carries a new
+  top-level `confidence` block (`{season: {tier, games_played},
+  last10_style: {tier, games_played}}`), and every `stats[]` entry and
+  both `style.season`/`style.last10` entries carry their own
+  `confidence_tier`. The site shows a small badge ("Early read (2 GP)",
+  "Settling (6 GP)") next to any percentile or style label that isn't
+  `established`, and renders that percentile's bar with a lighter,
+  hatched fill so a shrunk estimate is never visually mistaken for a
+  full-sample one. See `lib/format/confidenceTier.ts` and
+  `config/labels.json`'s `confidence` block for the exact text.
 
 - **Rolling trend and the noise threshold.** The "trend" on each stat
   compares a rolling last-10-games value against the player's
@@ -987,4 +1126,69 @@ the explanation.
   from before a breaking shape change, e.g. the hits/blocked-shots
   split -- see `wingdex_pipeline/schema_version.py` -- is treated
   exactly like a missing file) costs a fetch.
+
+## Shot-location zones (Phase 2, 2026-12-22, NHL only so far)
+
+A skater's page and a goalie's page each show where real shots on the
+ice actually came from -- `metrics/shots.py`, fed by a second live call
+per game (`sources/nhl.py`'s `parse_play_by_play_shots`, one extra
+fetch of the gamecenter play-by-play endpoint; `ingest.py`'s
+`ingest_team_shots`). **Net placement (glove side, blocker side, high,
+low) was explicitly checked and confirmed NOT available from either
+league's public feed** (`docs/DATA-SOURCES.md` 1.10.3/2.12.2) -- this
+site only ever says WHERE ON THE ICE a shot came from, never where it
+was aimed in the net. That's a real limitation of the public data, not
+a corner this project cut.
+
+- **Normalizing coordinates.** Every shot's raw (x, y) location is
+  flipped so the SHOOTER's own team always attacks the same direction
+  (`x_norm`/`y_norm`) -- otherwise a player's second-period shot map
+  would be a mirror image of his first-period one, since NHL teams
+  switch ends between periods. The flip uses the real
+  `homeTeamDefendingSide` field the NHL's own play-by-play reports per
+  period (`docs/DATA-SOURCES.md` 1.10.4) -- not an assumption about
+  which end a team "should" be defending.
+
+- **Zones, not exact coordinates.** `config/leagues.json`'s
+  `shot_zones.zones` carves the offensive zone into named areas (slot,
+  high slot, left/right circle, left/right point, behind the net/low-
+  wide, and a catch-all for everything else), evaluated in order, first
+  match wins. This is a hand-drawn, **PROPOSED, not owner-locked**
+  approximation of real hockey geography, not an official rink diagram
+  -- treat the exact boundaries as a first cut. A zone's shooting
+  percentage (skater) or save percentage (goalie) is a **plain count**
+  straight from real shots -- goals divided by shots that actually
+  reached the goalie (a blocked or missed shot was never a chance to
+  score, so it's excluded from that specific ratio, same convention as
+  every other shooting-percentage number on this site) -- never a rank,
+  percentile, or shrinkage estimate. The existing confidence badge next
+  to a player's other stats still describes his OVERALL sample size;
+  shot zones don't get a separate one.
+
+- **The goalie's one-line read is noise-gated, and team-only.** "Allows
+  goals from the left circle at a higher rate than the team's other
+  goalies this season" only appears when (1) that zone has at least 15
+  shots faced, (2) the goalie's total goals-against this season is at
+  least 3 (a near-zero total can't support any zone claim at all), and
+  (3) his goals-against rate in that zone clears 2.0 standard errors
+  above his OWN team's other goalies' rate in the same zone -- the same
+  2.0-SE noise-gating idea `metrics/trend.py` already uses for a
+  rolling-window trend. **This never compares against the rest of the
+  league** -- the pipeline only ingests the team being followed's own
+  games, so "how every other team's goalies do in the slot" simply
+  isn't data this project has. Below any threshold, the honest read is
+  "not enough shots yet to call a weak zone," never a guessed one.
+
+- **PWHL: not built yet.** `capabilities.shot_location` is `true` for
+  both leagues in config (a placeholder from an earlier phase), but
+  PWHL's play-by-play has its own coordinate-orientation problem --
+  no explicit per-period attacking-direction field exists the way
+  NHL's `homeTeamDefendingSide` does, and an empirical check across
+  every real finished Clutch game this season found the two periods
+  don't reliably alternate direction the way the standard hockey
+  convention would predict (`docs/DATA-SOURCES.md` 2.12.3). Until that
+  per-period orientation logic is built, a PWHL player's page honestly
+  shows "no shot-location data on file yet for this player this
+  season" rather than a silently empty section or (worse) a zone map
+  built on a wrong assumption about which way a team was shooting.
 

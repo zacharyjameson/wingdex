@@ -75,4 +75,44 @@
 // career still false. No FormStatus/StyleStatus/CareerStatus enum
 // change (still just reaching "not_available_for_league" from a
 // different, finer-grained capability check).
-export const SUPPORTED_SCHEMA_VERSION = 11;
+//
+// Bumped to 12 (styling pass v2, skater-leader floor scaling): mirrors
+// pipeline/wingdex_pipeline/schema_version.py's 11 -> 12 bump --
+// team_summary.schema.json gains a new required top-level field,
+// `team_games_played` (types/teamSummary.ts), and
+// `min_games_played_for_leaders` now carries the EFFECTIVE floor
+// actually applied (scaled down early in a season) rather than always
+// echoing config/leagues.json's raw number -- see
+// metrics/team_summary.py's module docstring. player_metrics.schema.json
+// does not change shape for this bump.
+//
+// Bumped to 13 (early-read percentiles via statistical shrinkage,
+// 2026-12-22): mirrors pipeline/wingdex_pipeline/schema_version.py's
+// 12 -> 13 bump -- player_metrics.schema.json gains a required
+// top-level `confidence` field (types/player.ts's Confidence) and a
+// required `confidence_tier` field on both StatEntry and StyleEntry
+// (types/player.ts's ConfidenceTier); StatStatus gains one new value,
+// "early_read". team_summary.schema.json's `leaders.save_pct` changes
+// from an object (`{min_shots_against, entries}`) to a plain
+// GoalieLeaderEntry[] (types/teamSummary.ts), which itself gains
+// `gaa`/`confidence_tier` -- the old shots-against floor no longer
+// hides a low-sample goalie from that list. See
+// lib/format/confidenceTier.ts for the new display helpers and
+// config/labels.json's `confidence` block for the badge text.
+//
+// Bumped to 14 (shot-location zones, 2026-12-22): mirrors
+// pipeline/wingdex_pipeline/schema_version.py's 13 -> 14 bump --
+// player_metrics.schema.json gains a required top-level `shot_zones`
+// field (types/player.ts's ShotZones) -- for a skater, a per-zone
+// shots/goals/shooting_pct/share_of_shots breakdown plus a shot-type
+// split; for a goalie, a per-zone shots-faced/goals-against/save_pct
+// breakdown plus the noise-gated "most goals allowed from X" insight
+// (a zone key and the numbers behind it, not a pre-written sentence --
+// the site composes the sentence from config/labels.json's `shot_zones`
+// info block plus the zone's own `label`, read from
+// data/league_capabilities.json's per-league `shot_zones.zones`, same
+// pattern every other config-driven label already uses). `status` is
+// `"not_available_for_league"` (capabilities.shot_location false),
+// `"no_shots_recorded"` (true, but nothing ingested yet for this
+// team/player -- PWHL, this round), or `"ok"`.
+export const SUPPORTED_SCHEMA_VERSION = 14;

@@ -65,6 +65,27 @@ def min_sample(league: str) -> dict[str, Any]:
     return league_entry(league)["min_sample"]
 
 
+def early_read_config(league: str) -> dict[str, Any]:
+    """This league's `early_read` block (`config/leagues.json`): the
+    small exposure floor below which a rankable stat shows no
+    percentile at all, and the fraction of the role's established
+    threshold that separates the "early_read" confidence tier from
+    "settling" -- see `metrics/confidence.py`. PROPOSED, not yet
+    owner-locked against real data (see that key's own `_comment`).
+    """
+    return league_entry(league)["early_read"]
+
+
+def shot_zones_config(league: str) -> dict[str, Any]:
+    """This league's `shot_zones` block (`config/leagues.json`): the
+    ordered zone map (first match wins) and the goalie zone-insight
+    noise gate -- see `metrics/shots.py`. PROPOSED, not yet
+    owner-locked against real data (see that key's own
+    `coordinate_system_note`).
+    """
+    return league_entry(league)["shot_zones"]
+
+
 def capabilities(league: str) -> dict[str, bool]:
     return league_entry(league)["capabilities"]
 

@@ -6,7 +6,7 @@
   "type": "object",
   "required": [
     "schema_version", "league", "team", "season", "data_source", "generated_at",
-    "min_games_played_for_leaders", "leaders", "form", "active_point_streaks"
+    "min_games_played_for_leaders", "team_games_played", "leaders", "form", "active_point_streaks"
   ],
   "additionalProperties": false,
   "properties": {
@@ -23,7 +23,12 @@
     "min_games_played_for_leaders": {
       "type": ["integer", "null"],
       "minimum": 0,
-      "description": "Echo of config/leagues.json's team_summary.min_games_played_for_leaders -- applies to every skater leader list below (points/goals/assists/ice_time/hits), NOT to save_pct (which uses its own existing shots-against floor instead -- see that list's own min_shots_against field)."
+      "description": "The EFFECTIVE floor actually applied to the skater leader lists below (points/goals/assists/ice_time/hits), NOT to save_pct (which has no games-played floor at all as of 2026-12-22 -- every goalie who has appeared shows, with a confidence_tier badge instead of a hard cutoff). Equal to config/leagues.json's team_summary.min_games_played_for_leaders once the team has played at least that many games; scaled down to team_games_played (below) early in a season so the full-season-sized configured floor can't exceed how many games the team has even played yet."
+    },
+    "team_games_played": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many games this team has itself played (ingested) so far this season -- the denominator used to scale min_games_played_for_leaders down early in a season, and shown on the home page as a 'Based on N games' note next to the Leaders header."
     },
     "leaders": {
       "type": "object",
@@ -47,21 +52,9 @@
           "items": { "$ref": "#/$defs/hits_leader_entry" }
         },
         "save_pct": {
-          "type": "object",
-          "required": ["min_shots_against", "entries"],
-          "additionalProperties": false,
-          "description": "A different shape from the other five lists (object, not a bare array) because its qualifying floor is a different number (min_shots_against, not min_games_played_for_leaders) and the site needs to know which one applied to show the right caveat.",
-          "properties": {
-            "min_shots_against": {
-              "type": ["integer", "null"],
-              "description": "Echo of config/leagues.json's min_sample.goalie_shots_against -- the EXISTING rule (same one every goalie page already uses), not a new floor invented for this list."
-            },
-            "entries": {
-              "type": "array",
-              "maxItems": 5,
-              "items": { "$ref": "#/$defs/goalie_leader_entry" }
-            }
-          }
+          "type": "array",
+          "description": "Every goalie who has appeared for this team this season (games_played >= 1) -- the old shots-against floor (min_sample.goalie_shots_against) was REMOVED here 2026-12-22 (it still gates a goalie's own page percentile, just not this list): a backup netminder's two relief appearances are worth showing, with an honest confidence_tier badge, rather than hiding entirely. Not capped at 5 (unlike the other five lists) -- an NHL/PWHL roster only ever carries 2-3 goalies, so there's no real leaderboard to truncate. Sorted by save_pct (value) descending, same as before.",
+          "items": { "$ref": "#/$defs/goalie_leader_entry" }
         }
       }
     },
@@ -112,7 +105,7 @@
     },
     "goalie_leader_entry": {
       "type": "object",
-      "required": ["player_id", "name", "position", "value", "games_played", "shots_against"],
+      "required": ["player_id", "name", "position", "value", "games_played", "shots_against", "gaa", "confidence_tier"],
       "additionalProperties": false,
       "properties": {
         "player_id": { "type": "integer" },
@@ -120,7 +113,13 @@
         "position": { "type": "string", "minLength": 1 },
         "value": { "type": "number", "description": "Save percentage (0-1) -- the list is sorted on this." },
         "games_played": { "type": "integer", "minimum": 0 },
-        "shots_against": { "type": "integer", "minimum": 0 }
+        "shots_against": { "type": "integer", "minimum": 0 },
+        "gaa": { "type": ["number", "null"], "description": "Goals-against average -- ratio of sums over the season, same computation as this goalie's own player page." },
+        "confidence_tier": {
+          "type": "string",
+          "enum": ["established", "settling", "early_read", "insufficient"],
+          "description": "This goalie's own confidence.season.tier (metrics/confidence.py), echoed from his player doc -- lets the home page show a small-sample badge below 'established' instead of hiding the row outright (the old min_shots_against floor did the hiding; this list no longer does)."
+        }
       }
     },
     "form_entry": {

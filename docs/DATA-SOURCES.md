@@ -619,6 +619,116 @@ also asserts the career checks' response actually matches the requested
 `playerId` (`check_player_id_match`) — the real risk this shape
 introduced that a playerId-filtered query never had.
 
+### 1.10 Phase D probe, 2026-12-22 — shift charts, shot-event detail, and net placement (shot location/deployment task)
+
+**1.10.1 Shift chart endpoint: real, public, free, and accurate — but published on a lag.**
+`GET https://api.nhle.com/stats/rest/en/shiftcharts?cayenneExp=gameId=<id>`
+(no key/auth) returns one row per shift:
+
+```json
+{
+  "id": 16919270, "gameId": 2026020367, "playerId": 8475151,
+  "firstName": "Kyle", "lastName": "Palmieri", "teamAbbrev": "NYI",
+  "teamId": 2, "period": 1, "shiftNumber": 1,
+  "startTime": "00:43", "endTime": "01:34", "duration": "00:51",
+  "typeCode": 517, "detailCode": 0,
+  "eventDescription": null, "eventDetails": null
+}
+```
+
+- **Goalies are included** (confirmed: a goalie's shifts are one row per
+  period at the full period length, e.g. `"duration": "20:00"`, unless
+  pulled).
+- **`typeCode` is not exclusively "shift."** `517` is a real shift row.
+  `505` rows are **goal markers interleaved into the same feed**
+  (`duration: null`, `shiftNumber: 0`, `eventDescription`/`eventDetails`
+  carrying the scorer/assists, matching play-by-play's own `505` =
+  `goal` `typeCode`). **Any TOI/overlap computation must filter to
+  `typeCode == 517`** — a `505` row has no duration so it's harmless to
+  a naive sum, but it is not a shift and must not be treated as one
+  (e.g. if ever counting shifts-per-game).
+- **Reconciliation: exact, to the second.** Summed `517`-row durations
+  for every Detroit skater **and the starting goalie** in game
+  2026020367 (Nov 21 vs. NYI, chosen because it has shift data — see
+  1.10.2) matched that game's already-ingested boxscore `toi_seconds`
+  exactly (e.g. A. Copp 1211s/1211s, L. Raymond 1131s/1131s, J. Gibson
+  [goalie] 3467s/3467s — 0 second diff on every player checked, skaters
+  and goalie alike). High confidence in this endpoint's correctness.
+- **Verified against real penalty events, not assumed:** `situationCode`
+  on each play-by-play event (1.4) is a 4-digit string —
+  `[awayGoalieInNet, awaySkaterCount, homeSkaterCount, homeGoalieInNet]`
+  — confirmed by checking the code immediately after real penalty calls:
+  a penalty on the away team (FLA) flips the next faceoff's code to
+  `1451` (away 4 skaters, home 5 — home power play); a penalty on the
+  home team (DET) flips it to `1541` (home 4, away 5). This is a
+  simpler, authoritative alternative to deriving EV/PP/PK purely from
+  shift-count overlap for Phase 3 — plan to use `situationCode` as the
+  primary strength-state signal per shot/event and shift-derived
+  skater-on-ice counts as the independent cross-check the task asked
+  for, not the only source.
+
+**1.10.2 The lag is the real finding: roughly 3-4+ weeks, not days.**
+Checked across Detroit's 2026-27 season (all via the same endpoint,
+`cayenneExp=gameId=<id>`, one call each):
+
+| Game date | Game ID | Shift rows |
+|---|---|---|
+| 2026-10-02 | 2026020017 | 803 (present) |
+| 2026-11-04 (SEA@CGY, non-DET sanity check) | 2026020250 | 764 (present) |
+| 2026-11-21 | 2026020367 | 797 (present) |
+| 2026-11-28 | 2026020417 | **0 (absent)** |
+| 2026-12-03 | 2026020450 | **0 (absent)** |
+| 2026-12-09 | 2026020496 | **0 (absent)** |
+| 2026-12-11 | 2026020510 | **0 (absent)** |
+| 2026-12-12 (the game play-by-play/boxscore were probed against in 1.2-1.4) | 2026020521 | **0 (absent)** |
+| 2019-10-02 (historical sanity check) | 2019020001 | 837 (present) |
+
+The cutover sits between Nov 21 and Nov 28 relative to "today" (2026-12-22)
+— roughly a **3-4 week publication lag**, not a same-day or next-day
+availability like boxscore/play-by-play. **This matters a lot for Phase
+3:** a nightly pipeline can backfill shift/deployment data for games
+from a month ago, but **cannot** compute "current lines" for last
+night's game, or even last week's. Any deployment/lines feature for the
+NHL side will always be showing a roughly-month-old picture for the most
+recent stretch of the season — this needs to be stated plainly on the
+site (see Phase 3 scoping decision), not presented as "tonight's lines."
+Historical (6+ year old) and mid-season (this season, but more than
+~4 weeks old) games are unaffected.
+
+**1.10.3 Net placement (shot location *within the goal*, e.g.
+glove/blocker/high/low): confirmed NOT available.** Every key observed
+across every `shot-on-goal`/`goal`/`missed-shot`/`blocked-shot` event in
+the probed game's play-by-play (1.4): `xCoord`, `yCoord`, `zoneCode`,
+`shotType`, `shootingPlayerId`/`scoringPlayerId`, `goalieInNetId`,
+`eventOwnerTeamId`, `assist1PlayerId`/`assist2PlayerId`, `awaySOG`/
+`homeSOG`, `awayScore`/`homeScore`, `blockingPlayerId`, `reason` (for a
+missed shot, e.g. "wide"), plus highlight-clip URLs. **No field anywhere
+describes where in the net a shot was placed or where a goalie's
+weakness lies** — `xCoord`/`yCoord` are ice-rink location (where the
+shot was *taken from*), never net-relative. A glove-side/high-low
+goalie weakness report is **not buildable from this feed** — see the
+Phase 1 report for what this means for that specific owner goal.
+
+**1.10.4 Coordinate normalization is straightforward for the NHL.**
+Unlike PWHL (2.12), every play-by-play event carries an explicit
+`homeTeamDefendingSide` field (`"left"`/`"right"`), confirmed to
+alternate cleanly by period in the probed game (`right, left, right,
+left, right` for periods 1-5, the 5th being the shootout). Normalizing a
+shot to "every team attacks the same direction" is a direct lookup, no
+inference needed: home's attacking side is the opposite of
+`homeTeamDefendingSide`; away's is the same as it; flip `(x, y)` to
+`(-x, -y)` (a 180° rotation, the standard convention — point-symmetric
+about center ice, not a left/right mirror) for whichever team is
+attacking the "left" end that period.
+
+**Calls used this probe: 12 of the 12 NHL budget** (6 to the shiftcharts
+endpoint across different games to find the lag boundary, 1 historical
+sanity check, 1 to re-derive game 2026020250's date, 1 to fetch+save the
+full shift-chart payload used for the reconciliation above — the
+`game-pbp.json`/`game-boxscore.json` reads for 1.10.1/1.10.3/1.10.4 were
+served entirely from the Phase 0 probe's cached raw responses in
+`.cache/`, zero additional calls).
+
 ---
 
 ## 2. PWHL / HockeyTech (LeagueStat) feed
@@ -1176,6 +1286,77 @@ found no new discrepancies:
   report the real tiny number, don't guess or round up" approach
   handles a genuine edge case, not just a hypothetical one.
 
+### 2.12 Phase D probe, 2026-12-22 — shot-event detail, net placement, and coordinate orientation (shot location/deployment task)
+
+Re-read the already-cached `pxpverbose` response for game 373 (2.5, zero
+new calls) plus two newly-fetched games — 370, 386, both real Detroit
+Clutch games already in local history — for shot x/y, net placement,
+and whether `x_location` is normalized across periods/teams. 2 of the
+6-call PWHL budget used; 4 unused.
+
+**2.12.1 Shot/goal/block event shape, fully observed.** Every
+`shot`/`goal`/`blocked_shot` event carries: `x_location`, `y_location`
+(ice coordinates — larger integer scale than NHL's, this feed's rink
+spans roughly 0-570 on x and 0-290 on y, not ±100/±42), `shot_type` +
+`shot_type_description`, `quality` + `shot_quality_description` (e.g.
+"Quality on net" / "Non quality blocked" / "Quality goal" — a
+shot-quality label PWHL's feed has that NHL's doesn't, not shot
+*location in the net*, see 2.12.2), `player_id`/`player` (shooter,
+full name+team), `goalie_id`/`goalie` (full name+team), and for a
+`blocked_shot`, `blocker_player_id`/`blocker`. Clean, well-identified,
+no gaps.
+
+**2.12.2 Net placement: confirmed NOT available, same conclusion as
+NHL (1.10.3).** No field in any observed shot/goal/block event
+describes *where in the net* a shot was placed — `x_location`/
+`y_location` are ice-rink position (where the shot was taken from),
+`quality`/`shot_quality_description` is a shot-danger label, not a net
+coordinate. A glove-side/high-low goalie weakness report is not
+buildable from this feed either.
+
+**2.12.3 Coordinate orientation: solid for periods 1-2, genuinely
+unreliable for period 3+ in some games — this is the headline finding
+of this probe.** Unlike NHL, this feed has **no field stating which
+end either team defends** — orientation has to be inferred from the
+data itself. Checked three real games (373, 370, 386) by period and
+home/away:
+
+| Game | Per 1 home avg x | Per 2 home avg x | Per 3 home avg x | Per 4/OT home avg x | Away avg x (same periods) |
+|---|---|---|---|---|---|
+| 373 | 110.6 | 114.1 | **478.1** | — | ~455-490 throughout |
+| 370 | 136.5 | 177.9 | 152.5 | 72.7 | ~478-524 throughout |
+| 386 | 104.6 | 96.6 | **372.5** | — | ~448-503 throughout |
+
+In periods 1-2, home and away cluster on clearly opposite sides of the
+rink in all three games (home low-x, away high-x) — a reliable split.
+**In period 3, two of the three games (373, 386) show home's shots
+shifting sharply toward away's side** (373 nearly converges completely;
+386 partially), while **game 370 shows no shift at all**, even into a
+4th (OT) period. Cross-checked against **goal locations specifically**
+(sparser but unambiguous — a goal is, almost definitionally, right at
+the net it was scored in): in game 373, the home team's two period-3
+goals are at x≈511-518, a real jump from its period-1 goal at x=45 —
+**this is a genuine end switch, not sampling noise**. In game 386 the
+single period-3 home goal (x=39) stayed on the *low* side, contradicting
+that game's period-3 shot-average shift — meaning the average was
+likely skewed by a handful of long defensive-zone shots/blocks, not a
+real end switch for that game. Game 370's goals confirm no switch at
+all in that game, consistent with its shot averages.
+
+**Conclusion: there's no fixed alternating-period rule here (unlike
+NHL's explicit field) — some games switch ends partway through, some
+don't, and it isn't reliably detectable from period number alone.**
+Treat PWHL coordinate normalization as **lower-confidence than NHL's**.
+The honest approach for Phase 2 (if shot charts are built for PWHL) is
+a **per-game, per-period empirical derivation** — primarily from that
+period's goal locations when any exist (unambiguous), falling back to
+each team's own median shot x for periods with no goal, and explicitly
+flagging (not silently guessing) any period where the two teams'
+distributions don't clearly separate. This is more engineering effort
+than a hardcoded flip rule and will still carry real uncertainty for
+some games/periods — see the Phase 1 report for the scoping
+implication.
+
 ---
 
 ## 3. Direct comparison: what each league actually gives us
@@ -1193,7 +1374,10 @@ found no new discrepancies:
 | Faceoff % | yes | yes |
 | **Time on ice (per game)** | **yes** | **yes, as of 2026-12-22 (2.11.1/2.11.5)** — a separate `gameshifts` fetch, not the box score |
 | TOI (season aggregate) | yes | yes |
-| Shot location (x/y) | yes (play-by-play) | yes (play-by-play) |
+| Shot location (x/y, ice position) | yes (play-by-play) | yes (play-by-play) |
+| Shot placement *in the net* (glove/blocker/high/low) | **no** (1.10.3) | **no** (2.12.2) |
+| Shift-by-shift ice time (for deployment/overlap) | yes, but ~3-4+ week publication lag (1.10.1/1.10.2) | yes, same-day (already ingested, `gameshifts`) |
+| Explicit per-period attacking-direction field | yes (`homeTeamDefendingSide`, 1.10.4) | **no** — must be inferred per game/period, unreliable in some games' 3rd periods (2.12.3) |
 
 **Superseded 2026-12-22 (Phase C, 2.11):** the "PWHL skaters have no
 per-game TOI" row above was true when this table was written (Phase 0)
@@ -1205,10 +1389,30 @@ capabilities (`config/leagues.json`'s `pwhl.capabilities.rate_form`/
 genuine gaps (no endpoint found for the former; a `seasonstats`
 endpoint exists for the latter, see 2.11.3/2.11.4, just not built yet).
 
+**Superseded 2026-12-22 (Phase D, 1.10/2.12):** net placement in the
+goal, for either league, is now a confirmed **no**, not an open
+question — see the Phase 1 probe report for what this means for the
+owner's glove-side/high-low goalie-weakness goal. NHL shift data is
+real and accurate but lags ~3-4+ weeks behind the current date, a
+material constraint on any "current lines" feature. PWHL's `gameshifts`
+has no such lag (same-day) but its shot coordinates need a per-game
+empirical direction derivation rather than NHL's explicit field, and
+that derivation is less than fully reliable for some games' 3rd
+periods.
+
 ---
 
 ## 4. Rate-limiting / politeness notes
 
+- **Phase D probe, 2026-12-22:** 12 of a 12-call NHL budget, all to
+  `api.nhle.com/stats/rest/en/shiftcharts` across 9 different game IDs
+  (1 req/sec via `http.py`'s `RateLimitedSession`, honest `USER_AGENT`);
+  2 of a 6-call PWHL budget, to `?feed=gc&tab=pxpverbose` for 2 new
+  Detroit games. No 429s/5xx. The NHL play-by-play/boxscore detail work
+  (1.10.1/1.10.3/1.10.4) and the PWHL game-373 shot detail (2.12.1/
+  2.12.2) re-read already-cached raw responses from the Phase 0 probe
+  (`.cache/game-pbp.json`, `.cache/game-boxscore.json`,
+  `.cache/pwhl-game373-pxp.json`) — zero additional calls for those.
 - Every request in this probe used `User-Agent: wingdex-fan-analytics/0.1
   (+https://github.com/; contact: repo-owner)` (replace with the real repo
   URL once public) and was spaced at least 1 second apart.
@@ -1223,3 +1427,37 @@ endpoint exists for the latter, see 2.11.3/2.11.4, just not built yet).
 - PWHL responses are JSONP-style (leading `(`, trailing `)`) on every
   endpoint we tried — always strip before parsing, every call, not just
   some.
+- **Phase D follow-up probe, 2026-12-22 (owner-authorized, separate
+  from the budget above):** 2 of an authorized 4-call NHL budget, to
+  `nhl.com/scores/htmlreports/<season>/{TH,TV}<gameId>.HTM` for game
+  2026020417 (Nov 28) — see 1.10.2 for the shift-chart lag this was
+  probing a fallback for. Plain GETs, honest `USER_AGENT`, no browser
+  headers; both returned 200 OK, no block/403/captcha. Confirmed the
+  real, public, no-auth HTML shift reports parse cleanly and reconcile
+  exactly to this game's already-ingested boxscore TOI (Ben Chiarot:
+  28 shifts, 1478s both ways) — a viable NHL shift-data fallback for
+  games the primary `shiftcharts` API hasn't published yet, **not yet
+  wired into the pipeline** (Phase 3, linemates/deployment, is not
+  built this round — see docs/METRICS.md's "Shot-location zones"
+  section for what WAS built, Phase 2 only).
+- Also 2 of the original 6-call PWHL budget (games 370/386's
+  `pxpverbose`), used for the goal-anchored/shot-median coordinate-
+  orientation re-analysis (2.12.3) requested as a specific follow-up —
+  bringing the PWHL probe total to 4 of 6 authorized calls, still
+  under budget.
+- **Phase 2 implementation (shot-location zones), 2026-12-22,
+  owner-authorized live backfill:** ~38 live calls to
+  `api-web.nhle.com/v1/gamecenter/<id>/play-by-play` — 1 schedule call,
+  2 new-game boxscore calls (2 real games had finished since the Phase
+  0/D probes), 36 play-by-play calls (one per finished DET game,
+  idempotent per `ingest_team_shots`'s own on-disk check), plus a
+  handful of league-wide peer-table refresh calls. Well inside the
+  80-call NHL backfill budget authorized for this task. Career-baseline
+  refetches for 30 players were attempted and failed (non-blocking,
+  see `metrics/career.py`) only because the live run's own
+  `--max-calls` cap was hit before reaching them — not a sign of a
+  broken endpoint; the existing real baseline files were untouched on
+  disk and recovered with zero further live calls via `wingdex-pipeline
+  migrate-career-baselines` (pure offline `schema_version` bookkeeping,
+  13→14 bridge) followed by an offline recompute of player
+  metrics/team summary.

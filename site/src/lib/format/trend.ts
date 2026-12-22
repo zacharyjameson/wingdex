@@ -27,3 +27,17 @@ export function resolveTrendText(trend: TrendEntry): string {
       return "trend unavailable.";
   }
 }
+
+/** A short arrow glyph for the compact stats table's trend column --
+ * "↑"/"↓" only when `status === "ok"` and a real up/down direction
+ * cleared the noise threshold; empty string for "no_clear_change" or
+ * any non-ok status (those already get a full plain-language phrase
+ * from resolveTrendText, e.g. "not enough games yet," which reads fine
+ * on its own with no arrow). Color is never the only signal here either
+ * -- the arrow is always paired with that same text, never shown alone. */
+export function trendArrow(trend: TrendEntry): string {
+  if (trend.status !== "ok") return "";
+  if (trend.direction === "up") return "↑";
+  if (trend.direction === "down") return "↓";
+  return "";
+}

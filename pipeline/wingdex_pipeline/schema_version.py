@@ -168,8 +168,63 @@ read; `ingest.py`'s own `enrich_pwhl_games_with_shifts` rewrites every
 PWHL game file it touches (merging in the new fields) regardless of
 whether shifts were already attempted, the first time `run` executes
 after this change -- see that function's own docstring.
+
+Bumped again (styling pass v2, skater-leader floor scaling): `team_summary.
+schema.json` gains a new required top-level field, `team_games_played`
+(the team's own ingested game count), and `min_games_played_for_leaders`
+now carries the EFFECTIVE floor actually applied (`min(configured_floor,
+team_games_played)`) rather than always echoing config/leagues.json's
+raw, full-season-sized number verbatim -- see metrics/team_summary.py's
+module docstring, "Skater leader floor, scaled early in a season." Fixes
+a real bug: PWHL's configured floor (4 games) could exceed the Clutch's
+actual games played early this season, silently emptying every skater
+leader list even though every active player had played every game so
+far. `team_summary.py` fully rewrites this document every run (same as
+every other bump's reasoning above), so no migration is needed; this is
+pure schema_version bookkeeping for `career_baseline.schema.json`, which
+doesn't carry either field.
+
+Bumped again (early-read percentiles via shrinkage, 2026-12-22 -- see
+`metrics/shrinkage.py`/`metrics/confidence.py`): `player_metrics.
+schema.json` gains a new required top-level `confidence` field
+(`{season, last10_style}`, each `{tier, games_played}` -- see
+`metrics/confidence.py`'s `classify_confidence_tier`) and a new
+required `confidence_tier` field on both `stat_entry` and
+`style_entry`; `stat_entry.status` gains one new enum value,
+`"early_read"`, and `style_entry.status`'s existing
+`"insufficient_games"`/`"insufficient_window_toi"` values now mean
+something narrower than before (see that enum's own description) --
+below the small early-read floor, not below a full rolling window.
+`team_summary.schema.json`'s `leaders.save_pct` changes shape, from an
+object (`{min_shots_against, entries}`) to a plain array of
+`goalie_leader_entry` (which itself gains `gaa`/`confidence_tier`) --
+the old shots-against floor no longer hides a low-sample goalie from
+this list. Both documents are fully rewritten every run (same
+reasoning as every bump above), so no migration is needed for either;
+this is pure schema_version bookkeeping for `career_baseline.
+schema.json`, which carries neither field -- same situation the
+8->9/9->10/11->12 bumps were in (see `migrations.py`'s
+`migrate_any_role_baseline_v12_to_v13`).
+
+Bumped again (shot-location zones, 2026-12-22 -- see `metrics/
+shots.py` and `sources/nhl.py`'s `parse_play_by_play_shots`/
+`normalize_shot_coords`): `player_metrics.schema.json` gains a new
+required top-level `shot_zones` field -- for a skater, a per-zone
+shots/goals/shooting_pct/share_of_shots breakdown plus a shot-type
+split; for a goalie, a per-zone shots-faced/goals-against/save_pct
+breakdown plus the noise-gated "most goals allowed from X" insight
+(zone key and numbers only, no pre-written sentence -- the site
+composes the sentence from config/labels.json plus the zone's own
+`label` in data/league_capabilities.json). `status` is
+`"not_available_for_league"` when `capabilities.shot_location` is
+False, `"no_shots_recorded"` when it's True but this team/player has
+no shots on file yet (shots ingestion is NHL-only so far -- see Open
+items), or `"ok"`. `player_metrics.py` is fully rewritten every run
+(same reasoning as every bump above), so no migration is needed; this
+is pure schema_version bookkeeping for `career_baseline.schema.json`,
+which carries neither field -- same situation every bump above was in.
 """
 
 from __future__ import annotations
 
-CURRENT_SCHEMA_VERSION = 11
+CURRENT_SCHEMA_VERSION = 14

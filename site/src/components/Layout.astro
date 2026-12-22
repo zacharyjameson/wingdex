@@ -54,7 +54,7 @@ const csp = [
       content={`${SITE_NAME}: ${SITE_TAGLINE} -- an unaffiliated fan analytics site for the Detroit Red Wings (NHL) and Detroit Clutch (PWHL).`}
     />
   </head>
-  <body>
+  <body class={`league-${league}`}>
     {/*
       Real accessibility skip link, not a cosmetic one: the target
       (<main id="main" tabindex="-1">) is focusable via tabindex="-1" so

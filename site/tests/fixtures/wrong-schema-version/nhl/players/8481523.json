@@ -120,7 +120,8 @@
         "career_value": 1.629,
         "season_value_for_comparison": 0.0,
         "prior_games": 306
-      }
+      },
+      "confidence_tier": "established"
     },
     {
       "key": "shots_per_60",
@@ -163,7 +164,8 @@
         "career_value": 5.799,
         "season_value_for_comparison": 0.0,
         "prior_games": 306
-      }
+      },
+      "confidence_tier": "established"
     },
     {
       "key": "hits_per_60",
@@ -206,7 +208,8 @@
         "career_value": 3.57,
         "season_value_for_comparison": 9.651,
         "prior_games": 306
-      }
+      },
+      "confidence_tier": "established"
     },
     {
       "key": "blocked_shots_per_60",
@@ -249,7 +252,8 @@
         "career_value": 2.193,
         "season_value_for_comparison": 9.651,
         "prior_games": 306
-      }
+      },
+      "confidence_tier": "established"
     },
     {
       "key": "giveaway_takeaway_diff",
@@ -292,7 +296,8 @@
         "career_value": null,
         "season_value_for_comparison": -1,
         "prior_games": 306
-      }
+      },
+      "confidence_tier": "not_applicable"
     }
   ],
   "style": {
@@ -307,7 +312,8 @@
         "blocks": 83.3
       },
       "toi_percentile": 16.7,
-      "relative_plus_minus_per_60": null
+      "relative_plus_minus_per_60": null,
+      "confidence_tier": "established"
     },
     "last10": {
       "status": "insufficient_games",
@@ -320,7 +326,8 @@
         "blocks": 100.0
       },
       "toi_percentile": 33.3,
-      "relative_plus_minus_per_60": null
+      "relative_plus_minus_per_60": null,
+      "confidence_tier": "insufficient"
     }
   },
   "headline_form": {
@@ -356,5 +363,22 @@
     "current_pointless_streak": {
       "games": 0
     }
+  },
+  "confidence": {
+    "season": {
+      "tier": "established",
+      "games_played": 1
+    },
+    "last10_style": {
+      "tier": "insufficient",
+      "games_played": 1
+    }
+  },
+  "shot_zones": {
+    "status": "not_available_for_league",
+    "total_shots": 0,
+    "zones": [],
+    "shot_type_split": [],
+    "shots": []
   }
 }

@@ -7,6 +7,31 @@
 export type PositionGroup = "forward" | "defense" | "goalie";
 export type Role = "skater" | "goalie";
 
+// Early-read percentiles via statistical shrinkage (schema v13, see
+// pipeline/wingdex_pipeline/metrics/confidence.py). "established" is
+// the pre-shrinkage behavior, unchanged: a full-sample percentile/style
+// computed from the raw value. "settling"/"early_read" mean the number
+// is built from a blend of this player's own small sample and his
+// position's average (shrinkage), weighted more toward the average the
+// smaller the sample -- shown so a reader can tell how much to trust
+// it, not hidden. "insufficient" means not even an early read is shown
+// (StatStatus "limited_sample" / StyleStatus "insufficient_window_toi").
+// "not_applicable" appears only on a StyleEntry for a role/league that
+// never gets a style read at all (a goalie, or a league without
+// capabilities.style). See config/labels.json's `confidence` block for
+// display text.
+export type ConfidenceTier = "established" | "settling" | "early_read" | "insufficient" | "not_applicable";
+
+export interface ConfidenceScope {
+  tier: ConfidenceTier;
+  games_played: number;
+}
+
+export interface Confidence {
+  season: ConfidenceScope;
+  last10_style: ConfidenceScope;
+}
+
 export type FormStatus =
   | "ok"
   | "insufficient_games"
@@ -76,6 +101,7 @@ export interface StyleEntry {
   status: StyleStatus;
   archetype: StyleArchetype;
   label: string | null;
+  confidence_tier: ConfidenceTier;
   axes: StyleAxes;
   toi_percentile: number | null;
   relative_plus_minus_per_60: number | null;
@@ -125,7 +151,12 @@ export interface CareerEntry {
 }
 
 export type StatCategory = "production" | "activity" | "puck_management" | "goaltending" | "efficiency";
-export type StatStatus = "ranked" | "limited_sample" | "unranked" | "no_data";
+// "early_read" (schema v13): confidence_tier is "settling" or
+// "early_read" -- percentile comes from a shrunk estimate (see
+// ConfidenceTier above) rather than the raw value. "ranked" now means
+// specifically confidence_tier "established", not merely "above some
+// sample bar" -- see pipeline/wingdex_pipeline/metrics/player_metrics.py.
+export type StatStatus = "ranked" | "early_read" | "limited_sample" | "unranked" | "no_data";
 
 export interface StatEntry {
   key: string;
@@ -138,6 +169,7 @@ export interface StatEntry {
   season_value: number | null;
   status: StatStatus;
   percentile: number | null;
+  confidence_tier: ConfidenceTier;
   trend: TrendEntry;
   form: { last10: FormEntry; season: FormEntry };
   career: CareerEntry;
@@ -250,6 +282,74 @@ export interface Streaks {
   current_pointless_streak: CurrentPointlessStreak | null;
 }
 
+// Shot-location zones (Phase 2, 2026-12-22, see
+// pipeline/wingdex_pipeline/metrics/shots.py). "not_available_for_league"
+// when capabilities.shot_location is false; "no_shots_recorded" when
+// it's true but nothing has been ingested yet for this team/player
+// (PWHL, this round); "ok" otherwise. A zone's `label` is NOT carried
+// here -- look it up from the league's own `shot_zones.zones` in
+// data/league_capabilities.json by `zone` key, same pattern every other
+// config-driven label already uses (e.g. config/labels.json's
+// `positions` section for position codes).
+export type ShotZonesStatus = "ok" | "not_available_for_league" | "no_shots_recorded";
+
+export interface SkaterShotZoneCount {
+  zone: string;
+  shots: number;
+  goals: number;
+  shooting_pct: number | null;
+  share_of_shots: number;
+}
+
+export interface ShotTypeSplitEntry {
+  shot_type: string;
+  attempts: number;
+  share: number | null;
+}
+
+export interface GoalieShotZoneCount {
+  zone: string;
+  shots_faced: number;
+  goals_against: number;
+  save_pct: number | null;
+}
+
+export type GoalieZoneInsightStatus = "ok" | "too_few_shots_to_call" | "not_available_for_league";
+
+export interface GoalieZoneInsight {
+  status: GoalieZoneInsightStatus;
+  zone: string | null;
+  goals_against: number | null;
+  shots_faced: number | null;
+  team_other_goalies_rate: number | null;
+}
+
+export interface RawShotDot {
+  x_norm: number;
+  y_norm: number;
+  outcome: "goal" | "save" | "miss" | "block";
+}
+
+export interface SkaterShotZones {
+  status: ShotZonesStatus;
+  total_shots: number;
+  zones: SkaterShotZoneCount[];
+  shot_type_split: ShotTypeSplitEntry[];
+  shots: RawShotDot[];
+}
+
+export interface GoalieShotZones {
+  status: ShotZonesStatus;
+  total_shots_faced: number;
+  zones: GoalieShotZoneCount[];
+  insight: GoalieZoneInsight;
+}
+
+// A player doc's shot_zones is one or the other shape depending on
+// `role` -- the pipeline never emits both sets of keys on one document
+// (see metrics/player_metrics.py's _skater_shot_zones/_goalie_shot_zones).
+export type ShotZones = SkaterShotZones | GoalieShotZones;
+
 export interface PlayerDoc {
   schema_version: number;
   league: string;
@@ -265,6 +365,7 @@ export interface PlayerDoc {
   games_played_with_team: number;
   meets_min_sample: boolean;
   min_sample: MinSample;
+  confidence: Confidence;
   last10_window: Last10Window;
   last10_totals: TotalsEntry;
   season_totals_with_team: TotalsEntry;
@@ -275,4 +376,5 @@ export interface PlayerDoc {
   style: { season: StyleEntry; last10: StyleEntry };
   headline_form: HeadlineForm | null;
   streaks: Streaks;
+  shot_zones: ShotZones;
 }

@@ -1,5 +1,5 @@
 {
-  "schema_version": 11,
+  "schema_version": 14,
   "league": "nhl",
   "team": "DET",
   "season": "20262027",
@@ -197,27 +197,28 @@
         "per_game": 1.56
       }
     ],
-    "save_pct": {
-      "min_shots_against": 250,
-      "entries": [
-        {
-          "player_id": 8480193,
-          "name": "Daniil Tarasov",
-          "position": "G",
-          "value": 0.89373,
-          "games_played": 16,
-          "shots_against": 367
-        },
-        {
-          "player_id": 8476434,
-          "name": "John Gibson",
-          "position": "G",
-          "value": 0.86118,
-          "games_played": 18,
-          "shots_against": 389
-        }
-      ]
-    }
+    "save_pct": [
+      {
+        "player_id": 8480193,
+        "name": "Daniil Tarasov",
+        "position": "G",
+        "value": 0.89373,
+        "games_played": 16,
+        "shots_against": 367,
+        "gaa": null,
+        "confidence_tier": "established"
+      },
+      {
+        "player_id": 8476434,
+        "name": "John Gibson",
+        "position": "G",
+        "value": 0.86118,
+        "games_played": 18,
+        "shots_against": 389,
+        "gaa": null,
+        "confidence_tier": "established"
+      }
+    ]
   },
   "form": {
     "heating_up": [],
@@ -269,5 +270,6 @@
       "points": 5,
       "start_date": "2026-12-11"
     }
-  ]
+  ],
+  "team_games_played": 32
 }

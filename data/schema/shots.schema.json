@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/shots.schema.json",
+  "title": "Per-game shot events",
+  "description": "One file per finished game: every shot attempt (goal/save/miss/block) by EITHER team, normalized so each shooter's own team always attacks positive x -- see models.GameShotsDocument. Written by the pipeline at data/<league>/<team>/shots/<game_id>.json; read-only for the site. Shootout attempts are excluded entirely (see ShotEvent's docstring).",
+  "type": "object",
+  "required": ["league", "game_id", "team", "source_endpoint", "fetched_at", "raw_response_hash", "shots"],
+  "additionalProperties": false,
+  "properties": {
+    "league": { "type": "string", "minLength": 1 },
+    "game_id": { "type": "integer" },
+    "team": { "type": "string", "minLength": 1 },
+    "source_endpoint": { "type": "string", "minLength": 1 },
+    "fetched_at": { "type": "string", "format": "date-time" },
+    "raw_response_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "shots": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/shot_event" }
+    }
+  },
+  "$defs": {
+    "shot_event": {
+      "type": "object",
+      "required": [
+        "game_id", "game_date", "period", "time_in_period", "shooter_id", "shooter_team",
+        "goalie_id", "blocker_id", "x", "y", "x_norm", "y_norm", "zone", "shot_type",
+        "outcome", "strength_state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "game_id": { "type": "integer" },
+        "game_date": { "type": "string", "format": "date" },
+        "period": { "type": "integer", "minimum": 1 },
+        "time_in_period": { "type": "string", "minLength": 1 },
+        "shooter_id": { "type": "integer" },
+        "shooter_team": { "type": "string", "minLength": 1 },
+        "goalie_id": { "type": ["integer", "null"] },
+        "blocker_id": { "type": ["integer", "null"] },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "x_norm": { "type": "number" },
+        "y_norm": { "type": "number" },
+        "zone": { "type": "string", "minLength": 1 },
+        "shot_type": { "type": ["string", "null"] },
+        "outcome": { "type": "string", "enum": ["goal", "save", "miss", "block"] },
+        "strength_state": { "type": "string", "enum": ["ev", "pp", "pk", "other"] }
+      }
+    }
+  }
+}

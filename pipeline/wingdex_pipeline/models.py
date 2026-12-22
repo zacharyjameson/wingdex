@@ -191,3 +191,85 @@ class GoalieSeasonPeer:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class ShotEvent:
+    """One shot attempt (on goal, missed, blocked, or a goal), normalized
+    so the shooter's team always attacks the same direction -- see
+    sources/nhl.py's `normalize_shot_coords`/sources/pwhl.py's
+    equivalent for the per-league flip logic (docs/DATA-SOURCES.md
+    1.10.4 for NHL's explicit-field flip, 2.12.3 for PWHL's empirical,
+    goal-anchored one). `x`/`y` are the RAW coordinates exactly as the
+    source returned them (kept for provenance/debugging); `x_norm`/
+    `y_norm` are what every zone lookup and rink-map render uses.
+    `zone` is looked up from `config/leagues.json`'s per-league
+    `shot_zones` against the normalized coordinates -- never hardcoded
+    here, so the zone map can be retuned without touching this model.
+
+    Shootout attempts are deliberately excluded upstream (not
+    represented by this class at all) -- a shootout is a fundamentally
+    different 1-on-1 context, not a sample of a player's normal shot
+    profile, and mixing the two would quietly distort both a skater's
+    shot-location picture and a goalie's zone-based save-percentage
+    read.
+    """
+
+    game_id: int
+    game_date: str
+    period: int
+    time_in_period: str  # "MM:SS" elapsed in that period, source format
+    shooter_id: int
+    shooter_team: str
+    goalie_id: int | None  # None only for a true empty-net shot
+    blocker_id: int | None  # set only for outcome == "block"
+    x: float
+    y: float
+    x_norm: float
+    y_norm: float
+    zone: str
+    shot_type: str | None
+    outcome: str  # "goal" | "save" | "miss" | "block"
+    strength_state: str  # "ev" | "pp" | "pk" | "other"
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class GameShotsDocument:
+    """One finished game's shot events for one team's perspective --
+    mirrors `GamePlayerStatsDocument`'s per-game, per-team-we-follow
+    shape and provenance fields, stored separately
+    (`data/<league>/<team>/shots/<gameId>.json`) rather than merged
+    into the games/ document, since not every schema-version bump that
+    touches shots needs to touch the (larger, more central) game stats
+    document and vice versa.
+
+    `shots` includes shots BY players on `team` AND shots AGAINST
+    `team` (i.e. every shot in the game) -- a single finished game only
+    ever needs fetching once regardless of which of the two teams'
+    players we end up building zone summaries for, and Detroit's
+    opponent's shooters/goalie are needed anyway to compute the "team
+    average" a goalie's own zone read is compared against in
+    metrics/shots.py.
+    """
+
+    league: str
+    game_id: int
+    team: str
+    source_endpoint: str
+    fetched_at: str
+    raw_response_hash: str
+    shots: list[ShotEvent]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "league": self.league,
+            "game_id": self.game_id,
+            "team": self.team,
+            "source_endpoint": self.source_endpoint,
+            "fetched_at": self.fetched_at,
+            "raw_response_hash": self.raw_response_hash,
+            "shots": [s.to_dict() for s in self.shots],
+        }

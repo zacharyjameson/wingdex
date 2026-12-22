@@ -44,6 +44,22 @@ export function percentileBarStep(percentile: number): number {
   return Math.round(clamped / 5) * 5;
 }
 
+/**
+ * Percentile -> the nearest 10, clamped to [0, 100] -- which of 11
+ * precomputed "cool (low) to red (high)" fill-color classes
+ * (.pbar-color-0 .. .pbar-color-100 in global.css) a percentile bar
+ * uses, Baseball-Savant style. Same CSP reasoning as percentileBarStep
+ * above: no inline style, same-origin classes only. Coarser than the
+ * width step (nearest 10 vs nearest 5) since 21 extra color classes
+ * would be overkill for what's meant to read as a quick "cool/warm"
+ * glance, not a precise gradient position -- the exact number is still
+ * always shown as text alongside the bar.
+ */
+export function percentileColorStep(percentile: number): number {
+  const clamped = Math.max(0, Math.min(100, percentile));
+  return Math.round(clamped / 10) * 10;
+}
+
 /** e.g. 83.3 -> "83rd" -- used alongside the tier label ("83rd pct, above average"). */
 export function ordinal(n: number): string {
   const rounded = Math.round(n);

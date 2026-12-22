@@ -1,21 +1,143 @@
 {
-  "schema_version": 11,
+  "schema_version": 14,
   "league": "pwhl",
   "team": "DET",
   "season": "11",
-  "data_source": "live",
-  "generated_at": "2026-12-22T16:57:51+00:00",
-  "min_games_played_for_leaders": 4,
+  "data_source": "fixtures",
+  "generated_at": "2026-12-22T22:53:48+00:00",
+  "min_games_played_for_leaders": 1,
+  "team_games_played": 1,
   "leaders": {
-    "points": [],
-    "goals": [],
-    "assists": [],
-    "ice_time": [],
-    "hits": [],
-    "save_pct": {
-      "min_shots_against": 250,
-      "entries": []
-    }
+    "points": [
+      {
+        "player_id": 196,
+        "name": "Cayla Barnes",
+        "position": "RD",
+        "value": 1,
+        "games_played": 2
+      },
+      {
+        "player_id": 254,
+        "name": "Mia Biotti",
+        "position": "LD",
+        "value": 1,
+        "games_played": 2
+      },
+      {
+        "player_id": 219,
+        "name": "Stephanie Markowski",
+        "position": "LD",
+        "value": 1,
+        "games_played": 2
+      }
+    ],
+    "goals": [
+      {
+        "player_id": 196,
+        "name": "Cayla Barnes",
+        "position": "RD",
+        "value": 0,
+        "games_played": 2
+      },
+      {
+        "player_id": 254,
+        "name": "Mia Biotti",
+        "position": "LD",
+        "value": 0,
+        "games_played": 2
+      },
+      {
+        "player_id": 219,
+        "name": "Stephanie Markowski",
+        "position": "LD",
+        "value": 0,
+        "games_played": 2
+      }
+    ],
+    "assists": [
+      {
+        "player_id": 196,
+        "name": "Cayla Barnes",
+        "position": "RD",
+        "value": 1,
+        "games_played": 2
+      },
+      {
+        "player_id": 254,
+        "name": "Mia Biotti",
+        "position": "LD",
+        "value": 1,
+        "games_played": 2
+      },
+      {
+        "player_id": 219,
+        "name": "Stephanie Markowski",
+        "position": "LD",
+        "value": 1,
+        "games_played": 2
+      }
+    ],
+    "ice_time": [
+      {
+        "player_id": 196,
+        "name": "Cayla Barnes",
+        "position": "RD",
+        "value": 1350,
+        "games_played": 2
+      },
+      {
+        "player_id": 219,
+        "name": "Stephanie Markowski",
+        "position": "LD",
+        "value": 1261,
+        "games_played": 2
+      },
+      {
+        "player_id": 254,
+        "name": "Mia Biotti",
+        "position": "LD",
+        "value": 468,
+        "games_played": 2
+      }
+    ],
+    "hits": [
+      {
+        "player_id": 254,
+        "name": "Mia Biotti",
+        "position": "LD",
+        "value": 1,
+        "games_played": 2,
+        "per_game": 0.5
+      },
+      {
+        "player_id": 219,
+        "name": "Stephanie Markowski",
+        "position": "LD",
+        "value": 1,
+        "games_played": 2,
+        "per_game": 0.5
+      },
+      {
+        "player_id": 196,
+        "name": "Cayla Barnes",
+        "position": "RD",
+        "value": 0,
+        "games_played": 2,
+        "per_game": 0.0
+      }
+    ],
+    "save_pct": [
+      {
+        "player_id": 408,
+        "name": "Andrea Br\u00e4ndli",
+        "position": "G",
+        "value": 0.865,
+        "games_played": 2,
+        "shots_against": 52,
+        "gaa": 3.4,
+        "confidence_tier": "early_read"
+      }
+    ]
   },
   "form": {
     "heating_up": [],
@@ -23,16 +145,5 @@
     "standout_season": [],
     "down_year": []
   },
-  "active_point_streaks": [
-    {
-      "player_id": 13,
-      "name": "Hilary Knight",
-      "position": "RW",
-      "games": 3,
-      "goals": 1,
-      "assists": 2,
-      "points": 3,
-      "start_date": "2026-12-06"
-    }
-  ]
+  "active_point_streaks": []
 }

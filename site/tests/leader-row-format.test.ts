@@ -38,17 +38,32 @@ function readDist(relPath: string): string | null {
 // closing paren before the row's value (never "NameLW" or "(LW)34").
 const NAME_POS_VALUE = /\S(?: \S+)* \([A-Z]{1,2}\) \S/;
 
-describe("Home page leader rows — rendered TEXT (not just markup) separates name, position, and value", () => {
-  it("a leader row's stripped text reads 'Name (POS) value', never 'NamePOSvalue'", () => {
+// LeaderList.astro (styling pass v2, D2 row rebuild): the leader list's
+// own rows dropped the "(POS)" parentheses in favor of a plain position
+// PILL (rank / name / pill / value, as a 4-column grid, per-row -- see
+// that component's own comment) -- still real, space-separated text
+// nodes ("1 Lucas Raymond LW 34 pts", never "1Lucas RaymondLW34pts"),
+// just without the parens. FormList.astro (the "who's trending" lists
+// below) is UNCHANGED and still uses "(POS)" -- see the second test.
+const STARTS_WITH_RANK = /^\d+ \S/;
+// A position code followed by a value, each separated by real spaces
+// (never run together) -- same flexible "some char, then zero or more
+// space+word chunks, then POS, then a value" shape as NAME_POS_VALUE
+// above, just without the parens around POS.
+const NAME_POS_VALUE_NO_PARENS = /\S(?: \S+)* [A-Z]{1,2} \S/;
+
+describe("Home page leader rows — rendered TEXT (not just markup) separates rank, name, position, and value", () => {
+  it("a leader row's stripped text reads 'rank Name POS value', never 'rankNamePOSvalue'", () => {
     const html = readDist("index.html");
     if (!html) return;
-    const row = html.match(/<li[^>]*>\s*<a href="\/players\/\d+\/"[\s\S]*?<\/li>/);
+    const row = html.match(/<li class="row"[^>]*>\s*<a[^>]*href="\/players\/\d+\/"[\s\S]*?<\/li>/);
     expect(row).not.toBeNull();
     const text = stripTags(row![0]);
-    expect(text).toMatch(NAME_POS_VALUE);
+    expect(text).toMatch(STARTS_WITH_RANK);
+    expect(text).toMatch(NAME_POS_VALUE_NO_PARENS);
   });
 
-  it("a form-highlight row (heating up / cooling off / standout / down year) separates name, position, and tag the same way", () => {
+  it("a form-highlight row (heating up / cooling off / standout / down year) separates name, position, and tag with real text, not CSS gap alone", () => {
     const html = readDist("index.html");
     if (!html) return;
     const row = html.match(/<section class="form-list[\s\S]*?<li[^>]*>\s*<a href="\/players\/\d+\/"[\s\S]*?<\/li>/);

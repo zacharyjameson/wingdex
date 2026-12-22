@@ -36,6 +36,34 @@
         "goalie_shots_against": 250,
         "goalie_shots_against_note": "Roughly 9 starts at the current league-average ~28 shots against per start. Save percentage is a binomial-ish rate around a ~0.900 baseline; at 250 shots the margin of sampling noise on save% is in the same ballpark as the real skill gap between goalies, so below this a single hot or cold stretch can still swing the number a lot. We use shots against rather than a start count for the same reason skaters use TOI rather than GP: it is the actual denominator of the rate stat we're ranking (save %), and a relief appearance of 1 period charges far fewer shots than a full start."
       },
+      "early_read": {
+        "min_games_played": 1,
+        "min_exposure": {
+          "skater_toi_seconds": 300,
+          "goalie_shots_against": 5
+        },
+        "settling_exposure_fraction": 0.5,
+        "_comment": "PROPOSED (not yet owner-locked against real data, same status as the PWHL leader-floor item in docs/ROADMAP.md): the floor below which a rankable stat shows no percentile at all (not even an early read) -- min_games_played=1 plus min_exposure (300s/5min TOI for a skater, 5 shots faced for a goalie) is meant to be 'just large enough to avoid garbage' (exclude a single-shift cameo or a zero-shot relief appearance), not a real sample-size bar. Reused identically for the window-scoped (last10 style) read -- see metrics/confidence.py -- rather than inventing a second floor. settling_exposure_fraction (0.5) is the share of the role's existing min_sample threshold (season scope) or metrics/style.py's MIN_STYLE_WINDOW_TOI_SECONDS (window scope) at which a read moves from 'early_read' to 'settling': below the floor -> no read; [floor, 0.5x threshold) -> early_read; [0.5x threshold, threshold) -> settling; >= threshold -> established (identical to today's pre-shrinkage ranked/limited_sample split -- see metrics/confidence.py's module docstring). Shared verbatim between NHL and PWHL: this is a per-shift/per-shot noise floor, not a season-length-scaled one, so there's no principled reason to size it differently per league the way window_games or team_summary.min_games_played_for_leaders are."
+      },
+      "shot_zones": {
+        "coordinate_system_note": "NHL play-by-play ice coordinates in feet, center ice = (0,0), after normalize_shot_coords flips every shot so the SHOOTER's team always attacks positive x (see docs/DATA-SOURCES.md 1.10.4) -- a goal line sits at roughly x=89. Zones below are a first-cut, documented partition of the attacking half of the ice, evaluated top-to-bottom, first match wins; 'neutral_other' is the catch-all with no bounds. PROPOSED, not owner-locked -- good enough for 'share of shots by zone' and a noise-gated goalie insight, not an xG model (explicitly out of scope). left/right are from the ATTACKING team's own bench looking toward the net they're shooting at (y>0 = left, y<0 = right) -- a convention choice, not a universal one.",
+        "zones": [
+          { "key": "slot", "label": "Slot", "x_min": 69, "x_max": 89, "y_min": -22, "y_max": 22 },
+          { "key": "high_slot", "label": "High slot", "x_min": 54, "x_max": 69, "y_min": -16, "y_max": 16 },
+          { "key": "left_circle", "label": "Left circle", "x_min": 69, "x_max": 89, "y_min": 22, "y_max": 42.5 },
+          { "key": "right_circle", "label": "Right circle", "x_min": 69, "x_max": 89, "y_min": -42.5, "y_max": -22 },
+          { "key": "left_point", "label": "Left point", "x_min": 25, "x_max": 54, "y_min": 16, "y_max": 42.5 },
+          { "key": "right_point", "label": "Right point", "x_min": 25, "x_max": 54, "y_min": -42.5, "y_max": -16 },
+          { "key": "behind_low_wide", "label": "Behind net / low-wide", "x_min": 89, "x_max": 100, "y_min": -42.5, "y_max": 42.5 },
+          { "key": "neutral_other", "label": "Neutral zone / long range", "x_min": -200, "x_max": 25, "y_min": -100, "y_max": 100 }
+        ],
+        "goalie_insight": {
+          "min_shots_per_zone": 15,
+          "min_goals_for_insight": 3,
+          "noise_threshold_se_multiplier": 2.0,
+          "_comment": "A goalie 'most goals allowed from X zone' insight (metrics/shots.py) only names a zone when: (1) that zone has at least min_shots_per_zone shots faced -- a zone with 3 shots and 1 goal is not a real pattern; (2) the goalie's own total goals-against this season is at least min_goals_for_insight -- a 1-goal sample can't support any zone claim; and (3) that zone's goals-against rate clears noise_threshold_se_multiplier standard errors above the SAME team's other goalies' rate in that zone (a binomial SE on goals-per-shot-faced, same 2.0-SE convention as metrics/trend.py's NOISE_THRESHOLD_SE_MULTIPLIER) -- never a league-wide comparison (we don't ingest other teams' games). Below any of these, the honest status is 'too few shots to call', never a guessed zone. PROPOSED, not owner-locked."
+        }
+      },
       "_min_sample_reuse_note": "The four per-game skater stats added 2026-12-17 (points_per_game/shots_per_game/hits_per_game/blocked_shots_per_game) deliberately reuse skater_toi_seconds as their min_sample_key too, rather than introducing a separate games-played floor. Their own small-sample NOISE estimate (trend.py/career.py) correctly uses games as the exposure (Poisson SE on the count), but the season-ranking QUALIFICATION floor is a separate question -- 'has this player played enough to be ranked at all this season' -- and the existing TOI floor already answers that for every skater stat (150 minutes is ~7-10 games). Keeping one qualification bar per player, not two, avoids a player qualifying for one flavor of a stat but not its paired counterpart.",
       "team_summary": {
         "min_games_played_for_leaders": 10,
@@ -59,6 +87,8 @@
           "headline": false,
           "min_sample_key": "skater_toi_seconds",
           "per_60_counterpart": "points_per_60",
+          "shrinkage_k": 6,
+          "shrinkage_k_unit": "games",
           "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
         },
         {
@@ -71,6 +101,8 @@
           "headline": true,
           "min_sample_key": "skater_toi_seconds",
           "per_game_counterpart": "points_per_game",
+          "shrinkage_k": 120,
+          "shrinkage_k_unit": "toi_minutes",
           "caveat": "Includes power-play time. A player who gets heavy power-play minutes will look better on this stat than his 5-on-5 play alone would suggest -- it measures total offensive output per minute played, not 5v5 skill in isolation."
         },
         {
@@ -82,6 +114,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_60_counterpart": "shots_per_60",
+          "shrinkage_k": 3,
+          "shrinkage_k_unit": "games",
           "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
         },
         {
@@ -93,6 +127,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_game_counterpart": "shots_per_game",
+          "shrinkage_k": 20,
+          "shrinkage_k_unit": "toi_minutes",
           "caveat": null
         },
         {
@@ -104,6 +140,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_60_counterpart": "hits_per_60",
+          "shrinkage_k": 4,
+          "shrinkage_k_unit": "games",
           "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally rack up fewer hits per game regardless of physicality. Hit counts are also recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
         },
         {
@@ -115,6 +153,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_game_counterpart": "hits_per_game",
+          "shrinkage_k": 40,
+          "shrinkage_k_unit": "toi_minutes",
           "caveat": "A style/activity indicator, not a quality ranking. Hit counts are recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building -- fine to track for one player over time, less reliable to compare precisely across players on different teams. A high rate reflects a physical, engaged role, not necessarily a more effective player."
         },
         {
@@ -126,6 +166,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_60_counterpart": "blocked_shots_per_60",
+          "shrinkage_k": 5,
+          "shrinkage_k_unit": "games",
           "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally block fewer shots per game regardless of willingness to block pucks. Partly reflects how much a player's own team spends defending, too. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
         },
         {
@@ -137,6 +179,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_game_counterpart": "blocked_shots_per_game",
+          "shrinkage_k": 50,
+          "shrinkage_k_unit": "toi_minutes",
           "caveat": "A style/activity indicator, not a quality ranking. Partly reflects how much a player's own team spends defending (more pucks to block when your team is hemmed in) as well as his own willingness to get in front of shots, so it isn't purely an individual skill number -- a team effect, not just a player one. A high rate is not necessarily better defensive play on its own."
         },
         {
@@ -159,6 +203,8 @@
           "higher_is_better": true,
           "headline": true,
           "min_sample_key": "goalie_shots_against",
+          "shrinkage_k": 150,
+          "shrinkage_k_unit": "shots",
           "caveat": null
         },
         {
@@ -170,6 +216,8 @@
           "higher_is_better": false,
           "headline": false,
           "min_sample_key": "goalie_shots_against",
+          "shrinkage_k": 90,
+          "shrinkage_k_unit": "toi_minutes",
           "caveat": "Depends heavily on the team's defense in front of the goalie, not just the goalie's own play -- a goalie behind a weak defense can post a worse GAA than their save percentage would suggest, and vice versa. Save percentage is the more goalie-specific signal; GAA is shown as secondary context. Lower is better: fewer goals against gets the higher percentile."
         }
       ],
@@ -211,6 +259,34 @@
         "goalie_shots_against": 250,
         "goalie_shots_against_note": "Same reasoning and same number as NHL -- shots against is the actual denominator of save percentage regardless of league, and PWHL goalies carry real per-game shots-against data (see capabilities.goalie_game_level_toi)."
       },
+      "early_read": {
+        "min_games_played": 1,
+        "min_exposure": {
+          "skater_toi_seconds": 300,
+          "goalie_shots_against": 5
+        },
+        "settling_exposure_fraction": 0.5,
+        "_comment": "PROPOSED (not yet owner-locked against real data, same status as the PWHL leader-floor item in docs/ROADMAP.md): the floor below which a rankable stat shows no percentile at all (not even an early read) -- min_games_played=1 plus min_exposure (300s/5min TOI for a skater, 5 shots faced for a goalie) is meant to be 'just large enough to avoid garbage' (exclude a single-shift cameo or a zero-shot relief appearance), not a real sample-size bar. Reused identically for the window-scoped (last10 style) read -- see metrics/confidence.py -- rather than inventing a second floor. settling_exposure_fraction (0.5) is the share of the role's existing min_sample threshold (season scope) or metrics/style.py's MIN_STYLE_WINDOW_TOI_SECONDS (window scope) at which a read moves from 'early_read' to 'settling': below the floor -> no read; [floor, 0.5x threshold) -> early_read; [0.5x threshold, threshold) -> settling; >= threshold -> established (identical to today's pre-shrinkage ranked/limited_sample split -- see metrics/confidence.py's module docstring). Shared verbatim between NHL and PWHL: this is a per-shift/per-shot noise floor, not a season-length-scaled one, so there's no principled reason to size it differently per league the way window_games or team_summary.min_games_played_for_leaders are."
+      },
+      "shot_zones": {
+        "coordinate_system_note": "PWHL's HockeyTech feed has no explicit per-period attacking-direction field (unlike NHL) -- normalize_shot_coords derives it empirically per game/period, anchored primarily on that period's goal locations (unambiguous: a goal is scored at the net the scoring team attacks), falling back to each team's own shot-location median when a period has no goal, per-team (docs/DATA-SOURCES.md 2.12.3). A period where the two teams' shots can't be confidently separated renders as an unzoned dot, never a guessed zone. x/y are in this feed's own units (observed range roughly x:0-570, y:0-290, center ~(285,145)) -- NOT feet. Zone boundaries below were derived by scaling NHL's foot-based zones (x=89 feet, the goal line) by an empirically-estimated ~2.85 units/foot (from where real goals cluster in this feed, docs/DATA-SOURCES.md 2.12.3), not independently verified against a rink diagram -- PROPOSED, not owner-locked, same caveat as NHL's. Evaluated top-to-bottom, first match wins; 'neutral_other' is the catch-all.",
+        "zones": [
+          { "key": "slot", "label": "Slot", "x_min": 482, "x_max": 539, "y_min": 82, "y_max": 208 },
+          { "key": "high_slot", "label": "High slot", "x_min": 439, "x_max": 482, "y_min": 99, "y_max": 191 },
+          { "key": "left_circle", "label": "Left circle", "x_min": 482, "x_max": 539, "y_min": 208, "y_max": 266 },
+          { "key": "right_circle", "label": "Right circle", "x_min": 482, "x_max": 539, "y_min": 24, "y_max": 82 },
+          { "key": "left_point", "label": "Left point", "x_min": 356, "x_max": 439, "y_min": 191, "y_max": 266 },
+          { "key": "right_point", "label": "Right point", "x_min": 356, "x_max": 439, "y_min": 24, "y_max": 99 },
+          { "key": "behind_low_wide", "label": "Behind net / low-wide", "x_min": 539, "x_max": 570, "y_min": 24, "y_max": 266 },
+          { "key": "neutral_other", "label": "Neutral zone / long range", "x_min": -600, "x_max": 356, "y_min": -600, "y_max": 600 }
+        ],
+        "goalie_insight": {
+          "min_shots_per_zone": 15,
+          "min_goals_for_insight": 3,
+          "noise_threshold_se_multiplier": 2.0,
+          "_comment": "Same rule and reasoning as NHL's goalie_insight block -- see that comment. PWHL's much smaller sample this season (a handful of games) means this will usually and honestly report 'too few shots to call' rather than a real zone claim; that's the correct behavior, not a bug to work around."
+        }
+      },
       "team_summary": {
         "min_games_played_for_leaders": 4,
         "min_games_played_for_leaders_note": "PROPOSED, not yet owner-locked (see docs/ROADMAP.md): roughly proportional to season length the same way NHL's 10-of-82 is (~12%) -- 12% of PWHL's 30-game season is ~3.6, rounded to 4. Deliberately NOT loosened for the fact that the Clutch have only played a handful of games so far this season; most home-page leader lists are expected to be sparse or empty for weeks, which is the honest state of a brand-new season, not a bug."
@@ -233,6 +309,8 @@
           "headline": false,
           "min_sample_key": "skater_toi_seconds",
           "per_60_counterpart": "points_per_60",
+          "shrinkage_k": 6,
+          "shrinkage_k_unit": "games",
           "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
         },
         {
@@ -245,6 +323,8 @@
           "headline": true,
           "min_sample_key": "skater_toi_seconds",
           "per_game_counterpart": "points_per_game",
+          "shrinkage_k": 120,
+          "shrinkage_k_unit": "toi_minutes",
           "caveat": "Includes power-play time. A player who gets heavy power-play minutes will look better on this stat than her 5-on-5 play alone would suggest -- it measures total offensive output per minute played, not 5v5 skill in isolation."
         },
         {
@@ -255,6 +335,8 @@
           "rankable": true,
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
+          "shrinkage_k": 8,
+          "shrinkage_k_unit": "games",
           "caveat": "Not adjusted for ice time -- see points_per_game's caveat. No per-60 counterpart this version (same as NHL, which also only breaks points/shots/hits/blocks out per-60, not goals/assists separately)."
         },
         {
@@ -265,6 +347,8 @@
           "rankable": true,
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
+          "shrinkage_k": 6,
+          "shrinkage_k_unit": "games",
           "caveat": "Not adjusted for ice time -- see points_per_game's caveat. No per-60 counterpart this version -- see goals_per_game's caveat."
         },
         {
@@ -276,6 +360,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_60_counterpart": "shots_per_60",
+          "shrinkage_k": 3,
+          "shrinkage_k_unit": "games",
           "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
         },
         {
@@ -287,6 +373,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_game_counterpart": "shots_per_game",
+          "shrinkage_k": 20,
+          "shrinkage_k_unit": "toi_minutes",
           "caveat": null
         },
         {
@@ -298,6 +386,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_60_counterpart": "hits_per_60",
+          "shrinkage_k": 4,
+          "shrinkage_k_unit": "games",
           "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally rack up fewer hits per game regardless of physicality. Hit counts are also recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
         },
         {
@@ -309,6 +399,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_game_counterpart": "hits_per_game",
+          "shrinkage_k": 40,
+          "shrinkage_k_unit": "toi_minutes",
           "caveat": "A style/activity indicator, not a quality ranking. Hit counts are recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building -- fine to track for one player over time, less reliable to compare precisely across players on different teams. A high rate reflects a physical, engaged role, not necessarily a more effective player."
         },
         {
@@ -320,6 +412,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_60_counterpart": "blocked_shots_per_60",
+          "shrinkage_k": 5,
+          "shrinkage_k_unit": "games",
           "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally block fewer shots per game regardless of willingness to block pucks. Partly reflects how much a player's own team spends defending, too. See the per-60 figure shown with this stat for an ice-time-adjusted comparison."
         },
         {
@@ -331,6 +425,8 @@
           "higher_is_better": true,
           "min_sample_key": "skater_toi_seconds",
           "per_game_counterpart": "blocked_shots_per_game",
+          "shrinkage_k": 50,
+          "shrinkage_k_unit": "toi_minutes",
           "caveat": "A style/activity indicator, not a quality ranking. Partly reflects how much a player's own team spends defending (more pucks to block when your team is hemmed in) as well as her own willingness to get in front of shots, so it isn't purely an individual skill number -- a team effect, not just a player one. A high rate is not necessarily better defensive play on its own."
         },
         {
@@ -342,6 +438,8 @@
           "higher_is_better": true,
           "headline": true,
           "min_sample_key": "goalie_shots_against",
+          "shrinkage_k": 150,
+          "shrinkage_k_unit": "shots",
           "caveat": null
         },
         {
@@ -353,6 +451,8 @@
           "higher_is_better": false,
           "headline": false,
           "min_sample_key": "goalie_shots_against",
+          "shrinkage_k": 90,
+          "shrinkage_k_unit": "toi_minutes",
           "caveat": "Depends heavily on the team's defense in front of the goalie, not just the goalie's own play. Save percentage is the more goalie-specific signal; GAA is shown as secondary context. Lower is better: fewer goals against gets the higher percentile."
         }
       ],

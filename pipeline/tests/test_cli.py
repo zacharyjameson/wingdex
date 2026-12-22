@@ -96,13 +96,18 @@ def test_run_pwhl_against_fixtures_end_to_end(tmp_data_dir: Path) -> None:
     with barnes_path.open() as f:
         barnes_doc = json.load(f)
     assert barnes_doc["league"] == "pwhl"
-    # Phase C: style is now computed for PWHL (capabilities.style: true),
-    # but with only 1 real game ingested, Barnes's TOI is nowhere near
-    # the 9000s exposure floor -- an honest "limited_sample", not a
-    # computed read. Career stays the deliberate v1 cut (capabilities.
-    # career: false) -- see config/leagues.json and metrics/
-    # player_metrics.py.
-    assert barnes_doc["style"]["season"]["status"] == "limited_sample"
+    # Phase C: style is now computed for PWHL (capabilities.style: true).
+    # With only 1 real game ingested, Barnes's TOI is nowhere near the
+    # established 9000s exposure floor, but it clears the much smaller
+    # early-read floor (300s) -- so this is now a genuine "ok" style
+    # read at the "early_read" confidence tier (metrics/confidence.py),
+    # not a bare limited_sample -- exactly the "a style read from game
+    # 1 on" this feature was built for. Career stays the deliberate v1
+    # cut (capabilities.career: false) -- see config/leagues.json and
+    # metrics/player_metrics.py.
+    assert barnes_doc["style"]["season"]["status"] == "ok"
+    assert barnes_doc["style"]["season"]["confidence_tier"] == "early_read"
+    assert barnes_doc["confidence"]["season"]["tier"] == "early_read"
     points_stat = next(s for s in barnes_doc["stats"] if s["key"] == "points_per_game")
     assert points_stat["career"]["status"] == "not_available_for_league"
 

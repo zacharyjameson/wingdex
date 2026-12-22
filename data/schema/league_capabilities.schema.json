@@ -61,6 +61,60 @@
             "goalie_shots_against": { "type": ["integer", "null"], "minimum": 0 }
           }
         },
+        "early_read": {
+          "type": "object",
+          "description": "Early-read shrinkage config (see metrics/shrinkage.py, metrics/confidence.py): the floor below which a rankable stat shows no percentile at all, and the fraction of the role's established threshold (min_sample, season scope; metrics/style.py's MIN_STYLE_WINDOW_TOI_SECONDS, window scope) that separates the 'early_read' confidence tier from 'settling'. PROPOSED, not yet owner-locked against real data -- see this key's own _comment in config/leagues.json.",
+          "required": ["min_games_played", "min_exposure", "settling_exposure_fraction"],
+          "additionalProperties": true,
+          "properties": {
+            "min_games_played": { "type": "integer", "minimum": 0 },
+            "min_exposure": {
+              "type": "object",
+              "required": ["skater_toi_seconds", "goalie_shots_against"],
+              "additionalProperties": true,
+              "properties": {
+                "skater_toi_seconds": { "type": ["integer", "null"], "minimum": 0 },
+                "goalie_shots_against": { "type": ["integer", "null"], "minimum": 0 }
+              }
+            },
+            "settling_exposure_fraction": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+          }
+        },
+        "shot_zones": {
+          "type": "object",
+          "description": "Per-league shot-location zone map (metrics/shots.py) and the goalie zone-insight noise gate -- see this key's own coordinate_system_note in config/leagues.json. PROPOSED, not yet owner-locked against real data.",
+          "required": ["zones", "goalie_insight"],
+          "additionalProperties": true,
+          "properties": {
+            "zones": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["key", "label", "x_min", "x_max", "y_min", "y_max"],
+                "additionalProperties": false,
+                "properties": {
+                  "key": { "type": "string" },
+                  "label": { "type": "string" },
+                  "x_min": { "type": "number" },
+                  "x_max": { "type": "number" },
+                  "y_min": { "type": "number" },
+                  "y_max": { "type": "number" }
+                }
+              }
+            },
+            "goalie_insight": {
+              "type": "object",
+              "required": ["min_shots_per_zone", "min_goals_for_insight", "noise_threshold_se_multiplier"],
+              "additionalProperties": true,
+              "properties": {
+                "min_shots_per_zone": { "type": "integer", "minimum": 1 },
+                "min_goals_for_insight": { "type": "integer", "minimum": 1 },
+                "noise_threshold_se_multiplier": { "type": "number", "exclusiveMinimum": 0 }
+              }
+            }
+          }
+        },
         "streak_form": {
           "type": "object",
           "description": "Phase A: per-league thresholds for point-streak facts and the streak-based path to the existing last-10 'on fire' form tag -- see metrics/streaks.py and metrics/form.py.",
@@ -98,6 +152,16 @@
         "comparability": { "type": "string", "enum": ["scorer_dependent"] },
         "headline": { "type": "boolean" },
         "min_sample_key": { "type": "string" },
+        "shrinkage_k": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Early-read shrinkage prior strength for this stat (metrics/shrinkage.py) -- a rankable stat only, in the unit named by shrinkage_k_unit. Larger = shrinks harder toward the position-pool mean at a given exposure. PROPOSED per-stat values, not yet owner-locked against real data -- see docs/METRICS.md's shrinkage writeup for the chosen numbers and reasoning."
+        },
+        "shrinkage_k_unit": {
+          "type": "string",
+          "enum": ["toi_minutes", "games", "shots"],
+          "description": "The unit shrinkage_k is expressed in: toi_minutes for a per-60 (or GAA) stat whose exposure is ice time, games for a per-game stat, shots for goalie save percentage (shots against)."
+        },
         "caveat": { "type": ["string", "null"] }
       },
       "allOf": [
@@ -106,6 +170,16 @@
           "then": {
             "properties": { "comparability": { "type": "string", "enum": ["scorer_dependent"] } },
             "required": ["comparability"]
+          }
+        },
+        {
+          "if": { "properties": { "rankable": { "const": true } }, "required": ["rankable"] },
+          "then": {
+            "properties": {
+              "shrinkage_k": { "type": "number" },
+              "shrinkage_k_unit": { "type": "string" }
+            },
+            "required": ["shrinkage_k", "shrinkage_k_unit"]
           }
         }
       ]

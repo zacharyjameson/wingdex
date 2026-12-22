@@ -2,7 +2,7 @@
 // data/<league>/<team>/team_summary.json). Added 2026-12-17, replacing
 // the removed lines.yml/LinesDoc -- see lib/data/loadTeamSummary.ts.
 
-import type { DataSource } from "./player.js";
+import type { ConfidenceTier, DataSource } from "./player.js";
 
 export interface SkaterLeaderEntry {
   player_id: number;
@@ -23,11 +23,12 @@ export interface GoalieLeaderEntry {
   value: number;
   games_played: number;
   shots_against: number;
-}
-
-export interface SavePctLeaders {
-  min_shots_against: number | null;
-  entries: GoalieLeaderEntry[];
+  gaa: number | null;
+  // This goalie's own confidence.season.tier (see player.ts), echoed
+  // here so the home page can show a small-sample badge instead of the
+  // old shots-against floor hiding him entirely (removed schema v13 --
+  // see pipeline/wingdex_pipeline/metrics/team_summary.py).
+  confidence_tier: ConfidenceTier;
 }
 
 export interface Leaders {
@@ -36,7 +37,11 @@ export interface Leaders {
   assists: SkaterLeaderEntry[];
   ice_time: SkaterLeaderEntry[];
   hits: HitsLeaderEntry[];
-  save_pct: SavePctLeaders;
+  // Every goalie who has appeared (games_played >= 1) -- no shots-
+  // against floor as of schema v13, and not capped at 5 like the other
+  // lists (an NHL/PWHL roster only ever carries 2-3 goalies). Sorted by
+  // save_pct (value) descending.
+  save_pct: GoalieLeaderEntry[];
 }
 
 export type FormScope = "last10" | "season";
@@ -82,7 +87,18 @@ export interface TeamSummaryDoc {
   season: string;
   data_source: DataSource;
   generated_at: string;
+  // The EFFECTIVE floor actually applied to the skater leader lists
+  // (points/goals/assists/ice_time/hits) -- min(config/leagues.json's
+  // configured, full-season-sized floor, team_games_played below), not
+  // always the raw configured number. See
+  // pipeline/wingdex_pipeline/metrics/team_summary.py's module
+  // docstring, "Skater leader floor, scaled early in a season."
   min_games_played_for_leaders: number | null;
+  // How many games this team has itself played (ingested) so far this
+  // season -- the denominator used to scale min_games_played_for_leaders
+  // down early in a season, and shown on the home page as a "Based on N
+  // games" note next to the Leaders header.
+  team_games_played: number;
   leaders: Leaders;
   form: FormHighlights;
   active_point_streaks: ActivePointStreakEntry[];

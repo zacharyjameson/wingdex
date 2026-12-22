@@ -1,5 +1,5 @@
 {
-  "schema_version": 11,
+  "schema_version": 14,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8485545,
@@ -16,6 +16,16 @@
     "metric": "goalie_shots_against",
     "threshold": 250,
     "actual": 39
+  },
+  "confidence": {
+    "season": {
+      "tier": "early_read",
+      "games_played": 1
+    },
+    "last10_style": {
+      "tier": "not_applicable",
+      "games_played": 0
+    }
   },
   "last10_window": {
     "games_count": 1,
@@ -77,7 +87,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-22T17:12:19+00:00",
+  "generated_at": "2026-12-22T22:53:46+00:00",
   "stats": [
     {
       "key": "save_pct",
@@ -88,8 +98,9 @@
       "comparability": null,
       "higher_is_better": true,
       "season_value": 0.89743,
-      "status": "limited_sample",
-      "percentile": null,
+      "status": "early_read",
+      "percentile": 50.0,
+      "confidence_tier": "early_read",
       "trend": {
         "rolling_value": 1.0,
         "season_with_team_value": 1.0,
@@ -131,8 +142,9 @@
       "comparability": null,
       "higher_is_better": false,
       "season_value": 2.33009,
-      "status": "limited_sample",
-      "percentile": null,
+      "status": "early_read",
+      "percentile": 83.3,
+      "confidence_tier": "early_read",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -171,6 +183,7 @@
       "status": "not_applicable",
       "archetype": null,
       "label": null,
+      "confidence_tier": "not_applicable",
       "axes": {
         "offense": null,
         "shots": null,
@@ -184,6 +197,7 @@
       "status": "not_applicable",
       "archetype": null,
       "label": null,
+      "confidence_tier": "not_applicable",
       "axes": {
         "offense": null,
         "shots": null,
@@ -215,5 +229,24 @@
     "current_point_streak": null,
     "longest_point_streak": null,
     "current_pointless_streak": null
+  },
+  "shot_zones": {
+    "status": "ok",
+    "total_shots_faced": 1,
+    "zones": [
+      {
+        "zone": "slot",
+        "shots_faced": 1,
+        "goals_against": 0,
+        "save_pct": 1.0
+      }
+    ],
+    "insight": {
+      "status": "too_few_shots_to_call",
+      "zone": null,
+      "goals_against": null,
+      "shots_faced": null,
+      "team_other_goalies_rate": null
+    }
   }
 }

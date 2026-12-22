@@ -19,10 +19,15 @@ describe("resolveFormChip — the two scopes are independent and may disagree", 
   process.env.WINGDEX_DATA_DIR = originalDataDir;
 
   it("a real on_fire tag resolves to the labels.json text for that scope", () => {
-    const chip = resolveFormChip(form({ tag: "on_fire", label: "On fire (last 10)" }), "last10", labels);
+    // The stored label carries no window number ("On fire", not "On fire
+    // (last 10)") -- the site appends its own league-correct window size
+    // separately (see FormChip.astro's scopeLabel), since a label baked
+    // into config/labels.json can't know which league it's being shown
+    // for (10 games for the NHL, 3 for the PWHL).
+    const chip = resolveFormChip(form({ tag: "on_fire", label: "On fire" }), "last10", labels);
     expect(chip.active).toBe(true);
-    expect(chip.text).toBe("On fire (last 10)");
-    expect(chip.description).toContain("last 10 games");
+    expect(chip.text).toBe("On fire");
+    expect(chip.description).toContain("recent games");
   });
 
   it("a real ice_cold tag at season scope resolves to 'Cold season', independently of last10", () => {
@@ -32,7 +37,7 @@ describe("resolveFormChip — the two scopes are independent and may disagree", 
   });
 
   it("last10 on_fire + season ice_cold can be resolved side by side without one affecting the other", () => {
-    const last10 = resolveFormChip(form({ tag: "on_fire", label: "On fire (last 10)" }), "last10", labels);
+    const last10 = resolveFormChip(form({ tag: "on_fire", label: "On fire" }), "last10", labels);
     const season = resolveFormChip(form({ tag: "ice_cold", label: "Cold season" }), "season", labels);
     expect(last10.active).toBe(true);
     expect(season.active).toBe(true);
@@ -63,10 +68,16 @@ describe("resolveFormChip — the two scopes are independent and may disagree", 
   // metrics/form.py's rate_form_supported/career_supported. Distinct
   // from every other status here, which all mean "evaluated, but
   // didn't clear a bar."
-  it("not_available_for_league (PWHL) falls back to an honest, league-specific reason, not a blank chip", () => {
+  it("not_available_for_league at last10 scope falls back to an honest, scope-specific reason, not a blank chip", () => {
     const chip = resolveFormChip(form({ status: "not_available_for_league", tag: null }), "last10", labels);
     expect(chip.active).toBe(false);
-    expect(chip.text).toBe("not available for the PWHL yet (no ice-time data)");
+    expect(chip.text).toBe("not available for this league yet (no per-game ice-time data)");
+  });
+
+  it("not_available_for_league at season scope names the career comparison specifically, not ice time", () => {
+    const chip = resolveFormChip(form({ status: "not_available_for_league", tag: null }), "season", labels);
+    expect(chip.active).toBe(false);
+    expect(chip.text).toBe("career comparison not available (no prior seasons tracked for this league yet)");
   });
 });
 
@@ -84,7 +95,7 @@ describe("resolveFormChip — streak-aware 'why' text (basis field)", () => {
 
   it("basis 'streak' appends the concrete streak length to the description", () => {
     const chip = resolveFormChip(
-      form({ tag: "on_fire", label: "On fire (last 10)", basis: "streak" }),
+      form({ tag: "on_fire", label: "On fire", basis: "streak" }),
       "last10",
       labels,
       7,
@@ -94,7 +105,7 @@ describe("resolveFormChip — streak-aware 'why' text (basis field)", () => {
 
   it("basis 'both' also appends the streak sentence", () => {
     const chip = resolveFormChip(
-      form({ tag: "on_fire", label: "On fire (last 10)", basis: "both" }),
+      form({ tag: "on_fire", label: "On fire", basis: "both" }),
       "last10",
       labels,
       5,
@@ -104,7 +115,7 @@ describe("resolveFormChip — streak-aware 'why' text (basis field)", () => {
 
   it("basis 'rate' does not append a streak sentence, even if a streak count is passed", () => {
     const chip = resolveFormChip(
-      form({ tag: "on_fire", label: "On fire (last 10)", basis: "rate" }),
+      form({ tag: "on_fire", label: "On fire", basis: "rate" }),
       "last10",
       labels,
       7,
@@ -114,7 +125,7 @@ describe("resolveFormChip — streak-aware 'why' text (basis field)", () => {
 
   it("no streak count available (null) omits the sentence even with basis 'streak'", () => {
     const chip = resolveFormChip(
-      form({ tag: "on_fire", label: "On fire (last 10)", basis: "streak" }),
+      form({ tag: "on_fire", label: "On fire", basis: "streak" }),
       "last10",
       labels,
       null,

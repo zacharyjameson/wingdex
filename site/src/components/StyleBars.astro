@@ -1,15 +1,25 @@
 ---
 import type { StyleEntry } from "../types/player.js";
+import type { LabelsDoc } from "../types/labels.js";
 import type { ResolvedStyle } from "../lib/format/style.js";
 import { ordinal, percentileBarStep } from "../lib/format/percentileTier.js";
+import { confidenceBadgeText, confidenceTierDescription, isShrunkTier } from "../lib/format/confidenceTier.js";
 import InfoIcon from "./InfoIcon.astro";
 
 export interface Props {
   style: StyleEntry;
   resolved: ResolvedStyle;
   scopeLabel: string; // "season" | "last 10"
+  /** This scope's own games-played count (confidence.season.games_played
+   * for the season block, confidence.last10_style.games_played for the
+   * last10 block -- player.ts) -- used only to build the "(N GP)"
+   * badge suffix for a non-established style read. */
+  gamesPlayed: number;
+  labels: LabelsDoc;
 }
-const { style, resolved, scopeLabel } = Astro.props;
+const { style, resolved, scopeLabel, gamesPlayed, labels } = Astro.props;
+const badgeText = confidenceBadgeText(style.confidence_tier, gamesPlayed, labels);
+const shrunk = isShrunkTier(style.confidence_tier);
 
 const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
   { key: "offense", label: "Offense (points/60)" },
@@ -24,7 +34,22 @@ const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
     {resolved.description && (
       <InfoIcon id={`style-${scopeLabel.replace(/\s+/g, "-")}`} text={resolved.description} label="Why this label?" />
     )}
+    {badgeText && (
+      <span class="confidence-badge">
+        {badgeText}
+        <InfoIcon
+          id={`style-confidence-${scopeLabel.replace(/\s+/g, "-")}`}
+          text={confidenceTierDescription(style.confidence_tier, labels) ?? ""}
+          label="What does this confidence badge mean?"
+        />
+      </span>
+    )}
   </p>
+  {
+    resolved.active && shrunk && (
+      <p class="provisional-note">Provisional -- may change as more games are played.</p>
+    )
+  }
   {
     resolved.active && (
       <ul class="axes">
@@ -37,8 +62,12 @@ const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
                 <span class="axis-value">no data</span>
               ) : (
                 <>
-                  <div class="bar-track" role="img" aria-label={`${label}: ${ordinal(value)} percentile`}>
-                    <div class={`bar-fill pbar-w-${percentileBarStep(value)}`} />
+                  <div
+                    class="bar-track"
+                    role="img"
+                    aria-label={`${label}: ${ordinal(value)} percentile${shrunk ? " -- early read, built from a shrunk estimate" : ""}`}
+                  >
+                    <div class={`bar-fill pbar-w-${percentileBarStep(value)}${shrunk ? " pbar-hatched" : ""}`} />
                   </div>
                   <span class="axis-value">{ordinal(value)} pct</span>
                 </>
@@ -74,6 +103,12 @@ const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
   }
   .style-label .scope {
     font-weight: 400;
+    color: var(--color-text-muted);
+  }
+  .provisional-note {
+    margin: 0 0 var(--space-2);
+    font-size: var(--font-size-xs);
+    font-style: italic;
     color: var(--color-text-muted);
   }
   .axes {

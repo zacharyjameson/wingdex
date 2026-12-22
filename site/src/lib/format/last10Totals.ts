@@ -1,6 +1,7 @@
 import type { GameEntry, Last10Window, Role, TotalsEntry } from "../../types/player.js";
 import type { Last10TableLabels } from "../../types/labels.js";
 import { formatSavePct, formatToiPerGame } from "./toi.js";
+import { countWithUnit } from "./pluralize.js";
 
 // Which TotalsEntry/GameEntry columns to show for each role, in display
 // order -- matches the owner's requested column set exactly:
@@ -105,22 +106,26 @@ export function formatStatValue(key: string, value: number | null): string {
 }
 
 /** "Last 10 games (Nov 25–Dec 15, 2026)" once a player has a full
- * 10-game window with this team, or the honest "7 games (Nov 1–Dec 7,
- * 2026)" below that -- never implies a full 10-game look he hasn't
- * actually had yet. See last10Window.ts's formatWindowDateRange. */
+ * window with this team (10 games for NHL, 3 for PWHL -- read straight
+ * off `window.games_count` itself once it's full, never a hardcoded
+ * "10"), or the honest "7 games (Nov 1–Dec 7, 2026)" below that --
+ * never implies a full-window look he hasn't actually had yet. See
+ * last10Window.ts's formatWindowDateRange. */
 export function lastNGamesHeading(window: Last10Window, dateRange: string | null): string {
-  const gameWord = window.games_count === 1 ? "game" : "games";
-  const countLabel = window.is_full_window ? "Last 10 games" : `${window.games_count} ${gameWord}`;
+  const countLabel = window.is_full_window
+    ? `Last ${countWithUnit(window.games_count, "game")}`
+    : countWithUnit(window.games_count, "game");
   return dateRange ? `${countLabel} (${dateRange})` : `${countLabel} (no games with this team yet this season)`;
 }
 
-/** The rolling-window row's own label: the config-driven "Last 10" once
- * a player actually has a full 10-game window, or the honest "Last N"
- * below that -- a row literally labeled "Last 10" next to only 3 games
- * of data would overstate the window the same way the heading itself
- * must not. */
+/** The rolling-window row's own label: `configuredLabel` (the caller's
+ * own "Last N" text, sized to THIS LEAGUE's configured window -- see
+ * lib/format/windowLabel.ts -- never a hardcoded "Last 10") once a
+ * player actually has a full window, or the honest "Last N" below that
+ * -- a row claiming the full configured label next to fewer games of
+ * data would overstate the window the same way the heading itself must
+ * not. */
 export function last10RowLabel(window: Last10Window, configuredLabel: string): string {
   if (window.is_full_window) return configuredLabel;
-  const gameWord = window.games_count === 1 ? "game" : "games";
-  return `Last ${window.games_count} ${gameWord}`;
+  return `Last ${countWithUnit(window.games_count, "game")}`;
 }

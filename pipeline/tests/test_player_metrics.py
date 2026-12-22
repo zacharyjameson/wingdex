@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from wingdex_pipeline.ingest import ingest_team_games
+from wingdex_pipeline.ingest import ingest_team_games, ingest_team_shots
 from wingdex_pipeline.io_paths import career_doc_path, player_doc_path
 from wingdex_pipeline.league_config import stat_definitions
 from wingdex_pipeline.metrics.player_metrics import (
@@ -232,6 +232,17 @@ class TestBuildPlayerDocumentSkater:
             assert doc["data_source"] == source
 
     def test_player_one_second_below_threshold_does_not_meet_min_sample(self) -> None:
+        # 8999s is one second below the established min_sample bar
+        # (9000) but well above the early_read floor (300s) -- so this
+        # is now a "settling" confidence tier, not a flat "limited
+        # sample." With NO shrinkage context passed (same as every
+        # other pre-existing build_player_document call in this test
+        # file that doesn't care about early-read), there's no prior/
+        # early pool to shrink against, so the percentile still can't
+        # be computed -- status falls to "no_data", not "ranked", and
+        # meets_min_sample (== established tier) is still False. See
+        # TestEarlyReadShrinkage below for the full shrinkage-enabled
+        # path.
         peer_row = _skater_peer_row(toi_seconds=8999)
         doc = build_player_document(
             league="nhl",
@@ -248,8 +259,10 @@ class TestBuildPlayerDocumentSkater:
             data_source="fixtures",
         )
         assert doc["meets_min_sample"] is False
+        assert doc["confidence"]["season"]["tier"] == "settling"
         rankable_stats = [s for s in doc["stats"] if s["key"] != "giveaway_takeaway_diff"]
-        assert all(s["status"] == "limited_sample" for s in rankable_stats)
+        assert all(s["status"] == "no_data" for s in rankable_stats)
+        assert all(s["confidence_tier"] == "settling" for s in rankable_stats)
         assert all(s["percentile"] is None for s in rankable_stats)
 
     def test_giveaway_takeaway_diff_always_unranked_even_above_threshold(self) -> None:
@@ -629,6 +642,16 @@ class TestBuildPlayerDocumentGoalie:
         return row
 
     def test_below_threshold_goalie_gets_limited_sample(self) -> None:
+        # 39 shots against is below the established min_sample bar
+        # (250) but above the early_read floor (5 shots) -- an
+        # "early_read" tier, not insufficient. With no shrinkage
+        # context passed, there's nothing to shrink against, so the
+        # percentile still can't be computed (status "no_data", not
+        # "limited_sample" -- that status is now reserved for below
+        # the much smaller early-read floor). See
+        # TestEarlyReadShrinkage below for the full shrinkage path and
+        # TestBuildPlayerDocumentGoalie::test_goalie_below_early_read_floor_gets_limited_sample
+        # for the genuinely-insufficient case.
         peer_row = self._goalie_peer_row(shots_against=39)  # real Postava-like case
         doc = build_player_document(
             league="nhl",
@@ -645,6 +668,32 @@ class TestBuildPlayerDocumentGoalie:
             data_source="fixtures",
         )
         assert doc["meets_min_sample"] is False
+        assert doc["confidence"]["season"]["tier"] == "early_read"
+        save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
+        assert save_pct["status"] == "no_data"
+        assert save_pct["confidence_tier"] == "early_read"
+        assert save_pct["percentile"] is None
+
+    def test_goalie_below_early_read_floor_gets_limited_sample(self) -> None:
+        # 2 shots against is below EVEN the early-read floor (5 shots)
+        # -- genuinely insufficient, no percentile of any kind.
+        peer_row = self._goalie_peer_row(shots_against=2)
+        doc = build_player_document(
+            league="nhl",
+            season="20262027",
+            role="goalie",
+            player_id=50,
+            peer_row=peer_row,
+            own_games=[self._goalie_game(50, 1, "2026-12-01")],
+            stat_defs=GOALIE_STAT_DEFS,
+            pools={},
+            min_sample_value=250,
+            min_sample_field="shots_against",
+            generated_at="now",
+            data_source="fixtures",
+        )
+        assert doc["meets_min_sample"] is False
+        assert doc["confidence"]["season"]["tier"] == "insufficient"
         save_pct = next(s for s in doc["stats"] if s["key"] == "save_pct")
         assert save_pct["status"] == "limited_sample"
         assert save_pct["percentile"] is None
@@ -1173,3 +1222,60 @@ class TestComputeAndWritePlayerMetricsIntegration:
             compute_and_write_player_metrics(
                 source=source, team="DET", season=ingest_result.season, data_source="fixtures"
             )
+
+
+class TestShotZonesEndToEnd:
+    """Real wiring check (Phase 2, shot-location task, 2026-12-22):
+    ingest_team_shots + compute_and_write_player_metrics together should
+    produce a real, non-empty shot_zones block on a player's doc, using
+    the same real, trimmed play-by-play fixture every other shot test in
+    tests/test_shots.py reads. Without ingest_team_shots having run
+    first (every OTHER test in this file), shot_zones correctly falls
+    back to "no_shots_recorded" -- covered by the full suite passing
+    unchanged elsewhere; this class is the one place that exercises the
+    "shots WERE ingested" path end to end.
+    """
+
+    def _run(self, tmp_data_dir: Path) -> None:
+        source = NHLFixtureSource(FIXTURE_DIR)
+        ingest_result = ingest_team_games(source, team="DET")
+        ingest_team_shots(source, team="DET")
+        refresh_league_peers(source, season=ingest_result.season)
+        # check_completeness=False: see the other integration tests above
+        # -- the committed fixtures deliberately pair one trimmed game
+        # with real, full-season peer totals for the same players.
+        compute_and_write_player_metrics(
+            source=source,
+            team="DET",
+            season=ingest_result.season,
+            data_source="fixtures",
+            check_completeness=False,
+        )
+
+    def test_skater_with_real_shots_gets_a_real_zone_breakdown(self, tmp_data_dir: Path) -> None:
+        # Andrew Copp (8477429) takes real shot-on-goal/missed-shot
+        # attempts in the trimmed fixture (see tests/test_shots.py's
+        # fixture notes).
+        self._run(tmp_data_dir)
+        with player_doc_path("nhl", 8477429).open() as f:
+            doc = json.load(f)
+        shot_zones = doc["shot_zones"]
+        assert shot_zones["status"] == "ok"
+        assert shot_zones["total_shots"] > 0
+        assert sum(z["shots"] for z in shot_zones["zones"]) == shot_zones["total_shots"]
+        assert all(0 <= z["share_of_shots"] <= 1 for z in shot_zones["zones"])
+
+    def test_goalie_with_real_shots_faced_gets_a_real_zone_breakdown(self, tmp_data_dir: Path) -> None:
+        # Daniil Tarasov (8480193) faces real shots in the trimmed
+        # fixture, including the one real goal against.
+        self._run(tmp_data_dir)
+        with player_doc_path("nhl", 8480193).open() as f:
+            doc = json.load(f)
+        shot_zones = doc["shot_zones"]
+        assert shot_zones["status"] == "ok"
+        assert shot_zones["total_shots_faced"] > 0
+        assert sum(z["goals_against"] for z in shot_zones["zones"]) >= 1
+        # insight status is always one of the documented enum values --
+        # with this little real data, "too_few_shots_to_call" is the
+        # honest expectation, never a fabricated zone claim.
+        assert shot_zones["insight"]["status"] in ("ok", "too_few_shots_to_call")

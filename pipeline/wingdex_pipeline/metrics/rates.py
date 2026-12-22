@@ -154,3 +154,53 @@ GOALIE_RATE_SPECS: dict[str, RatioStatSpec] = {
     # GAA is already "goals per 60 minutes" by definition.
     "gaa": RatioStatSpec("gaa", ("goals_against",), "toi_seconds", SECONDS_PER_HOUR),
 }
+
+# Early-read shrinkage (metrics/shrinkage.py) needs a stat's raw
+# numerator/denominator SUMS, not just its already-divided rate -- but
+# the two places that number lives for RANKING (as opposed to the
+# per-game trend window above) are both single SEASON-AGGREGATE rows,
+# not a list of per-game dicts:
+#
+# - A skater/goalie's own season_value for ranking comes from the
+#   league-wide peer table (peers.py -- "points"/"shots"/"toi_seconds"/
+#   etc. as one already-summed season total per player, see
+#   skater_season_peer.schema.json / goalie_season_peer.schema.json),
+#   NOT from summing this team's own per-game files (that's the
+#   DET-only `season_games`/season_with_team_value used for the trend
+#   baseline above -- a different scope, see player_metrics.py's module
+#   docstring "Two different seasons").
+# - The position-pool PRIOR mean used as the shrinkage target is a mean
+#   *across* peer rows, each already a season aggregate.
+#
+# These specs mirror SKATER_RATE_SPECS/GOALIE_RATE_SPECS exactly (same
+# keys, same scale, same noise_model) but name the PEER ROW's own field
+# names (e.g. "shots", not "shots_on_goal"; "games_played", not
+# "game_count") instead of the per-game schema's. `sum_components`
+# (and therefore `rates.sum_components`/metrics/shrinkage.py) is reused
+# unchanged by calling it with a one-item list containing just the peer
+# row -- summing a single season-aggregate dict's own fields returns
+# exactly that row's own totals, the same function working on a
+# "window" of one season instead of N games.
+PEER_RATE_SPECS: dict[str, RatioStatSpec] = {
+    "points_per_60": RatioStatSpec("points_per_60", ("points",), "toi_seconds", SECONDS_PER_HOUR),
+    "shots_per_60": RatioStatSpec("shots_per_60", ("shots",), "toi_seconds", SECONDS_PER_HOUR),
+    "hits_per_60": RatioStatSpec("hits_per_60", ("hits",), "toi_seconds", SECONDS_PER_HOUR),
+    "blocked_shots_per_60": RatioStatSpec(
+        "blocked_shots_per_60", ("blocked_shots",), "toi_seconds", SECONDS_PER_HOUR
+    ),
+    "points_per_game": RatioStatSpec("points_per_game", ("points",), "games_played", 1.0),
+    "shots_per_game": RatioStatSpec("shots_per_game", ("shots",), "games_played", 1.0),
+    "hits_per_game": RatioStatSpec("hits_per_game", ("hits",), "games_played", 1.0),
+    "blocked_shots_per_game": RatioStatSpec(
+        "blocked_shots_per_game", ("blocked_shots",), "games_played", 1.0
+    ),
+    "goals_per_game": RatioStatSpec("goals_per_game", ("goals",), "games_played", 1.0),
+    "assists_per_game": RatioStatSpec("assists_per_game", ("assists",), "games_played", 1.0),
+}
+
+GOALIE_PEER_RATE_SPECS: dict[str, RatioStatSpec] = {
+    "save_pct": RatioStatSpec(
+        "save_pct", ("saves",), "shots_against", 1.0, noise_model="binomial"
+    ),
+    "gaa": RatioStatSpec("gaa", ("goals_against",), "toi_seconds", SECONDS_PER_HOUR),
+}

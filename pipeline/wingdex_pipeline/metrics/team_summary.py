@@ -14,9 +14,11 @@ already has -- no new stat logic, no new thresholds:
   player_id with an already-written player doc -- see
   `_roster_player_ids`) and, for skaters, a games-played floor
   (config/leagues.json's team_summary.min_games_played_for_leaders) so a
-  one-game call-up can't top a leaderboard. Goalies use the EXISTING
-  shots-against floor (min_sample.goalie_shots_against) instead -- the
-  same rule every goalie page already enforces, not a new one.
+  one-game call-up can't top a leaderboard. Goalies have NO games-played
+  or shots-against floor at all (removed 2026-12-22, the early-read
+  task): every goalie who has appeared shows, with his own
+  `confidence_tier` badge (metrics/confidence.py) standing in for the
+  floor this list used to enforce.
 
 - **Form highlights**: heating_up/cooling_off/standout_season/down_year,
   read straight from each player doc's already-computed `headline_form`
@@ -40,6 +42,23 @@ already has -- no new stat logic, no new thresholds:
   materially higher threshold), and a streak-qualified "on fire" tag
   always implies a streak that clears BOTH bars (show is always <=
   on_fire).
+
+- **Skater leader floor, scaled early in a season**: `config/leagues.json`'s
+  `team_summary.min_games_played_for_leaders` is a floor sized for a
+  roughly-full season (NHL: 10 of 82; PWHL: 4 of ~30) -- applied as-is
+  early in a BRAND NEW season, it can exceed the number of games the
+  team itself has played so far, so nobody at all can qualify even
+  though every active player has played every game. `compute_and_write_
+  team_summary` scales the floor down to `min(configured_floor,
+  team_games_played)`, where `team_games_played` is this team's own
+  ingested game count (`io_paths.games_dir`, the same per-game files
+  `ingest_team_games` writes) -- NOT inferred from any player's own
+  games-played, which can lag the team's schedule for a recent call-up
+  or mid-season trade. NHL is unaffected in practice once a season is a
+  few weeks old (configured floor stays the smaller number), which is
+  the "NHL unchanged" the owner asked to confirm. `team_games_played` is
+  also carried on the output document so the home page can show an
+  honest "Based on N games" note next to the Leaders header.
 """
 
 from __future__ import annotations
@@ -49,8 +68,8 @@ from pathlib import Path
 from typing import Any
 
 from wingdex_pipeline.inspect import load_all_players
-from wingdex_pipeline.io_paths import goalie_peers_path, skater_peers_path, team_summary_path
-from wingdex_pipeline.league_config import min_sample, streak_form_config, team_summary_min_games_played
+from wingdex_pipeline.io_paths import games_dir, goalie_peers_path, skater_peers_path, team_summary_path
+from wingdex_pipeline.league_config import streak_form_config, team_summary_min_games_played
 from wingdex_pipeline.schema_validate import validate_document
 from wingdex_pipeline.schema_version import CURRENT_SCHEMA_VERSION
 
@@ -78,6 +97,21 @@ def _write_json(path: Path, document: dict[str, Any]) -> None:
     with path.open("w", encoding="utf-8") as f:
         json.dump(document, f, indent=2)
         f.write("\n")
+
+
+def _team_games_played(league: str, team: str) -> int:
+    """How many games this team has itself played (ingested) so far this
+    season -- a plain count of `data/<league>/<team>/games/*.json`, the
+    files `ingest_team_games` writes one per game. Deliberately counts
+    the team's OWN ingested games, not any player's `games_played` (a
+    recently-recalled skater or a goalie who's never started could both
+    understate it): the question this answers is "how far along is the
+    SEASON," not "how much has any one player played."
+    """
+    directory = games_dir(league, team)
+    if not directory.exists():
+        return 0
+    return len(list(directory.glob("*.json")))
 
 
 def _roster_player_ids(player_docs: list[dict[str, Any]]) -> set[int]:
@@ -167,14 +201,30 @@ def _hits_leaders(
 
 
 def _save_pct_leaders(
-    goalie_rows: list[dict[str, Any]], *, roster_ids: set[int], min_shots_against: int | None
+    goalie_rows: list[dict[str, Any]],
+    *,
+    roster_ids: set[int],
+    confidence_tier_by_player_id: dict[int, str],
 ) -> list[dict[str, Any]]:
+    """Every goalie on the roster who has appeared (games_played >= 1)
+    and has a save_pct value -- the old min_shots_against floor was
+    REMOVED here (owner's early-read task, 2026-12-22): a one-relief-
+    appearance goalie is now shown, not hidden, with his own
+    `confidence_tier` (echoed from his already-computed player doc, see
+    `build_player_document`'s `confidence.season.tier`) standing in for
+    the floor this list used to enforce. Not capped at TOP_N -- an
+    NHL/PWHL roster only ever carries 2-3 goalies, so there's nothing
+    real to truncate. `confidence_tier_by_player_id` only has entries
+    for goalies (not skaters) -- a goalie missing from it (shouldn't
+    happen for anyone with a player doc) falls back to "insufficient",
+    the conservative default.
+    """
     qualifying = [
         r
         for r in goalie_rows
         if r["player_id"] in roster_ids
         and r.get("save_pct") is not None
-        and (min_shots_against is None or r.get("shots_against", 0) >= min_shots_against)
+        and r.get("games_played", 0) >= 1
     ]
     qualifying.sort(key=lambda r: r["save_pct"], reverse=True)
     return [
@@ -185,8 +235,10 @@ def _save_pct_leaders(
             "value": r["save_pct"],
             "games_played": r["games_played"],
             "shots_against": r["shots_against"],
+            "gaa": r.get("gaa"),
+            "confidence_tier": confidence_tier_by_player_id.get(r["player_id"], "insufficient"),
         }
-        for r in qualifying[:TOP_N]
+        for r in qualifying
     ]
 
 
@@ -306,14 +358,19 @@ def build_team_summary_document(
     skater_peer_doc: dict[str, Any],
     goalie_peer_doc: dict[str, Any],
     min_games_played_for_leaders: int | None,
-    min_shots_against: int | None,
     show_streak_min_games: int,
     generated_at: str,
     data_source: str,
+    team_games_played: int = 0,
 ) -> dict[str, Any]:
     roster_ids = _roster_player_ids(player_docs)
     skater_rows = skater_peer_doc["players"]
     goalie_rows = goalie_peer_doc["players"]
+    confidence_tier_by_player_id = {
+        doc["player_id"]: doc["confidence"]["season"]["tier"]
+        for doc in player_docs
+        if doc["role"] == "goalie"
+    }
 
     leaders = {
         "points": _skater_leaders(
@@ -331,12 +388,9 @@ def build_team_summary_document(
         "hits": _hits_leaders(
             skater_rows, roster_ids=roster_ids, min_games=min_games_played_for_leaders
         ),
-        "save_pct": {
-            "min_shots_against": min_shots_against,
-            "entries": _save_pct_leaders(
-                goalie_rows, roster_ids=roster_ids, min_shots_against=min_shots_against
-            ),
-        },
+        "save_pct": _save_pct_leaders(
+            goalie_rows, roster_ids=roster_ids, confidence_tier_by_player_id=confidence_tier_by_player_id
+        ),
     }
 
     form = {
@@ -356,6 +410,7 @@ def build_team_summary_document(
         "data_source": data_source,
         "generated_at": generated_at,
         "min_games_played_for_leaders": min_games_played_for_leaders,
+        "team_games_played": team_games_played,
         "leaders": leaders,
         "form": form,
         "active_point_streaks": active_point_streaks,
@@ -381,11 +436,19 @@ def compute_and_write_team_summary(
     through the earlier steps -- this is a small, free-tier pipeline, and
     keeping this step decoupled means it can be re-run or tested on its
     own against whatever's already on disk.
+
+    The skater-leader games-played floor is scaled to
+    `min(configured_floor, team_games_played)` -- see module docstring's
+    "Skater leader floor, scaled early in a season" -- so a brand-new
+    season's floor (sized for a roughly-full season) can't exceed the
+    number of games the team has even played yet.
     """
     player_docs = load_all_players(league)
     skater_peer_doc = _read_json(skater_peers_path(league, season))
     goalie_peer_doc = _read_json(goalie_peers_path(league, season))
-    samples = min_sample(league)
+    team_games_played = _team_games_played(league, team)
+    configured_floor = team_summary_min_games_played(league)
+    effective_floor = min(configured_floor, team_games_played) if configured_floor is not None else None
 
     document = build_team_summary_document(
         league=league,
@@ -394,11 +457,11 @@ def compute_and_write_team_summary(
         player_docs=player_docs,
         skater_peer_doc=skater_peer_doc,
         goalie_peer_doc=goalie_peer_doc,
-        min_games_played_for_leaders=team_summary_min_games_played(league),
-        min_shots_against=samples.get("goalie_shots_against"),
+        min_games_played_for_leaders=effective_floor,
         show_streak_min_games=streak_form_config(league)["show_streak_min_games"],
         generated_at=generated_at,
         data_source=data_source,
+        team_games_played=team_games_played,
     )
     validate_document(document, "team_summary.schema.json")
     _write_json(team_summary_path(league, team), document)

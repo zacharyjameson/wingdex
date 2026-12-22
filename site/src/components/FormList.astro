@@ -12,7 +12,10 @@ export interface FormListItem {
   playerId: number;
   name: string;
   position: string;
-  scopeLabel: "last 10" | "season";
+  // League-configured ("last 10" for NHL, "last 3" for PWHL -- see
+  // lib/format/windowLabel.ts) or "season"; no longer a fixed literal
+  // union since the last10 wording now varies by league.
+  scopeLabel: string;
   tagLabel: string;
   tone: "hot" | "cold";
 }

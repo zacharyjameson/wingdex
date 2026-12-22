@@ -1,5 +1,5 @@
 {
-  "schema_version": 11,
+  "schema_version": 14,
   "league": "pwhl",
   "team": "DET",
   "season": "11",
@@ -12,10 +12,7 @@
     "assists": [],
     "ice_time": [],
     "hits": [],
-    "save_pct": {
-      "min_shots_against": 250,
-      "entries": []
-    }
+    "save_pct": []
   },
   "form": {
     "heating_up": [],
@@ -34,5 +31,6 @@
       "points": 3,
       "start_date": "2026-12-06"
     }
-  ]
+  ],
+  "team_games_played": 4
 }

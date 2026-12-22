@@ -34,10 +34,17 @@ from dataclasses import dataclass
 import requests
 
 from wingdex_pipeline.completeness import check_game_toi_plausibility, check_schedule_completeness
-from wingdex_pipeline.io_paths import game_file_path
+from wingdex_pipeline.io_paths import game_file_path, shots_file_path
+from wingdex_pipeline.league_config import shot_zones_config
+from wingdex_pipeline.models import GameShotsDocument
 from wingdex_pipeline.peers import now_iso
 from wingdex_pipeline.schema_validate import validate_document
-from wingdex_pipeline.sources.nhl import NHLSource, list_finished_games, parse_boxscore
+from wingdex_pipeline.sources.nhl import (
+    NHLSource,
+    list_finished_games,
+    parse_boxscore,
+    parse_play_by_play_shots,
+)
 from wingdex_pipeline.sources.pwhl import (
     PWHLSource,
     list_finished_game_ids,
@@ -109,6 +116,64 @@ def ingest_team_games(
     check_schedule_completeness(expected_ids, league=league, team=team)
 
     return IngestResult(season=season, written_game_ids=written, skipped_game_ids=skipped)
+
+
+@dataclass(frozen=True)
+class ShotsIngestResult:
+    written_game_ids: list[int]
+    skipped_game_ids: list[int]
+
+
+def ingest_team_shots(source: NHLSource, *, team: str, league: str = "nhl") -> ShotsIngestResult:
+    """One extra play-by-play call per finished game not already written
+    to `data/<league>/<team>/shots/<id>.json` -- mirrors
+    `ingest_team_games`'s idempotency contract (skip if the file already
+    exists), but as its own standalone fetch-parse-write loop rather than
+    an enrichment of the games/ document, since not every schema-version
+    bump that touches shots needs to touch the (larger, more central)
+    game-stats document and vice versa (see models.GameShotsDocument).
+
+    Deliberately does NOT depend on `ingest_team_games` having already
+    written a games/ file for the same game -- this reads the same
+    schedule/finished-games list independently, so it can be run on its
+    own (e.g. backfilling shots for games whose base document already
+    existed from an earlier run, before this feature existed).
+    """
+    schedule = source.get_team_schedule_season(team)
+    finished_games = list_finished_games(schedule, team)
+    zones_config = shot_zones_config(league)
+
+    written: list[int] = []
+    skipped: list[int] = []
+
+    for game in finished_games:
+        game_id = game["id"]
+        path = shots_file_path(league, team, game_id)
+        if path.exists():
+            skipped.append(game_id)
+            continue
+
+        fetched = source.get_play_by_play(game_id)
+        shots = parse_play_by_play_shots(fetched, team=team, zones_config=zones_config)
+        document = GameShotsDocument(
+            league=league,
+            game_id=game_id,
+            team=team,
+            source_endpoint=fetched.source_endpoint,
+            fetched_at=now_iso(),
+            raw_response_hash=hashlib.sha256(fetched.raw_bytes).hexdigest(),
+            shots=shots,
+        )
+        document_dict = document.to_dict()
+        validate_document(document_dict, "shots.schema.json")
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8") as f:
+            json.dump(document_dict, f, indent=2)
+            f.write("\n")
+        written.append(game_id)
+
+    return ShotsIngestResult(written_game_ids=written, skipped_game_ids=skipped)
 
 
 @dataclass(frozen=True)

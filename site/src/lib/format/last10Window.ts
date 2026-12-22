@@ -1,4 +1,5 @@
 import type { Last10Window } from "../../types/player.js";
+import { countWithUnit } from "./pluralize.js";
 
 // Teaching note (shown once, on the player page): "last 10 games" always
 // means THIS PLAYER's own last up-to-10 games with this team -- never
@@ -33,8 +34,7 @@ export function formatWindowDateRange(window: Last10Window): string | null {
  * yet a full 10-game look. */
 export function describeLast10Window(window: Last10Window): string {
   const dateRange = formatWindowDateRange(window);
-  const gameWord = window.games_count === 1 ? "game" : "games";
-  const countText = `${window.games_count} ${gameWord} in window`;
+  const countText = `${countWithUnit(window.games_count, "game")} in window`;
   if (dateRange === null) {
     return `${countText} (no games with this team yet this season).`;
   }

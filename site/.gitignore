@@ -7,3 +7,8 @@ node_modules/
 # rename Astro does at the end of a build stays on one filesystem; see
 # that test file's own comment.
 .tmp-test/
+
+# Dev-only visual-check screenshots (Playwright, styling pass v2) --
+# throwaway PNGs for eyeballing responsive breakpoints, never shipped,
+# never committed.
+.screenshots/

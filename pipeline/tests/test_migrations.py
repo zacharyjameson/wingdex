@@ -9,6 +9,9 @@ from wingdex_pipeline.io_paths import career_doc_path
 from wingdex_pipeline.migrations import (
     MigrationOutcome,
     migrate_any_role_baseline_v5_to_v6,
+    migrate_any_role_baseline_v11_to_v12,
+    migrate_any_role_baseline_v12_to_v13,
+    migrate_any_role_baseline_v13_to_v14,
     migrate_career_baseline_file,
     migrate_career_baselines_on_disk,
     migrate_goalie_baseline_v4_to_v5,
@@ -229,6 +232,66 @@ class TestMigrateAnyRoleBaselineV5ToV6:
         assert doc == original
 
 
+class TestMigrateAnyRoleBaselineV11ToV12:
+    def test_bumps_schema_version_only_for_a_skater_doc(self) -> None:
+        doc = _v4_skater_doc(schema_version=11)
+        migrated = migrate_any_role_baseline_v11_to_v12(doc)
+        assert migrated["schema_version"] == 12
+        assert migrated["baselines"] == doc["baselines"]
+
+    def test_bumps_schema_version_only_for_a_goalie_doc(self) -> None:
+        doc = _v4_goalie_doc(schema_version=11)
+        migrated = migrate_any_role_baseline_v11_to_v12(doc)
+        assert migrated["schema_version"] == 12
+        assert migrated["baselines"] == doc["baselines"]
+
+    def test_does_not_mutate_the_input(self) -> None:
+        doc = _v4_skater_doc(schema_version=11)
+        original = json.loads(json.dumps(doc))
+        migrate_any_role_baseline_v11_to_v12(doc)
+        assert doc == original
+
+
+class TestMigrateAnyRoleBaselineV12ToV13:
+    def test_bumps_schema_version_only_for_a_skater_doc(self) -> None:
+        doc = _v4_skater_doc(schema_version=12)
+        migrated = migrate_any_role_baseline_v12_to_v13(doc)
+        assert migrated["schema_version"] == 13
+        assert migrated["baselines"] == doc["baselines"]
+
+    def test_bumps_schema_version_only_for_a_goalie_doc(self) -> None:
+        doc = _v4_goalie_doc(schema_version=12)
+        migrated = migrate_any_role_baseline_v12_to_v13(doc)
+        assert migrated["schema_version"] == 13
+        assert migrated["baselines"] == doc["baselines"]
+
+    def test_does_not_mutate_the_input(self) -> None:
+        doc = _v4_skater_doc(schema_version=12)
+        original = json.loads(json.dumps(doc))
+        migrate_any_role_baseline_v12_to_v13(doc)
+        assert doc == original
+
+
+class TestMigrateAnyRoleBaselineV13ToV14:
+    def test_bumps_schema_version_only_for_a_skater_doc(self) -> None:
+        doc = _v4_skater_doc(schema_version=13)
+        migrated = migrate_any_role_baseline_v13_to_v14(doc)
+        assert migrated["schema_version"] == 14
+        assert migrated["baselines"] == doc["baselines"]
+
+    def test_bumps_schema_version_only_for_a_goalie_doc(self) -> None:
+        doc = _v4_goalie_doc(schema_version=13)
+        migrated = migrate_any_role_baseline_v13_to_v14(doc)
+        assert migrated["schema_version"] == 14
+        assert migrated["baselines"] == doc["baselines"]
+
+    def test_does_not_mutate_the_input(self) -> None:
+        doc = _v4_skater_doc(schema_version=13)
+        original = json.loads(json.dumps(doc))
+        migrate_any_role_baseline_v13_to_v14(doc)
+        assert doc == original
+
+
 class TestMigrateCareerBaselineFile:
     def test_already_current_is_a_no_op(self) -> None:
         doc = _v4_skater_doc(schema_version=CURRENT_SCHEMA_VERSION)
@@ -273,6 +336,21 @@ class TestMigrateCareerBaselineFile:
         result, action = migrate_career_baseline_file(v6_doc)
         assert action == "needs_refetch"
         assert result is None
+
+    def test_a_v11_doc_now_bridges_straight_to_current(self) -> None:
+        # CURRENT_SCHEMA_VERSION is 14 (shot-location zones); the
+        # 11 -> 12, 12 -> 13, and 13 -> 14 bridges are all pure
+        # bookkeeping (see migrations.py's
+        # migrate_any_role_baseline_v11_to_v12/_v12_to_v13/_v13_to_v14),
+        # so a real v11 career file -- the normal case for every file
+        # written before any of the three bumps -- lands at exactly
+        # CURRENT_SCHEMA_VERSION via three chained bridges, not
+        # needs_refetch.
+        doc = _v4_skater_doc(schema_version=11)
+        result, action = migrate_career_baseline_file(doc)
+        assert action == "migrated"
+        assert result is not None
+        assert result["schema_version"] == CURRENT_SCHEMA_VERSION == 14
 
     def test_migrating_up_to_v6_still_validates_against_the_v6_shape(self) -> None:
         # The bridges THEMSELVES (4->5->6) are still correct and still

@@ -1,5 +1,5 @@
 {
-  "schema_version": 11,
+  "schema_version": 14,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8475279,
@@ -16,6 +16,16 @@
     "metric": "skater_toi_seconds",
     "threshold": 9000,
     "actual": 39083
+  },
+  "confidence": {
+    "season": {
+      "tier": "established",
+      "games_played": 1
+    },
+    "last10_style": {
+      "tier": "early_read",
+      "games_played": 1
+    }
   },
   "last10_window": {
     "games_count": 1,
@@ -77,7 +87,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-22T17:12:19+00:00",
+  "generated_at": "2026-12-22T22:53:46+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -90,6 +100,7 @@
       "season_value": 0.156,
       "status": "ranked",
       "percentile": 25.0,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -133,6 +144,7 @@
       "season_value": 0.461,
       "status": "ranked",
       "percentile": 25.0,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -176,6 +188,7 @@
       "season_value": 1.062,
       "status": "ranked",
       "percentile": 25.0,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -219,6 +232,7 @@
       "season_value": 3.132,
       "status": "ranked",
       "percentile": 25.0,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -262,6 +276,7 @@
       "season_value": 1.0,
       "status": "ranked",
       "percentile": 75.0,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 2.0,
         "season_with_team_value": 2.0,
@@ -305,6 +320,7 @@
       "season_value": 2.948,
       "status": "ranked",
       "percentile": 75.0,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 6.667,
         "season_with_team_value": 6.667,
@@ -348,6 +364,7 @@
       "season_value": 1.531,
       "status": "ranked",
       "percentile": 75.0,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -391,6 +408,7 @@
       "season_value": 4.513,
       "status": "ranked",
       "percentile": 75.0,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -434,6 +452,7 @@
       "season_value": -23,
       "status": "unranked",
       "percentile": null,
+      "confidence_tier": "not_applicable",
       "trend": {
         "rolling_value": 0,
         "season_with_team_value": 0,
@@ -472,6 +491,7 @@
       "status": "ok",
       "archetype": "defense_first",
       "label": "Defense first",
+      "confidence_tier": "established",
       "axes": {
         "offense": 25.0,
         "shots": 25.0,
@@ -482,17 +502,18 @@
       "relative_plus_minus_per_60": null
     },
     "last10": {
-      "status": "insufficient_games",
-      "archetype": null,
-      "label": null,
+      "status": "ok",
+      "archetype": "just_punching_things",
+      "label": "Just punching things",
+      "confidence_tier": "early_read",
       "axes": {
-        "offense": 0.0,
+        "offense": 50.0,
         "shots": 0.0,
         "hits": 100.0,
         "blocks": 0.0
       },
       "toi_percentile": 50.0,
-      "relative_plus_minus_per_60": null
+      "relative_plus_minus_per_60": -4.093
     }
   },
   "headline_form": {
@@ -528,5 +549,73 @@
     "current_pointless_streak": {
       "games": 1
     }
+  },
+  "shot_zones": {
+    "status": "ok",
+    "total_shots": 4,
+    "zones": [
+      {
+        "zone": "left_circle",
+        "shots": 1,
+        "goals": 0,
+        "shooting_pct": null,
+        "share_of_shots": 0.25
+      },
+      {
+        "zone": "right_point",
+        "shots": 1,
+        "goals": 0,
+        "shooting_pct": null,
+        "share_of_shots": 0.25
+      },
+      {
+        "zone": "left_point",
+        "shots": 1,
+        "goals": 0,
+        "shooting_pct": null,
+        "share_of_shots": 0.25
+      },
+      {
+        "zone": "neutral_other",
+        "shots": 1,
+        "goals": 0,
+        "shooting_pct": null,
+        "share_of_shots": 0.25
+      }
+    ],
+    "shot_type_split": [
+      {
+        "shot_type": "wrist",
+        "attempts": 3,
+        "share": 0.75
+      },
+      {
+        "shot_type": "slap",
+        "attempts": 1,
+        "share": 0.25
+      }
+    ],
+    "shots": [
+      {
+        "x_norm": 78.0,
+        "y_norm": 41.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 30.0,
+        "y_norm": -21.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 26.0,
+        "y_norm": 33.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 46.0,
+        "y_norm": -13.0,
+        "outcome": "miss"
+      }
+    ]
   }
 }

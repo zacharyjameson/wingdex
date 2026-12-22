@@ -30,11 +30,11 @@ function listPlayerIds(): string[] {
     .map((e) => e.name);
 }
 
-// A goalie page's own meta line reads "(G) \u00b7 TEAM" -- the one
-// reliable, data-independent way to tell a goalie page from a skater
-// page from rendered HTML alone (role itself isn't in the DOM).
+// A goalie page's hero strip renders its position pill as plain "G" --
+// the one reliable, data-independent way to tell a goalie page from a
+// skater page from rendered HTML alone (role itself isn't in the DOM).
 function isGoaliePage(html: string): boolean {
-  return /class="meta"[^>]*>\(G\)/.test(html);
+  return /class="pos-pill"[^>]*>G<\/span>/.test(html);
 }
 
 describe("Player page — StreaksBlock", () => {

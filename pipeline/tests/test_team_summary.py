@@ -100,6 +100,10 @@ def _player_doc(**overrides) -> dict:
         "stats": [],
         "style": {"season": not_applicable_style, "last10": not_applicable_style},
         "headline_form": None,
+        "confidence": {
+            "season": {"tier": "established", "games_played": 20},
+            "last10_style": {"tier": "established", "games_played": 10},
+        },
         "streaks": {
             "status": "ok",
             "current_point_streak": {
@@ -195,7 +199,6 @@ class TestSkaterLeaders:
             skater_peer_doc={"players": rows},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -215,7 +218,6 @@ class TestSkaterLeaders:
             skater_peer_doc={"players": rows},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -233,7 +235,6 @@ class TestSkaterLeaders:
             skater_peer_doc={"players": rows},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -250,7 +251,6 @@ class TestSkaterLeaders:
             skater_peer_doc={"players": rows},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -261,30 +261,68 @@ class TestSkaterLeaders:
 
 
 class TestGoalieLeaders:
-    def test_uses_shots_against_floor_not_games_floor(self) -> None:
+    def test_every_goalie_who_appeared_shows_no_shots_floor(self) -> None:
+        # Removed 2026-12-22 (early-read task): the old shots-against
+        # floor no longer hides a low-shots goalie from this list --
+        # both show, sorted by save_pct, each with his own
+        # confidence_tier badge instead of a hard cutoff.
         rows = [
-            _goalie_row(player_id=100, name="Qualifies", shots_against=260, save_pct=0.900, games_played=3),
-            _goalie_row(player_id=101, name="TooFew", shots_against=200, save_pct=0.950, games_played=20),
+            _goalie_row(player_id=100, name="Workhorse", shots_against=260, save_pct=0.900, games_played=10),
+            _goalie_row(player_id=101, name="OneRelief", shots_against=12, save_pct=0.950, games_played=1),
         ]
         doc = build_team_summary_document(
             league="nhl",
             team="DET",
             season="20262027",
             player_docs=[
-                _player_doc(player_id=100, role="goalie"),
-                _player_doc(player_id=101, role="goalie"),
+                _player_doc(
+                    player_id=100,
+                    role="goalie",
+                    confidence={
+                        "season": {"tier": "established", "games_played": 10},
+                        "last10_style": {"tier": "not_applicable", "games_played": 0},
+                    },
+                ),
+                _player_doc(
+                    player_id=101,
+                    role="goalie",
+                    confidence={
+                        "season": {"tier": "early_read", "games_played": 1},
+                        "last10_style": {"tier": "not_applicable", "games_played": 0},
+                    },
+                ),
             ],
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": rows},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
         )
-        entries = doc["leaders"]["save_pct"]["entries"]
-        assert [e["player_id"] for e in entries] == [100]
-        assert doc["leaders"]["save_pct"]["min_shots_against"] == 250
+        entries = doc["leaders"]["save_pct"]
+        # Sorted by save_pct descending -- OneRelief's higher save_pct
+        # puts him first, same ordering rule as before, just no longer
+        # gated out of the list entirely.
+        assert [e["player_id"] for e in entries] == [101, 100]
+        assert entries[0]["confidence_tier"] == "early_read"
+        assert entries[1]["confidence_tier"] == "established"
+        assert entries[0]["gaa"] == rows[1]["gaa"]
+
+    def test_zero_games_played_goalie_is_excluded(self) -> None:
+        rows = [_goalie_row(player_id=100, games_played=0, save_pct=None)]
+        doc = build_team_summary_document(
+            league="nhl",
+            team="DET",
+            season="20262027",
+            player_docs=[_player_doc(player_id=100, role="goalie")],
+            skater_peer_doc={"players": []},
+            goalie_peer_doc={"players": rows},
+            min_games_played_for_leaders=10,
+            show_streak_min_games=3,
+            generated_at="now",
+            data_source="fixtures",
+        )
+        assert doc["leaders"]["save_pct"] == []
 
     def test_position_is_always_g(self) -> None:
         rows = [_goalie_row(player_id=100, shots_against=300)]
@@ -296,12 +334,11 @@ class TestGoalieLeaders:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": rows},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
         )
-        assert doc["leaders"]["save_pct"]["entries"][0]["position"] == "G"
+        assert doc["leaders"]["save_pct"][0]["position"] == "G"
 
 
 class TestFormHighlights:
@@ -319,7 +356,6 @@ class TestFormHighlights:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -350,7 +386,6 @@ class TestFormHighlights:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -383,7 +418,6 @@ class TestFormHighlights:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -405,7 +439,6 @@ class TestFormHighlights:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -423,7 +456,6 @@ class TestFormHighlights:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -440,7 +472,6 @@ class TestFormHighlights:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -468,7 +499,6 @@ class TestFormHighlights:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -489,7 +519,6 @@ class TestSchemaValid:
             skater_peer_doc={"players": rows},
             goalie_peer_doc={"players": goalie_rows},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="2026-12-17T00:00:00+00:00",
             data_source="fixtures",
@@ -509,7 +538,6 @@ class TestSchemaValid:
                 skater_peer_doc={"players": rows},
                 goalie_peer_doc={"players": goalie_rows},
                 min_games_played_for_leaders=10,
-                min_shots_against=250,
                 show_streak_min_games=3,
                 generated_at="2026-12-17T00:00:00+00:00",
                 data_source=source,
@@ -559,11 +587,16 @@ class TestComputeAndWriteTeamSummaryIntegration:
             "standout_season": [],
             "down_year": [],
         }
-        # Postava (39 shots against) correctly excluded by the existing
-        # goalie_shots_against floor (250); Tarasov (367) qualifies.
-        save_pct_ids = [e["player_id"] for e in document["leaders"]["save_pct"]["entries"]]
-        assert 8480193 in save_pct_ids  # Tarasov
-        assert 8485545 not in save_pct_ids  # Postava
+        # Removed 2026-12-22 (early-read task): the old shots-against
+        # floor (250) no longer excludes Postava (39 shots against) --
+        # he now shows too, with a non-established confidence_tier
+        # badge instead of being hidden outright. Tarasov (367 shots)
+        # qualifies at the established tier.
+        save_pct_entries = {e["player_id"]: e for e in document["leaders"]["save_pct"]}
+        assert 8480193 in save_pct_entries  # Tarasov
+        assert save_pct_entries[8480193]["confidence_tier"] == "established"
+        assert 8485545 in save_pct_entries  # Postava
+        assert save_pct_entries[8485545]["confidence_tier"] != "established"
         # Only 1 game ever ingested (see above) -- no one can have a
         # 3+-game point streak yet, so this list is honestly empty too.
         assert document["active_point_streaks"] == []
@@ -583,7 +616,6 @@ class TestActivePointStreaks:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -604,7 +636,6 @@ class TestActivePointStreaks:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -632,7 +663,6 @@ class TestActivePointStreaks:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -657,7 +687,6 @@ class TestActivePointStreaks:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",
@@ -684,7 +713,6 @@ class TestActivePointStreaks:
             skater_peer_doc={"players": []},
             goalie_peer_doc={"players": []},
             min_games_played_for_leaders=10,
-            min_shots_against=250,
             show_streak_min_games=3,
             generated_at="now",
             data_source="fixtures",

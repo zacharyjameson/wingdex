@@ -236,6 +236,63 @@ def _bridge_10_to_11(doc: dict[str, Any]) -> dict[str, Any]:
     return migrate_any_role_baseline_v10_to_v11(doc)
 
 
+def migrate_any_role_baseline_v11_to_v12(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 11 -> 12 (styling pass v2, skater-leader floor
+    scaling): `team_summary.schema.json` gained a required
+    `team_games_played` field (and `min_games_played_for_leaders` now
+    means the EFFECTIVE floor, not the raw config echo), and
+    `player_metrics.schema.json` had a description-only wording change
+    (the last10 form label's site-rendered text dropped its baked-in
+    "(last 10)" suffix in favor of the site's own league-aware window
+    text). Neither touches `career_baseline.schema.json` -- a career
+    baseline carries no leader-floor or form-label-text fields of its
+    own. Pure bookkeeping, identical for both roles, same situation the
+    5 -> 6, 8 -> 9, 9 -> 10, and 10 -> 11 bumps were in. See
+    schema_version.py's own note on this bump.
+    """
+    return {**doc, "schema_version": 12}
+
+
+def _bridge_11_to_12(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v11_to_v12(doc)
+
+
+def migrate_any_role_baseline_v12_to_v13(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 12 -> 13 (early-read percentiles via shrinkage,
+    2026-12-22): `player_metrics.schema.json` gained a required
+    top-level `confidence` field and a required `confidence_tier` field
+    on `stat_entry`/`style_entry`, and `team_summary.schema.json`'s
+    `leaders.save_pct` changed from an object to a plain array with new
+    `gaa`/`confidence_tier` fields on each entry. Neither touches
+    `career_baseline.schema.json` -- a career baseline carries no
+    confidence tier or goalie-leader fields of its own. Pure
+    bookkeeping, identical for both roles, same situation the
+    5 -> 6, 8 -> 9, 9 -> 10, 10 -> 11, and 11 -> 12 bumps were in. See
+    schema_version.py's own note on this bump.
+    """
+    return {**doc, "schema_version": 13}
+
+
+def _bridge_12_to_13(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v12_to_v13(doc)
+
+
+def migrate_any_role_baseline_v13_to_v14(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 13 -> 14 (shot-location zones, 2026-12-22):
+    `player_metrics.schema.json` gained a required top-level
+    `shot_zones` field. Doesn't touch `career_baseline.schema.json` --
+    a career baseline carries no per-game shot events or zone data at
+    all. Pure bookkeeping, identical for both roles, same situation
+    every earlier pure-bookkeeping bump was in. See schema_version.py's
+    own note on this bump.
+    """
+    return {**doc, "schema_version": 14}
+
+
+def _bridge_13_to_14(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v13_to_v14(doc)
+
+
 # One entry per known, bridgeable (version N) -> (version N+1) step, each
 # independently tested -- see module docstring. Ordered oldest-first for
 # readability; `migrate_career_baseline_file` looks these up by key, not
@@ -248,6 +305,9 @@ BRIDGES: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     8: _bridge_8_to_9,
     9: _bridge_9_to_10,
     10: _bridge_10_to_11,
+    11: _bridge_11_to_12,
+    12: _bridge_12_to_13,
+    13: _bridge_13_to_14,
 }
 
 

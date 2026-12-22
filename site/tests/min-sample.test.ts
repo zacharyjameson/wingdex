@@ -26,6 +26,18 @@ describe("describeMinSample", () => {
     );
   });
 
+  it("singular count, singular threshold: never '1 games played'", () => {
+    expect(describeMinSample({ metric: "skater_games_played", threshold: 1, actual: 1 })).toBe(
+      "1 of 1 game played needed this season.",
+    );
+  });
+
+  it("a null threshold with a singular actual count stays singular too", () => {
+    expect(describeMinSample({ metric: "skater_games_played", threshold: null, actual: 1 })).toBe(
+      "1 game played so far this season.",
+    );
+  });
+
   it("an unrecognized metric falls back to the raw key rather than crashing", () => {
     expect(describeMinSample({ metric: "some_future_metric", threshold: 5, actual: 2 })).toBe(
       "2 of 5 some_future_metric needed this season.",

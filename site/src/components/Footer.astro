@@ -53,6 +53,16 @@ const { lastUpdated, league = "nhl" } = Astro.props;
     max-width: var(--max-width);
     margin-inline: auto;
   }
+  /* Matches main's/the header's own horizontal padding bump (see
+     global.css / Header.astro) so the footer's content shares the same
+     left/right edges as every other section of the page at wider
+     widths, instead of sitting 8px further in. */
+  @media (min-width: 40rem) {
+    footer {
+      padding-left: var(--space-5);
+      padding-right: var(--space-5);
+    }
+  }
   .attribution {
     font-size: var(--font-size-xs);
   }

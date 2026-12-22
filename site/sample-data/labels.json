@@ -16,12 +16,14 @@
   },
   "info": {
     "percentile": "Percentile says WHERE a player sits among his position peers this season -- 70th percentile means at or above about 70% of peers. It says nothing about how big the gap is, and never compares across positions.",
-    "trend": "Compares a player's last 10 games (3 for the PWHL) against his own season rate. A small sample bounces around by chance alone, the same way 10 coin flips don't always land 5-5 even with a fair coin -- so this only ever says \"up\" or \"down\" when the gap clears a statistical noise threshold, never from a raw eyeball of two numbers.",
+    "trend": "Compares a player's last few games (his own page names the exact window -- 10 games for the NHL, 3 for the PWHL) against his own season rate. A small sample bounces around by chance alone, the same way 10 coin flips don't always land 5-5 even with a fair coin -- so this only ever says \"up\" or \"down\" when the gap clears a statistical noise threshold, never from a raw eyeball of two numbers.",
     "career": "Compares this season's rate against this player's own ratio-of-sums rate across every prior completed season -- a different question from the trend above (\"is this season unusual for him, over his whole career\" vs. \"has he moved recently relative to his own season so far\"). Not age- or era-adjusted.",
     "last_n_games": "Always this player's own last up-to-N games with this team -- never the team's last N games on the schedule, which could include games he missed (healthy scratch, injury, call-up).",
     "data_limitations": "Built from box-score totals only: no shift data, no shot-quality/expected-goals model, no zone-start or quality-of-competition adjustment. Single games are tiny samples -- see each stat's own percentile and trend for how much weight to put on a number.",
-    "leader_minimums": "A minimum games-played (or shots-faced, for goalies) floor applies before a player can top a leaderboard, so a hot start over one or two games can't lead a full-season list.",
-    "streak": "A point streak is consecutive games a player APPEARED IN with at least one point -- a game he didn't play in neither extends nor breaks it. A plain count, same as the box score: no ranking, no percentile, no noise gating."
+    "leader_minimums": "A minimum games-played floor applies before a skater can top a leaderboard, so a hot start over one or two games can't lead a full-season list. Goalies have no such floor -- every goalie who has appeared shows, with a confidence badge instead of a hard cutoff.",
+    "streak": "A point streak is consecutive games a player APPEARED IN with at least one point -- a game he didn't play in neither extends nor breaks it. A plain count, same as the box score: no ranking, no percentile, no noise gating.",
+    "confidence_tier": "A percentile or style read now appears from a player's very first game, not just once he has a full season's worth of data. Below a full sample, it's built from statistical shrinkage: blending his own small-sample number with his position's average, weighted toward the average when the sample is tiny and toward his own number as it grows -- the same idea as regression to the mean (a rookie's hot first week usually cools toward a believable level, not because he got worse, but because a few games were never enough to prove he's that good or that bad). The confidence badge says how much of the blend is really his own data yet: \"Early read\" and \"Settling\" mean shrinkage is doing real work and the number may move a lot with more games; \"Established\" means a full sample, computed exactly as it always was.",
+    "shot_zones": "Built from real shot locations (goal/save/miss/block), normalized so every shot shows as if the shooter were attacking the same direction. A zone's shooting percentage or save percentage is a plain count, not a rank against position peers -- no percentile, no shrinkage, just what actually happened. Net placement (glove side, blocker side, high, low) isn't in the public data this site uses, so this only ever says WHERE ON THE ICE a shot came from, never where it was aimed in the net."
   },
   "sample_data_banner": {
     "text": "SAMPLE DATA, not real stats -- this page was built from a small, trimmed dev/test dataset (pipeline/tests/fixtures/nhl/), not a live pull from the NHL. Numbers here are real-but-tiny snapshots from a handful of players and one game, meant for testing, not analysis."
@@ -54,6 +56,31 @@
       "home_away": "H/A"
     }
   },
+  "shot_zones": {
+    "skater_heading": "Shot locations",
+    "goalie_heading": "Shots against by location",
+    "not_available_text": "Shot-location data isn't available for this league yet.",
+    "no_shots_recorded_text": "No shot-location data on file yet for this player this season.",
+    "zone_table_columns": {
+      "zone": "Zone",
+      "shots": "Shots",
+      "goals": "Goals",
+      "shooting_pct": "SH%",
+      "share_of_shots": "Share",
+      "shots_faced": "Shots",
+      "goals_against": "GA",
+      "save_pct": "SV%"
+    },
+    "shot_type_heading": "Shot type",
+    "shot_type_table_columns": {
+      "shot_type": "Type",
+      "attempts": "Attempts",
+      "share": "Share"
+    },
+    "insight_ok_template": "Allows goals from the {zone} at a higher rate than the team's other goalies this season ({goals_against} on {shots_faced} shots faced there).",
+    "insight_too_few_text": "Not enough shots yet to call a weak zone.",
+    "insight_not_available_text": "Shot-location data isn't available for this league yet."
+  },
   "headline": {
     "points_per_60": {
       "label": "Scoring form",
@@ -67,12 +94,12 @@
   "form": {
     "last10": {
       "on_fire": {
-        "label": "On fire (last 10)",
-        "description": "His last 10 games are unusually good for a player at his position AND clearly above his own season pace -- not just one lucky night. Requires both a strong rank among his position peers and a real-looking gap from his own season number, using the same noise check as the trend chart."
+        "label": "On fire",
+        "description": "His recent games are unusually good for a player at his position AND clearly above his own season pace -- not just one lucky night. Requires both a strong rank among his position peers and a real-looking gap from his own season number, using the same noise check as the trend chart."
       },
       "ice_cold": {
-        "label": "Ice cold (last 10)",
-        "description": "His last 10 games are unusually quiet for a player at his position AND clearly below his own season pace -- not just one quiet night. Requires both a weak rank among his position peers and a real-looking gap from his own season number, using the same noise check as the trend chart."
+        "label": "Ice cold",
+        "description": "His recent games are unusually quiet for a player at his position AND clearly below his own season pace -- not just one quiet night. Requires both a weak rank among his position peers and a real-looking gap from his own season number, using the same noise check as the trend chart."
       }
     },
     "season": {
@@ -113,7 +140,7 @@
     },
     "defensive_black_hole": {
       "label": "Defensive black hole",
-      "description": "Last-10 games only, never a single game: plays regular minutes with a quiet box score across the board (offense, hits, and shot-blocking all below average for his position), AND his on-ice goal differential over that same stretch is clearly worse than his own teammates' over the identical games (currently: at least 1 goal/60 worse). Reflects on-ice results relative to teammates plus low activity -- NOT individual defensive quality on its own. Plus/minus is known to include factors outside a player's control (goaltending, teammates, matchups, zone starts), so a short run of this label is not proof of individually weak play. PROVISIONAL: the goal/60 threshold is not yet validated against more than one team's real data -- treat this label as a beta read until it's checked more broadly."
+      "description": "A rolling recent-games window only, never a single game: plays regular minutes with a quiet box score across the board (offense, hits, and shot-blocking all below average for his position), AND his on-ice goal differential over that same stretch is clearly worse than his own teammates' over the identical games (currently: at least 1 goal/60 worse). Reflects on-ice results relative to teammates plus low activity -- NOT individual defensive quality on its own. Plus/minus is known to include factors outside a player's control (goaltending, teammates, matchups, zone starts), so a short run of this label is not proof of individually weak play. PROVISIONAL: the goal/60 threshold is not yet validated against more than one team's real data -- treat this label as a beta read until it's checked more broadly."
     },
     "under_the_radar": {
       "label": "Under the radar",
@@ -122,6 +149,25 @@
     "balanced_presence": {
       "label": "Balanced presence",
       "description": "No single activity stat stands out as unusually high or unusually low -- a mixed or moderate profile rather than a specialist in any one of offense, hitting, or shot-blocking."
+    }
+  },
+  "confidence": {
+    "$comment": "Added 2026-12-22, early-read percentiles via statistical shrinkage (metrics/shrinkage.py, metrics/confidence.py). PROPOSED tier thresholds, not yet owner-locked against real data -- see config/leagues.json's early_read block and docs/METRICS.md's shrinkage writeup for the chosen numbers. The site appends '(N GP)' itself to early_read/settling, the same convention form's last10 label already uses for its window-size suffix -- never baked into this text.",
+    "established": {
+      "label": "Established",
+      "description": "A full season-sized sample for this stat (or, for a style read, a full rolling window) -- the percentile or style shown uses the real observed rate exactly as it always has, no blending with any average."
+    },
+    "settling": {
+      "label": "Settling",
+      "description": "More than a game or two, but still short of a full sample -- the number shown blends this player's own rate with his position's average (statistical shrinkage), pulled toward that average less hard than an \"early read\" below it. Expect it to keep moving some as more games are played."
+    },
+    "early_read": {
+      "label": "Early read",
+      "description": "Just a game or two of data so far. The number shown blends this player's own rate with his position's average (statistical shrinkage) rather than taking a tiny sample at face value -- it can move a lot, in either direction, as more games are played."
+    },
+    "insufficient": {
+      "label": "Too few games yet",
+      "description": "Not enough playing time yet even for an early read -- shown with no percentile or style at all, rather than a number built from almost nothing."
     }
   }
 }

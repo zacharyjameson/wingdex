@@ -1,0 +1,101 @@
+---
+// A static SVG offensive-zone diagram for one skater's real shots,
+// plotted from the normalized (x_norm, y_norm) the pipeline already
+// computed (metrics/player_metrics.py's _skater_shot_zones) -- every
+// shot already attacks the same direction, so no per-shot flipping is
+// needed here. Pure SVG attributes/CSS classes, no `style=""`
+// attribute and no script (this site is static-output-only with a
+// strict CSP -- see CLAUDE.md's Stack section).
+import type { RawShotDot } from "../types/player.js";
+import type { RinkBounds } from "../lib/format/shotRinkBounds.js";
+
+export interface Props {
+  shots: RawShotDot[];
+  bounds: RinkBounds;
+  /** The real goal-line x (this league's "slot" zone's x_max, i.e. the
+   * boundary metrics/shots.py's zone map uses) -- drawn as a reference
+   * line plus a small net, so the dots read as "shots at a net," not
+   * an unlabeled scatter. */
+  goalLineX: number;
+}
+const { shots, bounds, goalLineX } = Astro.props;
+const width = bounds.xMax - bounds.xMin;
+const height = bounds.yMax - bounds.yMin;
+const viewBox = `${bounds.xMin} ${bounds.yMin} ${width} ${height}`;
+// Net depth/width as a small fraction of the plotting box -- purely
+// schematic, not to scale with a real net's dimensions.
+const netDepth = width * 0.035;
+const netHalfWidth = height * 0.09;
+
+// Draw goals LAST (on top) so a goal dot is never hidden under a save/
+// miss/block that happens to share almost the same spot.
+const ordered = [...shots].sort((a, b) => {
+  const rank = (o: RawShotDot["outcome"]) => (o === "goal" ? 1 : 0);
+  return rank(a.outcome) - rank(b.outcome);
+});
+const dotRadius = Math.max(width, height) * 0.01;
+---
+<svg viewBox={viewBox} class="shot-rink" role="img" aria-label={`Shot chart: ${shots.length} shot attempts`}>
+  <rect
+    x={bounds.xMin}
+    y={bounds.yMin}
+    width={width}
+    height={height}
+    class="rink-surface"
+  />
+  <line x1={goalLineX} y1={bounds.yMin} x2={goalLineX} y2={bounds.yMax} class="goal-line" />
+  <rect
+    x={goalLineX}
+    y={-netHalfWidth}
+    width={netDepth}
+    height={netHalfWidth * 2}
+    class="net"
+  />
+  {
+    ordered.map((s) => (
+      <circle cx={s.x_norm} cy={s.y_norm} r={dotRadius} class={`shot-dot shot-${s.outcome}`} />
+    ))
+  }
+</svg>
+
+<style>
+  .shot-rink {
+    width: 100%;
+    max-width: 26rem;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+  }
+  .rink-surface {
+    fill: var(--color-bg-card);
+    stroke: var(--color-border);
+    stroke-width: 0.5;
+  }
+  .goal-line {
+    stroke: var(--color-border);
+    stroke-width: 0.6;
+  }
+  .net {
+    fill: none;
+    stroke: var(--color-text-muted);
+    stroke-width: 0.5;
+  }
+  .shot-dot {
+    stroke: none;
+  }
+  .shot-goal {
+    fill: var(--color-accent);
+  }
+  .shot-save {
+    fill: var(--color-text);
+    opacity: 0.55;
+  }
+  .shot-miss {
+    fill: var(--color-text-muted);
+    opacity: 0.35;
+  }
+  .shot-block {
+    fill: var(--color-text-muted);
+    opacity: 0.2;
+  }
+</style>

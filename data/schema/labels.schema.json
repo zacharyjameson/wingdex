@@ -4,7 +4,7 @@
   "title": "Form/style tag display text",
   "description": "Hand-maintained display text for the form (on_fire/ice_cold) and style (archetype) overlay tags computed in pipeline/wingdex_pipeline/metrics/form.py and metrics/style.py. Kept as data, not code, so copy can be tuned without touching classification logic. The pipeline validates this against this schema and republishes it verbatim to data/labels.json (same pattern as config/leagues.json -> data/league_capabilities.json) so the site never hardcodes this English text.",
   "type": "object",
-  "required": ["headline", "form", "style", "per60_detail", "home", "sample_data_banner", "positions", "last10_table", "info"],
+  "required": ["headline", "form", "style", "confidence", "per60_detail", "home", "sample_data_banner", "positions", "last10_table", "info", "shot_zones"],
   "additionalProperties": false,
   "properties": {
     "$comment": { "type": "string" },
@@ -104,7 +104,7 @@
     "info": {
       "type": "object",
       "description": "Added 2026-12-22 (D1, info icons): one short explanation per concept, shown via InfoIcon.astro's small '(i)' affordance next to the label it explains, instead of a permanent paragraph of prose in the page body. Each value is the full explanation text (a sentence or two); the visible label stays a single short line everywhere these are used. Per-stat caveats (hits scorer-dependent, blocks team-dependent, power-play note) are NOT here -- those already live with each stat_definition's own `caveat` field in config/leagues.json and flow through the data contract (player_metrics.schema.json's stat_entry.caveat), the one correct source for text that varies per stat and per league.",
-      "required": ["percentile", "trend", "career", "last_n_games", "data_limitations", "leader_minimums", "streak"],
+      "required": ["percentile", "trend", "career", "last_n_games", "data_limitations", "leader_minimums", "streak", "confidence_tier"],
       "additionalProperties": false,
       "properties": {
         "percentile": { "type": "string", "minLength": 1 },
@@ -113,7 +113,62 @@
         "last_n_games": { "type": "string", "minLength": 1 },
         "data_limitations": { "type": "string", "minLength": 1 },
         "leader_minimums": { "type": "string", "minLength": 1 },
-        "streak": { "type": "string", "minLength": 1 }
+        "streak": { "type": "string", "minLength": 1 },
+        "confidence_tier": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Added 2026-12-22 (early-read shrinkage): the first-encounter explanation of why a percentile/style read can now appear from game 1 on, and what the confidence badge (see the top-level `confidence` block below) means by it."
+        },
+        "shot_zones": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Added 2026-12-22 (shot-location zones): the first-encounter explanation of what a shot zone is, that a zone's percentage is a plain count (not a rank), and that net placement isn't in the public data this site uses."
+        }
+      }
+    },
+    "shot_zones": {
+      "type": "object",
+      "description": "Added 2026-12-22 (shot-location zones, see metrics/shots.py): display text for the shot-zone section of a player page. insight_ok_template has two placeholders the site fills in -- {zone} (the zone's own display label, looked up from data/league_capabilities.json's shot_zones.zones, not from here) and {goals_against}/{shots_faced} (the numbers behind the insight).",
+      "required": [
+        "skater_heading", "goalie_heading", "not_available_text", "no_shots_recorded_text",
+        "zone_table_columns", "shot_type_heading", "shot_type_table_columns",
+        "insight_ok_template", "insight_too_few_text", "insight_not_available_text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "skater_heading": { "type": "string", "minLength": 1 },
+        "goalie_heading": { "type": "string", "minLength": 1 },
+        "not_available_text": { "type": "string", "minLength": 1 },
+        "no_shots_recorded_text": { "type": "string", "minLength": 1 },
+        "zone_table_columns": {
+          "type": "object",
+          "required": ["zone", "shots", "goals", "shooting_pct", "share_of_shots", "shots_faced", "goals_against", "save_pct"],
+          "additionalProperties": false,
+          "properties": {
+            "zone": { "type": "string", "minLength": 1 },
+            "shots": { "type": "string", "minLength": 1 },
+            "goals": { "type": "string", "minLength": 1 },
+            "shooting_pct": { "type": "string", "minLength": 1 },
+            "share_of_shots": { "type": "string", "minLength": 1 },
+            "shots_faced": { "type": "string", "minLength": 1 },
+            "goals_against": { "type": "string", "minLength": 1 },
+            "save_pct": { "type": "string", "minLength": 1 }
+          }
+        },
+        "shot_type_heading": { "type": "string", "minLength": 1 },
+        "shot_type_table_columns": {
+          "type": "object",
+          "required": ["shot_type", "attempts", "share"],
+          "additionalProperties": false,
+          "properties": {
+            "shot_type": { "type": "string", "minLength": 1 },
+            "attempts": { "type": "string", "minLength": 1 },
+            "share": { "type": "string", "minLength": 1 }
+          }
+        },
+        "insight_ok_template": { "type": "string", "minLength": 1 },
+        "insight_too_few_text": { "type": "string", "minLength": 1 },
+        "insight_not_available_text": { "type": "string", "minLength": 1 }
       }
     },
     "headline": {
@@ -128,7 +183,7 @@
     },
     "form": {
       "type": "object",
-      "description": "Two independent scopes, each with its own wording naming the window it's about (e.g. 'On fire (last 10)' vs. 'Hot season') -- see metrics/form.py's SCOPE_LAST10/SCOPE_SEASON.",
+      "description": "Two independent scopes ('On fire'/'Ice cold' vs. 'Hot season'/'Cold season') -- see metrics/form.py's SCOPE_LAST10/SCOPE_SEASON. The last10 scope's bare label carries no window number (not '(last 10)'): the site appends the actual window size itself (10 games for the NHL, 3 for the PWHL, from config/leagues.json's window_games), since a label baked into this league-agnostic config can't know which league it's being shown for.",
       "required": ["last10", "season"],
       "additionalProperties": false,
       "properties": {
@@ -160,6 +215,19 @@
         "defensive_black_hole": { "$ref": "#/$defs/tag_text" },
         "under_the_radar": { "$ref": "#/$defs/tag_text" },
         "balanced_presence": { "$ref": "#/$defs/tag_text" }
+      }
+    },
+    "confidence": {
+      "type": "object",
+      "description": "Added 2026-12-22 (early-read shrinkage): display text for the four confidence_tier values a stat_entry/style_entry can now carry (metrics/confidence.py). Each value's full description, shown via the InfoIcon pattern; the visible badge is just the label. The site appends '(N GP)' itself for a non-established tier (from confidence.season.games_played / confidence.last10_style.games_played), the same 'config text stays league/count-agnostic, the site adds the number' convention form's last10 label already uses -- see labels.schema.json's own form description.",
+      "required": ["established", "settling", "early_read", "insufficient"],
+      "additionalProperties": false,
+      "properties": {
+        "$comment": { "type": "string" },
+        "established": { "$ref": "#/$defs/tag_text" },
+        "settling": { "$ref": "#/$defs/tag_text" },
+        "early_read": { "$ref": "#/$defs/tag_text" },
+        "insufficient": { "$ref": "#/$defs/tag_text" }
       }
     }
   },
