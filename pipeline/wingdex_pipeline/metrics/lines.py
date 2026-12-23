@@ -51,6 +51,7 @@ from wingdex_pipeline.metrics.deployment import (
     all_strength_segments,
     best_pk_partner,
     cluster_into_units,
+    filter_overlap_to_group,
     own_strength_seconds,
     pairwise_overlap_by_state,
     shift_count_and_total,
@@ -78,6 +79,13 @@ MAX_PP_UNITS = 2
 # statistically rigorous floor -- same spirit as deployment.py's own
 # documented floors, not a claim of rigor beyond that.
 MIN_PP_TOI_SECONDS_FOR_UNIT_ELIGIBILITY = 60
+
+# How many same-position-group teammates to show per player (linemates
+# bug fix, 2026-12-23): the site shows this as "Linemates" (forwards,
+# top 2 other forwards) or "D partner" (defensemen, top partner + any
+# secondary pairing) -- 2 for either position group, never 3, per the
+# owner's own copy for this feature.
+TOP_LINEMATES_LIMIT = 2
 
 
 def shift_interval_from_dict(d: dict[str, Any]) -> ShiftInterval:
@@ -242,11 +250,25 @@ def _pp_unit_index(player_id: int, lines: TeamLines) -> int | None:
 
 
 def build_player_deployment_block(
-    player_id: int, aggregated: AggregatedDeployment, lines: TeamLines
+    player_id: int,
+    aggregated: AggregatedDeployment,
+    lines: TeamLines,
+    *,
+    position_group_by_player: dict[int, str],
 ) -> dict[str, Any] | None:
     """One player's deployment block for this scope, or None if this
     player has no own shift data in this scope at all (never a
     zero-filled block pretending to be real).
+
+    **Linemates/PK partner are position-group-scoped** (bug fix,
+    2026-12-23, see `filter_overlap_to_group`'s docstring for the real
+    bug this replaced): a forward's `top_linemates_5v5` only ever
+    contains other forwards, a defenseman's only other defensemen, even
+    though `aggregated.overlap_5v5`/`overlap_pk` themselves carry every
+    tracked pair regardless of position (PP units deliberately stay
+    unfiltered -- `aggregated.overlap_pp`/`lines.pp_units` are never
+    touched here, since a real PP unit is a legitimate forward/
+    defenseman mix).
     """
     own = aggregated.own_seconds.get(player_id)
     if own is None:
@@ -255,10 +277,16 @@ def build_player_deployment_block(
     shift_count, shift_total_seconds = aggregated.shift_counts.get(player_id, (0, 0))
     games = aggregated.games_included
 
-    linemates_5v5 = top_linemates(
-        aggregated.overlap_5v5, player_id=player_id, own_toi_seconds=own["ev"], limit=3
+    own_group_5v5 = filter_overlap_to_group(
+        aggregated.overlap_5v5, position_group_by_player, player_id=player_id
     )
-    pk_partner = best_pk_partner(aggregated.overlap_pk, player_id=player_id)
+    own_group_pk = filter_overlap_to_group(
+        aggregated.overlap_pk, position_group_by_player, player_id=player_id
+    )
+    linemates_5v5 = top_linemates(
+        own_group_5v5, player_id=player_id, own_toi_seconds=own["ev"], limit=TOP_LINEMATES_LIMIT
+    )
+    pk_partner = best_pk_partner(own_group_pk, player_id=player_id)
 
     return {
         "role": _role_label(player_id, lines),
@@ -364,7 +392,9 @@ def _build_scope(
     lines = build_team_lines(aggregated, position_group_by_player)
     deployment_by_player = {}
     for player_id in aggregated.own_seconds:
-        block = build_player_deployment_block(player_id, aggregated, lines)
+        block = build_player_deployment_block(
+            player_id, aggregated, lines, position_group_by_player=position_group_by_player
+        )
         if block is not None:
             enriched = _enrich_deployment_block(block, display_by_player)
             # This scope's own date range (season's own span, or this

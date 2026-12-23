@@ -324,24 +324,50 @@ export interface GoalieZoneInsight {
   team_other_goalies_rate: number | null;
 }
 
+// strength_state added for the CSS-only shot-filters task (2026-12-23)
+// -- every dot carries both an outcome class and a strength class so
+// the filter checkboxes/radios (ShotZoneSection.astro) can hide/show
+// dots with pure CSS :has(), no script.
 export interface RawShotDot {
   x_norm: number;
   y_norm: number;
   outcome: "goal" | "save" | "miss" | "block";
+  strength_state: StrengthState;
 }
 
+// shots_placed/shots_unoriented (orientation-derivation task,
+// 2026-12-23): split of total_shots/total_shots_faced into shots whose
+// (game, period) was confidently oriented (sources/pwhl.py's
+// derive_period_orientations) -- those are the only ones counted in
+// `zones`/`shots`/`insight` below -- vs. not (real, but with no
+// zone/x_norm/y_norm to plot). Always shots_placed === total_shots and
+// shots_unoriented === 0 for NHL. The site shows this as a coverage
+// line ("placed N of M shots") on every zone chart/table.
 export interface SkaterShotZones {
   status: ShotZonesStatus;
   total_shots: number;
+  shots_placed: number;
+  shots_unoriented: number;
   zones: SkaterShotZoneCount[];
   shot_type_split: ShotTypeSplitEntry[];
   shots: RawShotDot[];
 }
 
+// `shots` (real-rink-graphic task, 2026-12-23): every shot this goalie
+// FACED (goal against or save -- a block/miss never reached him, same
+// SHOT_ON_GOAL_OUTCOMES convention as every other goalie aggregate),
+// plottable on the SAME rink diagram a skater's own shots use -- a
+// shot's x_norm/y_norm are already normalized so the SHOOTER's team
+// attacks positive x, which for a shot FACED by this goalie already
+// points at his own net, so no extra per-role flip is needed (see
+// ShotDotRink.astro's module comment).
 export interface GoalieShotZones {
   status: ShotZonesStatus;
   total_shots_faced: number;
+  shots_placed: number;
+  shots_unoriented: number;
   zones: GoalieShotZoneCount[];
+  shots: RawShotDot[];
   insight: GoalieZoneInsight;
 }
 
@@ -466,6 +492,10 @@ export interface PlayerDoc {
   season: string;
   player_id: number;
   name: string;
+  // Jersey-numbers task (2026-12-23): read from this player's most
+  // recent game appearance with this team; null if there's no
+  // own_games to read it from (see metrics/player_metrics.py).
+  jersey_number: number | null;
   team: string;
   position: string;
   position_group: PositionGroup;

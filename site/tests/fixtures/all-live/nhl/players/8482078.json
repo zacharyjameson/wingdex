@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8482078,
   "name": "Lucas Raymond",
+  "jersey_number": 23,
   "team": "DET",
   "position": "L",
   "position_group": "forward",
@@ -258,7 +259,7 @@
     }
   ],
   "data_source": "live",
-  "generated_at": "2026-12-23T12:47:41+00:00",
+  "generated_at": "2026-12-23T14:35:45+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -724,6 +725,8 @@
   "shot_zones": {
     "status": "ok",
     "total_shots": 185,
+    "shots_placed": 185,
+    "shots_unoriented": 0,
     "zones": [
       {
         "zone": "slot",
@@ -733,13 +736,6 @@
         "share_of_shots": 0.4054
       },
       {
-        "zone": "neutral_other",
-        "shots": 51,
-        "goals": 5,
-        "shooting_pct": 0.1613,
-        "share_of_shots": 0.2757
-      },
-      {
         "zone": "high_slot",
         "shots": 29,
         "goals": 2,
@@ -747,7 +743,28 @@
         "share_of_shots": 0.1568
       },
       {
+        "zone": "right_wing",
+        "shots": 26,
+        "goals": 3,
+        "shooting_pct": 0.1875,
+        "share_of_shots": 0.1405
+      },
+      {
+        "zone": "left_point",
+        "shots": 13,
+        "goals": 1,
+        "shooting_pct": 0.1429,
+        "share_of_shots": 0.0703
+      },
+      {
         "zone": "right_point",
+        "shots": 13,
+        "goals": 1,
+        "shooting_pct": 0.1111,
+        "share_of_shots": 0.0703
+      },
+      {
+        "zone": "left_wing",
         "shots": 10,
         "goals": 0,
         "shooting_pct": 0.0,
@@ -761,11 +778,11 @@
         "share_of_shots": 0.0378
       },
       {
-        "zone": "left_point",
-        "shots": 6,
+        "zone": "long_range_other",
+        "shots": 5,
         "goals": 0,
         "shooting_pct": 0.0,
-        "share_of_shots": 0.0324
+        "share_of_shots": 0.027
       },
       {
         "zone": "left_circle",
@@ -828,927 +845,1082 @@
       {
         "x_norm": 80.0,
         "y_norm": -1.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 36.0,
         "y_norm": 5.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 71.0,
         "y_norm": 9.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 84.0,
         "y_norm": 20.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 69.0,
         "y_norm": 13.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 53.0,
         "y_norm": -30.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 54.0,
         "y_norm": -20.0,
-        "outcome": "miss"
-      },
-      {
-        "x_norm": -2.0,
-        "y_norm": -10.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 82.0,
         "y_norm": -21.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 73.0,
         "y_norm": 16.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 83.0,
         "y_norm": 1.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "pp"
       },
       {
         "x_norm": 42.0,
         "y_norm": 37.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 83.0,
         "y_norm": -7.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 63.0,
         "y_norm": -16.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "pp"
       },
       {
         "x_norm": 54.0,
         "y_norm": -8.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 56.0,
         "y_norm": -7.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 63.0,
         "y_norm": -18.0,
-        "outcome": "save"
-      },
-      {
-        "x_norm": -6.0,
-        "y_norm": -30.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 78.0,
         "y_norm": 10.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 79.0,
         "y_norm": -1.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 58.0,
         "y_norm": 18.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 89.0,
         "y_norm": 17.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 65.0,
         "y_norm": -10.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 84.0,
         "y_norm": -3.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 50.0,
         "y_norm": 15.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 53.0,
         "y_norm": 19.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 70.0,
         "y_norm": -18.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 77.0,
         "y_norm": -17.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 64.0,
         "y_norm": -21.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 58.0,
         "y_norm": -21.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 73.0,
         "y_norm": -5.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 66.0,
         "y_norm": -23.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 86.0,
         "y_norm": 9.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 81.0,
         "y_norm": -10.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 58.0,
         "y_norm": -27.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 77.0,
         "y_norm": -32.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 62.0,
         "y_norm": -21.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 72.0,
         "y_norm": 13.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 68.0,
         "y_norm": -9.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 60.0,
         "y_norm": -14.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 60.0,
         "y_norm": -20.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 83.0,
         "y_norm": 1.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 77.0,
         "y_norm": -4.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 60.0,
         "y_norm": 6.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 84.0,
         "y_norm": -29.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 86.0,
         "y_norm": -6.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 60.0,
         "y_norm": -11.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 69.0,
         "y_norm": -4.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 56.0,
         "y_norm": -8.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 61.0,
         "y_norm": 9.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 82.0,
         "y_norm": -4.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "pp"
       },
       {
         "x_norm": 64.0,
         "y_norm": 15.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 62.0,
         "y_norm": -23.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 31.0,
         "y_norm": -2.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 83.0,
         "y_norm": -29.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 91.0,
         "y_norm": -12.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 35.0,
         "y_norm": 20.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 81.0,
         "y_norm": 1.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 83.0,
         "y_norm": 12.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 88.0,
         "y_norm": 4.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "pp"
       },
       {
         "x_norm": 84.0,
         "y_norm": -11.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 79.0,
         "y_norm": 14.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "ev"
       },
       {
         "x_norm": 87.0,
         "y_norm": 0.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "pp"
       },
       {
         "x_norm": 77.0,
         "y_norm": -3.0,
-        "outcome": "save"
-      },
-      {
-        "x_norm": -77.0,
-        "y_norm": -2.0,
-        "outcome": "miss"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 62.0,
         "y_norm": 38.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 77.0,
         "y_norm": -6.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 72.0,
         "y_norm": 6.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 68.0,
         "y_norm": 8.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 30.0,
         "y_norm": -19.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 61.0,
         "y_norm": -2.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 66.0,
         "y_norm": -6.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 84.0,
         "y_norm": -11.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 58.0,
         "y_norm": -22.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 51.0,
         "y_norm": -36.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 68.0,
         "y_norm": 22.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 80.0,
         "y_norm": -22.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 46.0,
         "y_norm": -37.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 57.0,
         "y_norm": 5.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 31.0,
         "y_norm": -10.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 49.0,
         "y_norm": -6.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 51.0,
         "y_norm": 5.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 80.0,
         "y_norm": 1.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 41.0,
         "y_norm": -40.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 67.0,
         "y_norm": -16.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 76.0,
         "y_norm": 24.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 76.0,
         "y_norm": 36.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 62.0,
         "y_norm": 17.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 86.0,
         "y_norm": -17.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 75.0,
         "y_norm": 0.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 79.0,
         "y_norm": -7.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 57.0,
         "y_norm": -19.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "pp"
       },
       {
         "x_norm": 64.0,
         "y_norm": -19.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "pp"
       },
       {
         "x_norm": 49.0,
         "y_norm": 9.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "ev"
       },
       {
         "x_norm": 55.0,
         "y_norm": 15.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 57.0,
         "y_norm": -15.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 48.0,
         "y_norm": 12.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 83.0,
         "y_norm": -26.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 52.0,
         "y_norm": 22.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 54.0,
         "y_norm": -31.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 81.0,
         "y_norm": 0.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "pp"
       },
       {
         "x_norm": 71.0,
         "y_norm": -17.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 77.0,
         "y_norm": 20.0,
-        "outcome": "save"
-      },
-      {
-        "x_norm": -47.0,
-        "y_norm": -36.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 68.0,
         "y_norm": 16.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "ev"
       },
       {
         "x_norm": 71.0,
         "y_norm": -21.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 70.0,
         "y_norm": -2.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 65.0,
         "y_norm": -27.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 59.0,
         "y_norm": 10.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 59.0,
         "y_norm": 21.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 79.0,
         "y_norm": -14.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 60.0,
         "y_norm": 28.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 71.0,
         "y_norm": -25.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 70.0,
         "y_norm": -3.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 86.0,
         "y_norm": -5.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 81.0,
         "y_norm": 1.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 85.0,
         "y_norm": -3.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 72.0,
         "y_norm": -32.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 55.0,
         "y_norm": -24.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "pp"
       },
       {
         "x_norm": 62.0,
         "y_norm": -21.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "pp"
       },
       {
         "x_norm": 79.0,
         "y_norm": -26.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 43.0,
         "y_norm": -2.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "ev"
       },
       {
         "x_norm": 49.0,
         "y_norm": 2.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 54.0,
         "y_norm": -20.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 93.0,
         "y_norm": -23.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 64.0,
         "y_norm": 21.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 69.0,
         "y_norm": -1.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "ev"
       },
       {
         "x_norm": 44.0,
         "y_norm": 26.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 62.0,
         "y_norm": -24.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 65.0,
         "y_norm": 14.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "ev"
       },
       {
         "x_norm": 77.0,
         "y_norm": -12.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 80.0,
         "y_norm": 1.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 58.0,
         "y_norm": -4.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 48.0,
         "y_norm": -27.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 79.0,
         "y_norm": 14.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 73.0,
         "y_norm": -11.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "pp"
       },
       {
         "x_norm": 67.0,
         "y_norm": -23.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "pp"
       },
       {
         "x_norm": 65.0,
         "y_norm": 12.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 83.0,
         "y_norm": 3.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 72.0,
         "y_norm": 24.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 82.0,
         "y_norm": 12.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 60.0,
         "y_norm": 17.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 62.0,
         "y_norm": -21.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "ev"
       },
       {
         "x_norm": 68.0,
         "y_norm": -31.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 73.0,
         "y_norm": -19.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 56.0,
         "y_norm": -13.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 36.0,
         "y_norm": -14.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 82.0,
         "y_norm": -10.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 80.0,
         "y_norm": -2.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 78.0,
         "y_norm": -6.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 68.0,
         "y_norm": 5.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 57.0,
         "y_norm": 31.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 78.0,
         "y_norm": 0.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "pp"
       },
       {
         "x_norm": 57.0,
         "y_norm": -34.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 36.0,
         "y_norm": 7.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 54.0,
         "y_norm": 27.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 47.0,
         "y_norm": -39.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 78.0,
         "y_norm": 5.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 81.0,
         "y_norm": -3.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 72.0,
         "y_norm": -22.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "pp"
       },
       {
         "x_norm": 81.0,
         "y_norm": -19.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 77.0,
         "y_norm": 27.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 88.0,
         "y_norm": -3.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "ev"
       },
       {
         "x_norm": 77.0,
         "y_norm": 1.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 59.0,
         "y_norm": 3.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 89.0,
         "y_norm": 16.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 67.0,
         "y_norm": -5.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 76.0,
         "y_norm": -8.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 45.0,
         "y_norm": -2.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 64.0,
         "y_norm": -18.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 64.0,
         "y_norm": -18.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 61.0,
         "y_norm": -20.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 57.0,
         "y_norm": -5.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 63.0,
         "y_norm": -26.0,
-        "outcome": "block"
-      },
-      {
-        "x_norm": -32.0,
-        "y_norm": -4.0,
-        "outcome": "miss"
+        "outcome": "block",
+        "strength_state": "ev"
       },
       {
         "x_norm": 78.0,
         "y_norm": 8.0,
-        "outcome": "goal"
+        "outcome": "goal",
+        "strength_state": "ev"
       },
       {
         "x_norm": 79.0,
         "y_norm": -19.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 72.0,
         "y_norm": 29.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 80.0,
         "y_norm": 3.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 52.0,
         "y_norm": 4.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 89.0,
         "y_norm": 13.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 85.0,
         "y_norm": 19.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pk"
       },
       {
         "x_norm": 54.0,
         "y_norm": 6.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 80.0,
         "y_norm": -2.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 75.0,
         "y_norm": -13.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       }
     ]
   },
@@ -1802,13 +1974,6 @@
           "share_of_own_time": 0.6094541018603232,
           "name": "A. Copp",
           "position": "C"
-        },
-        {
-          "player_id": 8481542,
-          "shared_seconds": 7100,
-          "share_of_own_time": 0.4330588594083562,
-          "name": "M. Seider",
-          "position": "D"
         },
         {
           "player_id": 8478042,
@@ -1873,13 +2038,6 @@
           "share_of_own_time": 0.48517641754029983,
           "name": "M. Brandsegg-Nyg\u00e5rd",
           "position": "R"
-        },
-        {
-          "player_id": 8475753,
-          "shared_seconds": 4092,
-          "share_of_own_time": 0.46127832262428137,
-          "name": "J. Faulk",
-          "position": "D"
         }
       ],
       "toi_ev_seconds": 8871,

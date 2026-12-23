@@ -327,8 +327,69 @@ migration is needed for those. Pure schema_version bookkeeping for
 `career_baseline.schema.json`, which carries none of these fields --
 same situation every bump above was in (see `migrations.py`'s
 `migrate_any_role_baseline_v16_to_v17`).
+
+v17 -> v18 (orientation-derivation + jersey-number task, 2026-12-23):
+two independent, unrelated shape changes landed together in the same
+session, both covered by one bump. (1) PWHL shot orientation is now
+derived per (game, period) instead of being permanently null
+(`sources/pwhl.py`'s `derive_period_orientations`/
+`parse_play_by_play_shots` -- see docs/DATA-SOURCES.md 2.14 for the
+real per-game/period results and the algorithm) -- `ShotEvent.x_norm`/
+`y_norm`/`zone` are unchanged in shape (already nullable since the
+v16->v17 bump) but now actually populated for a PWHL period whose
+evidence (goal anchors + mutual constraint, cross-checked by shot
+medians) agrees; `config/leagues.json`'s `pwhl.capabilities.
+shot_location` flips from `false` to its now-honest `true`, and its
+`shot_zones` block gains `rink_center_x`/`rink_center_y` (285/145, the
+mirror point orientation and normalization both use).
+`player_metrics.schema.json`'s `shot_zones` object gains
+`shots_placed`/`shots_unoriented` (split of `total_shots`/
+`total_shots_faced` into oriented vs. not -- `metrics/player_metrics.
+py`'s `_skater_shot_zones`/`_goalie_shot_zones` now filter to
+`zone is not None` before building zone aggregates/the rink-dot list/
+the goalie insight, so an unoriented shot is never force-fit into a
+zone; always `shots_placed == total_shots`/`shots_unoriented == 0` for
+NHL). (2) `player_metrics.schema.json` gains a new required top-level
+`jersey_number` field (int or null -- the jersey-numbers task; value
+read from the player's most recent `own_games` row's already-parsed
+`sweater_number`/`jersey_number`, no new fetch for either league).
+Neither change touches `career_baseline.schema.json`'s own fields --
+pure bookkeeping bridge again (`migrations.py`'s
+`migrate_any_role_baseline_v17_to_v18`). Shots files keep the
+"written once, delete-and-rerun to fix" precedent -- the 3 real
+Clutch games' shots files were deleted and regenerated from already-
+cached raw play-by-play (zero live calls) to pick up real orientation.
+
+v18 -> v19 (real-rink-graphic + CSS-only shot-filters task, 2026-12-23):
+`player_metrics.schema.json`'s `shot_zones.shots[]` item gains a new
+required `strength_state` field (ev/pp/pk/other, reused straight off
+`ShotEvent.strength_state`) -- powers the site's CSS-only outcome/
+strength shot filters (`:has()`-driven, no script). A GOALIE's
+`shot_zones` now also populates `shots[]` (previously always empty/
+absent for a goalie, whose rink was a zone-shaded aggregate only) --
+every shot he FACED (goal against or save), plottable on the same real
+rink diagram a skater's own shots use (`metrics/player_metrics.py`'s
+`_goalie_shot_zones`; no per-role coordinate flip needed, since a shot
+FACED is already normalized toward the SHOOTER's attacking direction,
+which for a shot on this goalie already points at his own net).
+Unrelated but landing in the same bump: `config/leagues.json`'s
+`shot_zones.zones` were retiled into a full, gapless partition of the
+real offensive zone (both leagues now share the identical real-feet
+zone list -- new `left_wing`/`right_wing` zones fill a real gap the
+old map had between `high_slot`'s y-range and the point zones at that
+same x-depth; `neutral_other` renamed `long_range_other`; new
+`other_offensive_zone` in-zone safety-net catch-all) and PWHL's
+`x_norm`/`y_norm` are now converted to real FEET (new `units_per_foot_
+x`/`units_per_foot_y` config constants, `sources/pwhl.py`'s
+`_units_to_feet`) instead of staying in the feed's own raw units --
+values only, no new required field, but a real behavior change to
+already-written PWHL shot documents (regenerated from already-cached
+raw play-by-play, zero live calls). Pure bookkeeping bridge again for
+`career_baseline.schema.json` (`migrations.py`'s
+`migrate_any_role_baseline_v18_to_v19`) -- carries none of these
+fields.
 """
 
 from __future__ import annotations
 
-CURRENT_SCHEMA_VERSION = 17
+CURRENT_SCHEMA_VERSION = 19

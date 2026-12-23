@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "pwhl",
   "season": "11",
   "player_id": 13,
   "name": "Hilary Knight",
+  "jersey_number": 21,
   "team": "DET",
   "position": "RW",
   "position_group": "forward",
@@ -11,15 +12,15 @@
   "multi_team_season": false,
   "games_played_season_all_teams": 3,
   "games_played_with_team": 3,
-  "meets_min_sample": false,
+  "meets_min_sample": true,
   "min_sample": {
     "metric": "skater_toi_seconds",
-    "threshold": 9000,
+    "threshold": 3300,
     "actual": 4351
   },
   "confidence": {
     "season": {
-      "tier": "early_read",
+      "tier": "established",
       "games_played": 3
     },
     "last10_style": {
@@ -125,7 +126,7 @@
     }
   ],
   "data_source": "live",
-  "generated_at": "2026-12-23T12:34:18+00:00",
+  "generated_at": "2026-12-23T14:35:52+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -136,9 +137,9 @@
       "comparability": null,
       "higher_is_better": true,
       "season_value": 1.0,
-      "status": "early_read",
-      "percentile": 90.1,
-      "confidence_tier": "early_read",
+      "status": "ranked",
+      "percentile": 85.0,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 1.0,
         "season_with_team_value": 1.0,
@@ -149,7 +150,7 @@
       },
       "form": {
         "last10": {
-          "status": "no_data",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
@@ -180,9 +181,9 @@
       "comparability": null,
       "higher_is_better": true,
       "season_value": 2.482,
-      "status": "early_read",
-      "percentile": 82.6,
-      "confidence_tier": "early_read",
+      "status": "ranked",
+      "percentile": 75.6,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 2.482,
         "season_with_team_value": 2.482,
@@ -193,7 +194,7 @@
       },
       "form": {
         "last10": {
-          "status": "no_data",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
@@ -224,9 +225,9 @@
       "comparability": null,
       "higher_is_better": true,
       "season_value": 0.333,
-      "status": "early_read",
-      "percentile": 82.9,
-      "confidence_tier": "early_read",
+      "status": "ranked",
+      "percentile": 79.4,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 0.333,
         "season_with_team_value": 0.333,
@@ -237,7 +238,7 @@
       },
       "form": {
         "last10": {
-          "status": "no_data",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
@@ -268,9 +269,9 @@
       "comparability": null,
       "higher_is_better": true,
       "season_value": 0.667,
-      "status": "early_read",
-      "percentile": 89.8,
-      "confidence_tier": "early_read",
+      "status": "ranked",
+      "percentile": 85.6,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 0.667,
         "season_with_team_value": 0.667,
@@ -281,7 +282,7 @@
       },
       "form": {
         "last10": {
-          "status": "no_data",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
@@ -312,9 +313,9 @@
       "comparability": null,
       "higher_is_better": true,
       "season_value": 2.667,
-      "status": "early_read",
-      "percentile": 82.6,
-      "confidence_tier": "early_read",
+      "status": "ranked",
+      "percentile": 73.1,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 1.667,
         "season_with_team_value": 1.667,
@@ -325,7 +326,7 @@
       },
       "form": {
         "last10": {
-          "status": "no_data",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
@@ -356,9 +357,9 @@
       "comparability": null,
       "higher_is_better": true,
       "season_value": 6.619,
-      "status": "early_read",
-      "percentile": 60.9,
-      "confidence_tier": "early_read",
+      "status": "ranked",
+      "percentile": 56.9,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 4.137,
         "season_with_team_value": 4.137,
@@ -369,7 +370,7 @@
       },
       "form": {
         "last10": {
-          "status": "no_data",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
@@ -400,9 +401,9 @@
       "comparability": null,
       "higher_is_better": true,
       "season_value": 0.333,
-      "status": "early_read",
-      "percentile": 28.0,
-      "confidence_tier": "early_read",
+      "status": "ranked",
+      "percentile": 15.6,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 0.333,
         "season_with_team_value": 0.333,
@@ -413,7 +414,7 @@
       },
       "form": {
         "last10": {
-          "status": "no_data",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
@@ -444,9 +445,9 @@
       "comparability": null,
       "higher_is_better": true,
       "season_value": 0.827,
-      "status": "early_read",
-      "percentile": 4.3,
-      "confidence_tier": "early_read",
+      "status": "ranked",
+      "percentile": 4.4,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 0.827,
         "season_with_team_value": 0.827,
@@ -457,7 +458,7 @@
       },
       "form": {
         "last10": {
-          "status": "no_data",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
@@ -488,9 +489,9 @@
       "comparability": null,
       "higher_is_better": true,
       "season_value": 1.0,
-      "status": "early_read",
-      "percentile": 84.9,
-      "confidence_tier": "early_read",
+      "status": "ranked",
+      "percentile": 82.5,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 1.0,
         "season_with_team_value": 1.0,
@@ -501,7 +502,7 @@
       },
       "form": {
         "last10": {
-          "status": "no_data",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
@@ -532,9 +533,9 @@
       "comparability": null,
       "higher_is_better": true,
       "season_value": 2.482,
-      "status": "early_read",
-      "percentile": 72.0,
-      "confidence_tier": "early_read",
+      "status": "ranked",
+      "percentile": 73.1,
+      "confidence_tier": "established",
       "trend": {
         "rolling_value": 2.482,
         "season_with_team_value": 2.482,
@@ -545,7 +546,7 @@
       },
       "form": {
         "last10": {
-          "status": "no_data",
+          "status": "insufficient_power",
           "tag": null,
           "label": null,
           "basis": null
@@ -573,14 +574,14 @@
       "status": "ok",
       "archetype": "offensive_menace",
       "label": "Offensive menace",
-      "confidence_tier": "early_read",
+      "confidence_tier": "established",
       "axes": {
-        "offense": 82.6,
-        "shots": 60.9,
-        "hits": 4.3,
-        "blocks": 72.0
+        "offense": 75.6,
+        "shots": 56.9,
+        "hits": 4.4,
+        "blocks": 73.1
       },
-      "toi_percentile": null,
+      "toi_percentile": 96.9,
       "relative_plus_minus_per_60": null
     },
     "last10": {
@@ -589,12 +590,12 @@
       "label": "Offensive menace",
       "confidence_tier": "settling",
       "axes": {
-        "offense": 82.6,
+        "offense": 81.9,
         "shots": 27.6,
         "hits": 4.3,
         "blocks": 72.0
       },
-      "toi_percentile": null,
+      "toi_percentile": 96.9,
       "relative_plus_minus_per_60": 3.462
     }
   },
@@ -602,7 +603,7 @@
     "stat_key": "points_per_60",
     "stat_label": "Scoring form",
     "last10": {
-      "status": "no_data",
+      "status": "insufficient_power",
       "tag": null,
       "label": null,
       "basis": null
@@ -633,11 +634,94 @@
     }
   },
   "shot_zones": {
-    "status": "not_available_for_league",
-    "total_shots": 0,
-    "zones": [],
-    "shot_type_split": [],
-    "shots": []
+    "status": "ok",
+    "total_shots": 12,
+    "shots_placed": 5,
+    "shots_unoriented": 7,
+    "zones": [
+      {
+        "zone": "behind_low_wide",
+        "shots": 2,
+        "goals": 1,
+        "shooting_pct": 0.5,
+        "share_of_shots": 0.4
+      },
+      {
+        "zone": "left_point",
+        "shots": 1,
+        "goals": 0,
+        "shooting_pct": null,
+        "share_of_shots": 0.2
+      },
+      {
+        "zone": "slot",
+        "shots": 1,
+        "goals": 0,
+        "shooting_pct": 0.0,
+        "share_of_shots": 0.2
+      },
+      {
+        "zone": "right_point",
+        "shots": 1,
+        "goals": 0,
+        "shooting_pct": 0.0,
+        "share_of_shots": 0.2
+      }
+    ],
+    "shot_type_split": [
+      {
+        "shot_type": "Wrist",
+        "attempts": 7,
+        "share": 0.5833
+      },
+      {
+        "shot_type": "Default",
+        "attempts": 2,
+        "share": 0.1667
+      },
+      {
+        "shot_type": "Snap",
+        "attempts": 2,
+        "share": 0.1667
+      },
+      {
+        "shot_type": "Backhand",
+        "attempts": 1,
+        "share": 0.0833
+      }
+    ],
+    "shots": [
+      {
+        "x_norm": 89.69866853538892,
+        "y_norm": -1.7142857142857142,
+        "outcome": "goal",
+        "strength_state": "ev"
+      },
+      {
+        "x_norm": 90.39943938332165,
+        "y_norm": -1.1428571428571428,
+        "outcome": "save",
+        "strength_state": "pp"
+      },
+      {
+        "x_norm": 43.79817799579537,
+        "y_norm": 6.285714285714286,
+        "outcome": "block",
+        "strength_state": "ev"
+      },
+      {
+        "x_norm": 69.37631394533987,
+        "y_norm": -2.0,
+        "outcome": "save",
+        "strength_state": "pk"
+      },
+      {
+        "x_norm": 48.35318850735809,
+        "y_norm": -0.5714285714285714,
+        "outcome": "save",
+        "strength_state": "ev"
+      }
+    ]
   },
   "shot_summary": {
     "status": "ok",
@@ -696,13 +780,6 @@
           "share_of_own_time": 0.8605263157894737,
           "name": "Jesse Compher",
           "position": "C"
-        },
-        {
-          "player_id": 219,
-          "shared_seconds": 1556,
-          "share_of_own_time": 0.5118421052631579,
-          "name": "Stephanie Markowski",
-          "position": "LD"
         }
       ],
       "toi_ev_seconds": 3040,

@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8480193,
   "name": "Daniil Tarasov",
+  "jersey_number": 80,
   "team": "DET",
   "position": "G",
   "position_group": "goalie",
@@ -87,7 +88,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T12:44:07+00:00",
+  "generated_at": "2026-12-23T14:39:39+00:00",
   "stats": [
     {
       "key": "save_pct",
@@ -233,6 +234,8 @@
   "shot_zones": {
     "status": "ok",
     "total_shots_faced": 4,
+    "shots_placed": 4,
+    "shots_unoriented": 0,
     "zones": [
       {
         "zone": "slot",
@@ -241,10 +244,36 @@
         "save_pct": 1.0
       },
       {
-        "zone": "neutral_other",
-        "shots_faced": 2,
+        "zone": "long_range_other",
+        "shots_faced": 1,
+        "goals_against": 0,
+        "save_pct": 1.0
+      },
+      {
+        "zone": "left_point",
+        "shots_faced": 1,
         "goals_against": 1,
-        "save_pct": 0.5
+        "save_pct": 0.0
+      }
+    ],
+    "shots": [
+      {
+        "x_norm": 76.0,
+        "y_norm": 21.0,
+        "outcome": "save",
+        "strength_state": "ev"
+      },
+      {
+        "x_norm": 71.0,
+        "y_norm": -16.0,
+        "outcome": "save",
+        "strength_state": "ev"
+      },
+      {
+        "x_norm": 33.0,
+        "y_norm": 11.0,
+        "outcome": "goal",
+        "strength_state": "ev"
       }
     ],
     "insight": {

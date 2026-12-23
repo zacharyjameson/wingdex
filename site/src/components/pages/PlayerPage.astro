@@ -10,13 +10,15 @@
 // from any league branching in this template.
 //
 // Rebuilt (styling pass v2, D3/D4/D5) as: a hero strip on top (name,
-// jersey slot, position/team/league, key season numbers, the headline
-// form chips ONCE, and the limited-sample notice as a slim inline note
-// instead of a large yellow banner) over a CSS grid with two balanced
-// columns below (box score/streaks/game log on the left, the compact
-// stats table + style on the right) -- see global.css's .two-col-layout,
-// now with min-width: 0 on its children so neither column can overflow
-// the page container the way the old one did.
+// an initials avatar + jersey number -- avatar-slot task, 2026-12-23,
+// see playerInitials.ts; never a real photo -- position/team/league,
+// key season numbers, the headline form chips ONCE, and the limited-
+// sample notice as a slim inline note instead of a large yellow
+// banner) over a CSS grid with two balanced columns below (box score/
+// streaks/game log on the left, the compact stats table + style on
+// the right) -- see global.css's .two-col-layout, now with
+// min-width: 0 on its children so neither column can overflow the
+// page container the way the old one did.
 import Layout from "../Layout.astro";
 import StatsTable from "../StatsTable.astro";
 import type { StatsTableRow } from "../StatsTable.astro";
@@ -38,6 +40,7 @@ import { resolveStyle } from "../../lib/format/style.js";
 import { windowGamesScopeLabel } from "../../lib/format/windowLabel.js";
 import { perGameStatPairs, nonPerGameStats } from "../../lib/format/perGameStats.js";
 import { positionLabel } from "../../lib/format/position.js";
+import { playerInitials } from "../../lib/format/playerInitials.js";
 import { formatToiPerGame, formatSavePct } from "../../lib/format/toi.js";
 import { playersIndexHref } from "../../lib/urls.js";
 import type { League } from "../../lib/paths.js";
@@ -93,6 +96,9 @@ function statSeasonValue(key: string): number | null {
   return player.stats.find((s: StatEntry) => s.key === key)?.season_value ?? null;
 }
 
+const initials = playerInitials(player.name);
+const jerseyText = player.jersey_number !== null ? `#${player.jersey_number}` : "#--";
+
 const toi = player.season_totals_with_team.avg_toi_seconds;
 const heroStats: Array<{ label: string; value: string }> =
   player.role === "skater"
@@ -121,13 +127,24 @@ const heroStats: Array<{ label: string; value: string }> =
 
   <section class="hero card">
     <div class="hero-top">
-      {/* Jersey number slot: deliberately empty. The owner is adding
-          real jersey numbers in a later pass -- this reserves a clean,
-          consistent spot in the layout without guessing at a number or
-          rendering a broken-image placeholder. */}
-      <div class="jersey-slot" aria-hidden="true"></div>
+      {/* Avatar-slot task (2026-12-23): initials in a circular badge,
+          NEVER a photo -- this project doesn't fetch, hotlink, or embed
+          player photos from any host (CSP stays exactly as-is: no
+          img-src beyond 'self', and nothing here loads one). The badge
+          is pure CSS/text; markup is structured so a real image COULD
+          be slotted in later by config, but no image-loading path
+          exists yet. */}
+      <div class="avatar" aria-hidden="true">{initials}</div>
       <div class="hero-id">
-        <h1>{player.name}</h1>
+        <h1>
+          {player.name}
+          <span class="jersey-number">{jerseyText}</span>
+          {
+            league === "pwhl" && (
+              <InfoIcon id="tier-scaling" text={labels.info.tier_scaling} label="Why do tiers show up faster here?" />
+            )
+          }
+        </h1>
         <p class="hero-meta">
           <span class="pos-pill">{positionLabel(player.position, labels)}</span>
           <span class="meta-text">{player.team}</span>
@@ -250,18 +267,34 @@ const heroStats: Array<{ label: string; value: string }> =
     gap: var(--space-4);
     flex-wrap: wrap;
   }
-  .jersey-slot {
+  .avatar {
     width: 3.5rem;
     height: 3.5rem;
     flex-shrink: 0;
-    border: 1px dashed var(--color-border);
-    border-radius: var(--radius-md);
+    border-radius: 50%;
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--font-size-lg);
+    font-weight: 700;
+    letter-spacing: 0.02em;
   }
   .hero-id {
     min-width: 0;
   }
   .hero h1 {
     margin: 0 0 var(--space-1);
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .jersey-number {
+    font-size: var(--font-size-base);
+    font-weight: 600;
+    color: var(--color-text-muted);
   }
   .hero-meta {
     display: flex;

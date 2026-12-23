@@ -127,7 +127,7 @@ from typing import Any
 
 from wingdex_pipeline.io_paths import shifts_dir, shifts_file_path, shots_dir, shots_file_path
 from wingdex_pipeline.league_config import capabilities, line_effectiveness_config
-from wingdex_pipeline.metrics.confidence import classify_confidence_tier
+from wingdex_pipeline.metrics.confidence import TIER_ESTABLISHED, TIER_SETTLING, classify_confidence_tier
 from wingdex_pipeline.metrics.deployment import (
     StrengthSegment,
     all_strength_segments,
@@ -457,6 +457,21 @@ def build_trio_entry(
         established_threshold=config["established_shared_toi_minutes"],
         settling_fraction=config["settling_exposure_fraction"],
     )
+    # Tier-scaling task (2026-12-23): a second, absolute-events floor on
+    # top of the minutes-based one above -- a trio can clear
+    # established_shared_toi_minutes purely on quiet, low-pace shared
+    # ice time (few actual shot attempts either way), which the minutes
+    # threshold alone can't catch. `established_min_shared_attempts`
+    # (config/leagues.json's line_effectiveness block, PROPOSED) downgrades
+    # an otherwise-established trio to "settling" when its combined
+    # for+against attempt count doesn't clear it -- never applied to a
+    # tier below established (settling/early_read already mean "take
+    # this with a grain of salt," so there's nothing to further
+    # downgrade there).
+    total_attempts = agg.attempts_for + agg.attempts_against
+    min_established_attempts = config.get("established_min_shared_attempts", 0)
+    if confidence_tier == TIER_ESTABLISHED and total_attempts < min_established_attempts:
+        confidence_tier = TIER_SETTLING
 
     style = classify_style(
         shrunk_for_per_60=shrunk_for,

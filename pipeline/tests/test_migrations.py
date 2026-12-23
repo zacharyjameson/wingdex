@@ -380,19 +380,21 @@ class TestMigrateCareerBaselineFile:
         assert result is None
 
     def test_a_v11_doc_now_bridges_straight_to_current(self) -> None:
-        # CURRENT_SCHEMA_VERSION is 17 (PWHL shot events); the
-        # 11 -> 12, 12 -> 13, 13 -> 14, 14 -> 15, 15 -> 16, and 16 -> 17
-        # bridges are all pure bookkeeping (see migrations.py's
+        # CURRENT_SCHEMA_VERSION is 19 (real-rink-graphic + CSS-only
+        # shot-filters task); the 11 -> 12, 12 -> 13, 13 -> 14, 14 -> 15,
+        # 15 -> 16, 16 -> 17, 17 -> 18, and 18 -> 19 bridges are all pure
+        # bookkeeping (see migrations.py's
         # migrate_any_role_baseline_v11_to_v12/_v12_to_v13/_v13_to_v14/
-        # _v14_to_v15/_v15_to_v16/_v16_to_v17), so a real v11 career
-        # file -- the normal case for every file written before any of
-        # the six bumps -- lands at exactly CURRENT_SCHEMA_VERSION via
-        # six chained bridges, not needs_refetch.
+        # _v14_to_v15/_v15_to_v16/_v16_to_v17/_v17_to_v18/_v18_to_v19),
+        # so a real v11 career file -- the normal case for every file
+        # written before any of the eight bumps -- lands at exactly
+        # CURRENT_SCHEMA_VERSION via eight chained bridges, not
+        # needs_refetch.
         doc = _v4_skater_doc(schema_version=11)
         result, action = migrate_career_baseline_file(doc)
         assert action == "migrated"
         assert result is not None
-        assert result["schema_version"] == CURRENT_SCHEMA_VERSION == 17
+        assert result["schema_version"] == CURRENT_SCHEMA_VERSION == 19
 
     def test_migrating_up_to_v6_still_validates_against_the_v6_shape(self) -> None:
         # The bridges THEMSELVES (4->5->6) are still correct and still

@@ -255,7 +255,8 @@
         "streak",
         "confidence_tier",
         "deployment",
-        "line_effectiveness"
+        "line_effectiveness",
+        "tier_scaling"
       ],
       "additionalProperties": false,
       "properties": {
@@ -309,12 +310,17 @@
         },
         "line_effectiveness": {
           "type": "string"
+        },
+        "tier_scaling": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Added 2026-12-23 (tier-scaling task): the one short, Clutch-pages-only explanation that confidence tiers (early read/settling/established) are scaled to the PWHL's shorter season rather than reusing the NHL's absolute thresholds -- shown via an InfoIcon next to each Clutch page's own title, replacing any per-item 'the PWHL season is short' text that used to need repeating."
         }
       }
     },
     "shot_zones": {
       "type": "object",
-      "description": "Added 2026-12-22 (shot-location zones, see metrics/shots.py): display text for the shot-zone section of a player page. insight_ok_template has two placeholders the site fills in -- {zone} (the zone's own display label, looked up from data/league_capabilities.json's shot_zones.zones, not from here) and {goals_against}/{shots_faced} (the numbers behind the insight).",
+      "description": "Added 2026-12-22 (shot-location zones, see metrics/shots.py): display text for the shot-zone section of a player page. insight_ok_template has two placeholders the site fills in -- {zone} (the zone's own display label, looked up from data/league_capabilities.json's shot_zones.zones, not from here) and {goals_against}/{shots_faced} (the numbers behind the insight). coverage_template (orientation-derivation task, 2026-12-23) has {placed}/{total} placeholders -- shown on every zone chart/table so a league with real orientation gaps (PWHL) never looks like it has full coverage.",
       "required": [
         "skater_heading",
         "goalie_heading",
@@ -325,7 +331,10 @@
         "shot_type_table_columns",
         "insight_ok_template",
         "insight_too_few_text",
-        "insight_not_available_text"
+        "insight_not_available_text",
+        "coverage_template",
+        "legend",
+        "filters"
       ],
       "additionalProperties": false,
       "properties": {
@@ -342,6 +351,10 @@
           "minLength": 1
         },
         "no_shots_recorded_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "coverage_template": {
           "type": "string",
           "minLength": 1
         },
@@ -431,6 +444,54 @@
         "insight_not_available_text": {
           "type": "string",
           "minLength": 1
+        },
+        "legend": {
+          "type": "object",
+          "description": "CSS-only shot-filters task (2026-12-23): text shown in the dot-shape legend under a shot chart -- each outcome has its own shape (not just color), explained here once.",
+          "required": ["goal", "goal_against", "save", "miss", "block"],
+          "additionalProperties": false,
+          "properties": {
+            "goal": { "type": "string", "minLength": 1 },
+            "goal_against": { "type": "string", "minLength": 1 },
+            "save": { "type": "string", "minLength": 1 },
+            "miss": { "type": "string", "minLength": 1 },
+            "block": { "type": "string", "minLength": 1 }
+          }
+        },
+        "filters": {
+          "type": "object",
+          "description": "CSS-only shot-filters task (2026-12-23): text for the Outcome/Strength radio fieldsets and the 'Show zone outlines' checkbox above a shot chart (ShotZoneSection.astro). A goalie page uses goal_against_label in place of goal_label, and never shows miss/block options at all (a block/miss never reaches a goalie).",
+          "required": [
+            "outcome_legend",
+            "strength_legend",
+            "all_label",
+            "goal_label",
+            "goal_against_label",
+            "save_label",
+            "miss_label",
+            "block_label",
+            "ev_label",
+            "pp_label",
+            "pk_label",
+            "show_zone_outlines_label",
+            "caveat"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "outcome_legend": { "type": "string", "minLength": 1 },
+            "strength_legend": { "type": "string", "minLength": 1 },
+            "all_label": { "type": "string", "minLength": 1 },
+            "goal_label": { "type": "string", "minLength": 1 },
+            "goal_against_label": { "type": "string", "minLength": 1 },
+            "save_label": { "type": "string", "minLength": 1 },
+            "miss_label": { "type": "string", "minLength": 1 },
+            "block_label": { "type": "string", "minLength": 1 },
+            "ev_label": { "type": "string", "minLength": 1 },
+            "pp_label": { "type": "string", "minLength": 1 },
+            "pk_label": { "type": "string", "minLength": 1 },
+            "show_zone_outlines_label": { "type": "string", "minLength": 1 },
+            "caveat": { "type": "string", "minLength": 1 }
+          }
         }
       }
     },
@@ -514,7 +575,8 @@
         "role_label",
         "pp_unit_label",
         "pk_partner_label",
-        "linemates_heading",
+        "linemates_heading_forward",
+        "linemates_heading_defense",
         "toi_split_heading",
         "toi_ev_label",
         "toi_pp_label",
@@ -568,7 +630,11 @@
           "type": "string",
           "minLength": 1
         },
-        "linemates_heading": {
+        "linemates_heading_forward": {
+          "type": "string",
+          "minLength": 1
+        },
+        "linemates_heading_defense": {
           "type": "string",
           "minLength": 1
         },

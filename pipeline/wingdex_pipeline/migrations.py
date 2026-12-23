@@ -349,6 +349,40 @@ def _bridge_16_to_17(doc: dict[str, Any]) -> dict[str, Any]:
     return migrate_any_role_baseline_v16_to_v17(doc)
 
 
+def migrate_any_role_baseline_v17_to_v18(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 17 -> 18 (orientation-derivation + jersey-number
+    task, 2026-12-23): `player_metrics.schema.json`'s `shot_zones`
+    object gained `shots_placed`/`shots_unoriented`, and its top level
+    gained a required `jersey_number` field -- see schema_version.py's
+    own note on this bump. Doesn't touch `career_baseline.schema.json`
+    -- a career baseline carries no shot-zone or jersey-number data of
+    any kind. Pure bookkeeping, identical for both roles, same
+    situation every earlier pure-bookkeeping bump was in.
+    """
+    return {**doc, "schema_version": 18}
+
+
+def _bridge_17_to_18(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v17_to_v18(doc)
+
+
+def migrate_any_role_baseline_v18_to_v19(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 18 -> 19 (real-rink-graphic + CSS-only shot-
+    filters task, 2026-12-23): `player_metrics.schema.json`'s
+    `shot_zones.shots[]` item gained a required `strength_state` field,
+    and a goalie's `shot_zones` now also populates `shots[]` (shots he
+    faced) -- see schema_version.py's own note on this bump. Doesn't
+    touch `career_baseline.schema.json` -- a career baseline carries no
+    shot-event data of any kind. Pure bookkeeping, identical for both
+    roles, same situation every earlier pure-bookkeeping bump was in.
+    """
+    return {**doc, "schema_version": 19}
+
+
+def _bridge_18_to_19(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v18_to_v19(doc)
+
+
 # One entry per known, bridgeable (version N) -> (version N+1) step, each
 # independently tested -- see module docstring. Ordered oldest-first for
 # readability; `migrate_career_baseline_file` looks these up by key, not
@@ -367,6 +401,8 @@ BRIDGES: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     14: _bridge_14_to_15,
     15: _bridge_15_to_16,
     16: _bridge_16_to_17,
+    17: _bridge_17_to_18,
+    18: _bridge_18_to_19,
 }
 
 

@@ -54,13 +54,26 @@ def test_nhl_goalie_shots_against_minimum() -> None:
     assert min_sample("nhl")["goalie_shots_against"] == 250
 
 
-def test_pwhl_skater_toi_minimum_matches_nhl() -> None:
-    # Phase C (docs/DATA-SOURCES.md 2.11.1): PWHL skater TOI exists
-    # after all, on a separate view (gameshifts) Phase 0 probing never
-    # checked. Reuses NHL's exact exposure floor -- see
-    # config/leagues.json's pwhl.min_sample.skater_toi_seconds_note.
-    assert min_sample("pwhl")["skater_toi_seconds"] == 9000
-    assert min_sample("pwhl")["skater_toi_seconds"] == min_sample("nhl")["skater_toi_seconds"]
+def test_pwhl_skater_toi_minimum_is_season_length_scaled() -> None:
+    # Tier-scaling task (2026-12-23): PWHL's established-tier TOI floor
+    # used to reuse NHL's exact 9000s (150 min) -- see
+    # config/leagues.json's pwhl.min_sample.skater_toi_seconds_note for
+    # the superseded reasoning. It's now scaled by games_per_season
+    # (round(9000 * 30/82) = 3300s), strictly below NHL's own number.
+    assert min_sample("pwhl")["skater_toi_seconds"] == 3300
+    assert min_sample("pwhl")["skater_toi_seconds"] < min_sample("nhl")["skater_toi_seconds"]
+
+
+def test_pwhl_goalie_shots_against_minimum_is_season_length_scaled() -> None:
+    assert min_sample("pwhl")["goalie_shots_against"] == 90
+    assert min_sample("pwhl")["goalie_shots_against"] < min_sample("nhl")["goalie_shots_against"]
+
+
+def test_games_per_season() -> None:
+    from wingdex_pipeline.league_config import games_per_season
+
+    assert games_per_season("nhl") == 82
+    assert games_per_season("pwhl") == 30
 
 
 def test_giveaway_takeaway_stat_is_not_rankable_and_flagged_scorer_dependent() -> None:

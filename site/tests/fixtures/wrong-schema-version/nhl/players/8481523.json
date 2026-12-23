@@ -4,6 +4,7 @@
   "season": "20262027",
   "player_id": 8481523,
   "name": "Kirby Dach",
+  "jersey_number": 17,
   "team": "MTL,DET",
   "position": "C",
   "position_group": "forward",
@@ -377,6 +378,8 @@
   "shot_zones": {
     "status": "not_available_for_league",
     "total_shots": 0,
+    "shots_placed": 0,
+    "shots_unoriented": 0,
     "zones": [],
     "shot_type_split": [],
     "shots": []

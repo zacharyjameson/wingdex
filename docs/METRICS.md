@@ -582,6 +582,64 @@ the explanation.
   full-sample one. See `lib/format/confidenceTier.ts` and
   `config/labels.json`'s `confidence` block for the exact text.
 
+- **Confidence tiers scaled to season length (tier-scaling task,
+  2026-12-23, PWHL).** The 150-minute/250-shot "established" boundary
+  above is really an NHL-sized number, tuned for an 82-game season --
+  reused verbatim for the Clutch's 30-game season, it would take most
+  of a PWHL skater's whole season just to reach "established" even
+  while playing every game. `config/leagues.json` now carries each
+  league's own `games_per_season` (82 / 30), and every SEASON-exposure
+  "established" boundary is scaled by that ratio (≈0.366):
+
+  | Config key | NHL | PWHL before | PWHL now |
+  |---|---|---|---|
+  | `min_sample.skater_toi_seconds` | 9000s (150 min) | 9000s (150 min) | **3300s (55 min)** |
+  | `min_sample.goalie_shots_against` | 250 shots | 250 shots | **90 shots** |
+  | `line_effectiveness.min_shared_toi_minutes` | 20 min | 5 min | **7 min** |
+  | `line_effectiveness.established_shared_toi_minutes` | 60 min | 15 min | **22 min** |
+
+  **What does NOT scale, on purpose:** the `early_read.min_exposure`
+  floor (a flat "avoid garbage from a single shift" bar, not tied to
+  season length), the last-10-games window/form thresholds (CLAUDE.md
+  already locked these as deliberately unscaled -- PWHL's smaller
+  3-game window is meant to honestly show `limited_sample`/
+  `insufficient_power` rather than have its bar lowered to match), and
+  shrinkage's own `k`/`shrinkage_k_minutes` (a *statistical* unit --
+  "how many minutes of fake average play the prior is worth" -- which
+  has nothing to do with how long a season is).
+
+  **A new absolute floor, so "established" still means something.**
+  Minutes/shots alone can't catch a trio that cleared
+  `established_shared_toi_minutes` on quiet, low-event ice time --
+  `line_effectiveness.established_min_shared_attempts` (NHL 80, PWHL
+  40, both PROPOSED) downgrades an otherwise-`established` trio to
+  `settling` when its combined shot-attempt count doesn't clear it.
+  Checked against real data before being chosen: the one real NHL trio
+  currently `established` has 207 combined attempts (well clear of 80);
+  the one real PWHL trio currently `established` has 53 (clear of 40).
+
+  **Where real Clutch data landed, before vs. after** (3 real games on
+  file): the real skater Cayla Barnes moved from `early_read` to
+  `settling` against the committed test fixture (the real, full
+  dataset now shows her `established` -- a different, larger real
+  sample, not a contradiction); the real goalie Andrea Brändli is
+  `settling`. Of the 20 real skaters on file, the new thresholds show
+  established (6), settling (6), early_read (6), and insufficient (1,
+  one game played) -- under the OLD NHL-sized thresholds, essentially
+  nobody would ever reach `established` in a 30-game season no matter
+  how many games they played, which was the whole problem this task
+  fixed. The real line-effectiveness trios: the season's most-
+  effective trio (Knight-Watts-Compher) is `established` (53 combined
+  attempts, clears the new 40-attempt floor); the least-effective trio
+  (Darkangelo-Shiga-O'Brien) is `early_read` (9.5 shared minutes, below
+  the new 7-22 minute early_read/settling range's midpoint).
+
+  **One short note, Clutch pages only.** Rather than repeating "PWHL's
+  season is short" next to every tier badge, Clutch pages (home,
+  players index, and every player page) show a single `(i)` note next
+  to the page title explaining tiers are scaled to the 30-game season
+  -- NHL pages are unchanged, and nothing else on the site mentions it.
+
 - **Rolling trend and the noise threshold.** The "trend" on each stat
   compares a rolling last-10-games value against the player's
   season-with-this-team value (both computed via ratio-of-sums, as
@@ -1127,7 +1185,7 @@ the explanation.
   split -- see `wingdex_pipeline/schema_version.py` -- is treated
   exactly like a missing file) costs a fetch.
 
-## Shot-location zones (Phase 2, 2026-12-22, NHL only so far)
+## Shot-location zones (Phase 2, 2026-12-22; PWHL added 2026-12-23)
 
 A skater's page and a goalie's page each show where real shots on the
 ice actually came from -- `metrics/shots.py`, fed by a second live call
@@ -1143,27 +1201,98 @@ a corner this project cut.
 - **Normalizing coordinates.** Every shot's raw (x, y) location is
   flipped so the SHOOTER's own team always attacks the same direction
   (`x_norm`/`y_norm`) -- otherwise a player's second-period shot map
-  would be a mirror image of his first-period one, since NHL teams
-  switch ends between periods. The flip uses the real
-  `homeTeamDefendingSide` field the NHL's own play-by-play reports per
-  period (`docs/DATA-SOURCES.md` 1.10.4) -- not an assumption about
-  which end a team "should" be defending.
+  would be a mirror image of his first-period one, since teams switch
+  ends between periods. NHL's flip uses the real `homeTeamDefendingSide`
+  field the NHL's own play-by-play reports per period
+  (`docs/DATA-SOURCES.md` 1.10.4) -- not an assumption about which end
+  a team "should" be defending. **PWHL has no such field** (2.12.3), so
+  its orientation is DERIVED instead of read -- see "PWHL: orientation
+  is derived, not read" below.
 
-- **Zones, not exact coordinates.** `config/leagues.json`'s
-  `shot_zones.zones` carves the offensive zone into named areas (slot,
-  high slot, left/right circle, left/right point, behind the net/low-
-  wide, and a catch-all for everything else), evaluated in order, first
-  match wins. This is a hand-drawn, **PROPOSED, not owner-locked**
-  approximation of real hockey geography, not an official rink diagram
-  -- treat the exact boundaries as a first cut. A zone's shooting
-  percentage (skater) or save percentage (goalie) is a **plain count**
-  straight from real shots -- goals divided by shots that actually
-  reached the goalie (a blocked or missed shot was never a chance to
-  score, so it's excluded from that specific ratio, same convention as
-  every other shooting-percentage number on this site) -- never a rank,
-  percentile, or shrinkage estimate. The existing confidence badge next
-  to a player's other stats still describes his OVERALL sample size;
-  shot zones don't get a separate one.
+- **Zones, not exact coordinates -- now a gapless tiling of the real
+  offensive zone (real-rink-graphic task, 2026-12-23).** `config/
+  leagues.json`'s `shot_zones.zones` carves the offensive zone
+  (x∈[25,100]ft, y∈[-42.5,42.5]ft -- real NHL rink dimensions, both
+  leagues) into named areas, evaluated in order, first match wins.
+  **Both leagues now share the IDENTICAL real-feet zone list**: slot
+  and left/right circle (x∈[69,89]ft), high slot and the new left/
+  right wing (x∈[54,69]ft -- the wing zones fill a real gap the old
+  map had: nothing used to cover that x-band beyond ±16ft of center,
+  so a shot there silently fell through to the catch-all), left/right
+  point (x∈[25,54]ft -- simplified to just two zones at that depth,
+  not three, since real broadcast vocabulary doesn't distinguish a
+  third zone that far from the net), and behind the net/low-wide
+  (x∈[89,100]ft). A real point inside the offensive zone can no longer
+  land in a catch-all -- verified by a build-time test that walks a
+  0.5ft grid across the whole offensive zone for both leagues and
+  confirms every point resolves to a named zone, never the in-zone
+  safety-net catch-all (`other_offensive_zone`, mathematically
+  unreachable given the tiling above, kept only as a defensive check).
+  A shot outside the offensive zone entirely (neutral zone or a
+  defensive-zone attempt) is `long_range_other` (renamed from
+  `neutral_other`) -- it still shows as a real row in the zone table,
+  just never plotted as a dot on the rink diagram, since its real
+  coordinates fall outside the drawn half-rink. This is still a hand-
+  drawn, **PROPOSED, not owner-locked** approximation of real hockey
+  geography, not an official rink diagram -- treat the exact boundaries
+  as a first cut. A zone's shooting percentage (skater) or save
+  percentage (goalie) is a **plain count** straight from real shots --
+  goals divided by shots that actually reached the goalie (a blocked
+  or missed shot was never a chance to score, so it's excluded from
+  that specific ratio, same convention as every other shooting-
+  percentage number on this site) -- never a rank, percentile, or
+  shrinkage estimate. The existing confidence badge next to a player's
+  other stats still describes his OVERALL sample size; shot zones
+  don't get a separate one.
+
+- **PWHL's shot coordinates are now real feet, not the feed's own raw
+  units (real-rink-graphic task, 2026-12-23).** After the existing
+  attacking-side mirror (unchanged), `sources/pwhl.py`'s
+  `_units_to_feet` rescales PWHL's raw coordinate grid onto the exact
+  same real-feet frame NHL already used, via two new config constants
+  in `pwhl.shot_zones` (`rink_center_x`/`rink_center_y` were already
+  there): `units_per_foot_x` (≈2.854) and `units_per_foot_y` (≈3.5).
+  **The two axes are NOT equally well-supported by real data.** The
+  x-axis is a strong, goal-anchored fit: a least-squares line through
+  4 known anchor pairs (center ice, the blue line, the goal line --
+  from where real goals cluster -- and the boards), residuals under
+  0.1ft at every anchor. The y-axis has no equivalent cross-check (no
+  net-width or similar signal exists in this feed) -- it's fit from
+  the empirical half-width of every real raw event coordinate (not
+  just shots) across the 3 games on file, a real but weaker form of
+  evidence. **`units_per_foot_y` is explicitly PROPOSED, not owner-
+  locked, and more provisional than the x-axis figure** -- worth
+  revisiting once more PWHL games are on file to firm up the estimate.
+  A direct, real consequence: the one real PWHL goal (game 370, period
+  1) that used to land in the old `neutral_other` catch-all now lands
+  in a proper zone (confirmed by a regression test replaying its exact
+  real coordinates) -- all 9 real PWHL goals across the 3 games on file
+  now land in named zones, none in a catch-all.
+
+- **The real rink diagram (real-rink-graphic task, 2026-12-23).**
+  `ShotDotRink.astro` draws a true offensive-zone half-rink -- blue
+  line, goal line, rounded end-boards corners (28ft radius, real NHL
+  spec), the net, the goal crease (a true 6ft-radius semicircle), the
+  trapezoid behind the net, two faceoff circles with center dots and
+  schematic hash marks, and the neutral-zone faceoff dots -- net at
+  the TOP. It's drawn in normal (unrotated) real-feet coordinates, then
+  the whole group is rotated -90° as a single SVG `<g transform>`,
+  which is what actually puts the net at the top with zero per-element
+  coordinate math; a shot's already-normalized `(x_norm, y_norm)`
+  plots directly with no further transform. Pure SVG attributes and
+  CSS classes only -- no inline `style="..."` anywhere, matching this
+  site's strict CSP. **The exact same component now serves the goalie
+  page too** -- his page used to show an opacity-shaded zone map with
+  no real rink markings at all; it now plots the shots he FACED (goal
+  against / save) as real dots on the identical rink diagram a skater
+  uses. No per-role coordinate flip is needed: a shot's `x_norm`/
+  `y_norm` are already normalized so the SHOOTER's own attacking
+  direction is positive x, which for a shot FACED by a given goalie
+  already points at HIS net. Dot SHAPE (not just color) carries the
+  outcome, so colorblind-safe: a goal is a filled star, a save a
+  filled circle, a miss a hollow (stroke-only) circle, a block a
+  filled square -- a legend below the chart spells out shape+color for
+  each. A dot's size is tuned to stay legible at a 375px viewport.
 
 - **The goalie's one-line read is noise-gated, and team-only.** "Allows
   goals from the left circle at a higher rate than the team's other
@@ -1179,34 +1308,85 @@ a corner this project cut.
   isn't data this project has. Below any threshold, the honest read is
   "not enough shots yet to call a weak zone," never a guessed one.
 
-- **PWHL: has real shot events now (2026-12-23), but still no zones.**
-  `capabilities.shot_location` is corrected to `false` for PWHL as of
-  this round (it was `true` as an unimplemented placeholder before --
-  PWHL had zero shot-event data on disk at all until this task).
-  PWHL's play-by-play has its own coordinate-orientation problem -- no
-  explicit per-period attacking-direction field exists the way NHL's
-  `homeTeamDefendingSide` does, and an empirical check across every
-  real finished Clutch game this season found the two periods don't
-  reliably alternate direction the way the standard hockey convention
-  would predict (`docs/DATA-SOURCES.md` 2.12.3). Until that per-period
-  orientation logic is built, a PWHL player's page shows the honest
-  "Shot-location data isn't available for this league yet" text in
-  this section -- but, new this round, a real **"Shot summary"**
-  section just below it (see next section) with real PWHL shot data,
-  broken out by strength state instead of by zone.
+- **PWHL: orientation is derived, not read (orientation-derivation
+  task, 2026-12-23).** `capabilities.shot_location` is now `true` for
+  PWHL. PWHL's play-by-play has no explicit per-period attacking-
+  direction field the way NHL's `homeTeamDefendingSide` does, and an
+  earlier empirical check found the two teams don't reliably alternate
+  direction by period number the way the standard hockey convention
+  would suggest (`docs/DATA-SOURCES.md` 2.12.3) -- so orientation is
+  worked out per (game, period, team) instead, from the shots
+  themselves (`sources/pwhl.py`'s `derive_period_orientations`, full
+  algorithm and real per-game results in `docs/DATA-SOURCES.md` 2.14).
+  In order of trust: (1) a team's own goal(s) that period anchor its
+  attacking side (a goal is scored at the net the scoring team
+  attacks, unambiguous) -- but only if that team's own goals all agree
+  on one side; (2) the two teams always attack opposite ends, so one
+  team's anchor can infer the other's side; (3) a team's own shot
+  median (needs several shots, and must sit clearly away from center)
+  cross-checks, never overrides, the goal-based side. **A period is
+  marked UNORIENTED, never guessed, whenever the evidence doesn't
+  agree** -- no goal either team that period, both teams' own goals
+  implying the same side (a physical impossibility), or a team's own
+  shot median contradicting its own goal. Re-derivation runs every
+  pipeline run, so coverage only grows as more games add goals to
+  previously-unresolved periods. Across the 3 real Clutch games this
+  season, 133 of 230 shots (about 58%) landed in an oriented period;
+  the rest keep their real raw (unnormalized) coordinates in the
+  season totals, but are excluded from every zone table/chart/slot
+  metric -- every shot-zone section and chart states this coverage
+  explicitly ("placed N of M shots this season"), so a page never
+  implies more coverage than there really is. An unoriented shot is
+  never plotted as a fake dot or folded into a zone count.
+
+## CSS-only shot filters (2026-12-23)
+
+Above a skater's or goalie's shot chart, two real radio-button
+fieldsets (Outcome, Strength) and a checkbox ("Show zone outlines")
+let a reader narrow what the chart shows -- **with zero JavaScript**,
+matching this site's static-output-only, no-client-JS design. Native
+`<input type="radio">`/`<input type="checkbox">` + `<label for>` pairs,
+wired entirely through CSS's `:has()` selector: every shot dot carries
+both an outcome class (`o-goal`/`o-save`/`o-miss`/`o-block`) and a
+strength-state class (`s-ev`/`s-pp`/`s-pk`), and a rule like
+`.shot-chart:has(#out-goal:checked) .dot:not(.o-goal) { display: none
+}` hides everything that doesn't match whichever radio is checked --
+multiple facets (an outcome AND a strength) combine automatically,
+since each rule only hides what fails ITS OWN condition. A goalie's
+outcome fieldset only ever offers All/Goals against/Saves (a block or
+a miss never reaches him, so those options never appear there) where a
+skater's offers all five (All/Goals/Saves/Misses/Blocks). Every option
+label carries a real, build-time-computed count (`Goals (12)`) over
+the exact same shot list the chart plots -- never the broader
+`total_shots`, which also includes long-range shots that are listed in
+the table below but never drawn as a dot.
+
+**`:has()` is evergreen-browser-only** (Chrome 105+, Safari 15.4+,
+Firefox 121+) -- on an older browser, none of these rules ever match,
+so every dot just stays visible. That's accepted, documented graceful
+degradation, not a bug: this site ships no JavaScript to feature-detect
+with, by design.
+
+**The zone tables below the chart are never affected by these
+filters, on purpose** -- a `(i)` note next to the fieldsets says so
+explicitly. CSS can hide/show elements; it can't re-sum a table's own
+numbers, so filtering the dots would otherwise leave a table quietly
+describing a different set of shots than what the chart is showing.
 
 ## Shot summary (by strength state, PWHL Phase 1, 2026-12-23)
 
 The orientation-free counterpart to shot-location zones above, shown
 **instead of** that section's real content for a league with real shot
 events (`capabilities.shot_events`) but no zone/orientation data
-(`capabilities.shot_location` is `false` -- PWHL right now). Built from
-the same real per-game shot events (`metrics/shots.py`'s
-`skater_shot_summary_by_strength`/`goalie_shot_summary_by_strength`),
-just grouped by strength state (even strength / power play / penalty
-kill / other) instead of by ice location -- no coordinate normalization
-needed at all, so it works even though PWHL's orientation problem
-(above) isn't solved.
+(`capabilities.shot_location` is `false`). As of the orientation-
+derivation task (2026-12-23), that's no league right now -- PWHL's
+`capabilities.shot_location` flipped to `true`, so PWHL player pages
+show the richer zone-based "Shot-location zones" section above
+instead, same as NHL. This section (and the `skater_shot_summary_by_
+strength`/`goalie_shot_summary_by_strength` functions it reads) stays
+in the pipeline as bookkeeping, ready for a future league that has
+real shot events but no workable orientation, rather than being
+deleted outright.
 
 - **Attempts are a Corsi-style proxy, not every shot actually taken.**
   PWHL's play-by-play has no "missed the net" event type at all
@@ -1222,23 +1402,57 @@ needed at all, so it works even though PWHL's orientation problem
   see `docs/DATA-SOURCES.md` 2.13.3 for the real, surprising finding
   that the box score's `shots` field, not `shots_on`, is the correct
   thing to check attempts against.
-- **Also computed for NHL** (bookkeeping only) -- NHL's player pages
-  never render this section, since the richer zone-based view above
-  already covers everything it would show and more.
+- **Computed for both leagues** (bookkeeping only) -- neither NHL's nor
+  PWHL's player pages render this section today, since the richer
+  zone-based view above already covers everything it would show and
+  more for both.
 
 ## Deployment / linemates (Phase 3, 2026-12-22)
 
 A skater's page shows his real **line/pairing** (L1-L4 forward or
-D1-D3 defense), his **top-3 linemates at 5-on-5** (by shared ice time,
-as a share of his own), his **power-play unit** (PP1/PP2, if he's a
-regular on one), his most common **penalty-kill partner**, and his
-**ice-time split** across even strength / power play / penalty kill.
-The home page's **Lines** card shows the same forward trios, defense
-pairs, and PP units for the whole team. None of this is assumed from
-the hand-maintained "projected lines" that still appear elsewhere on
-the home page -- it's measured directly from real shift data: who was
-actually on the ice, at the same time, for how long
-(`metrics/deployment.py`, `metrics/lines.py`).
+D1-D3 defense), his **top-2 linemates at 5-on-5** (by shared ice time,
+as a share of his own, restricted to his own position group -- see
+below), his **power-play unit** (PP1/PP2, if he's a regular on one),
+his most common **penalty-kill partner** (also position-group-
+restricted), and his **ice-time split** across even strength / power
+play / penalty kill. The home page's **Lines** card shows the same
+forward trios, defense pairs, and PP units for the whole team. None of
+this is assumed from the hand-maintained "projected lines" that still
+appear elsewhere on the home page -- it's measured directly from real
+shift data: who was actually on the ice, at the same time, for how
+long (`metrics/deployment.py`, `metrics/lines.py`).
+
+- **Linemates are restricted to the player's own position group (bug
+  fix, 2026-12-23).** `top_linemates`/`best_pk_partner` used to rank a
+  player's shared 5v5/PK ice time against EVERY teammate, forwards and
+  defensemen pooled together -- so a defenseman who happened to share a
+  lot of ice with a forward could outrank that forward's own real
+  linemates and show up in his "top linemates" list. Real example from
+  this team's own data: before the fix, Lucas Raymond's (forward) real
+  top-3 unfiltered list was Andrew Copp (forward, 60.9% of his own
+  5v5 time), **Moritz Seider (defense, 43.3%)**, Viktor Arvidsson
+  (forward, 41.1%) -- a defenseman ranked ABOVE one of his two real
+  forward linemates. Seider's own unfiltered list had the same problem
+  in reverse: Ben Chiarot (defense, 50.4%), Lucas Raymond (forward,
+  35.3%), Viktor Arvidsson (forward, 33.7%) -- pushing his real second
+  defense partner, Albert Johansson, off the list entirely.
+  `filter_overlap_to_group` (`metrics/deployment.py`) now restricts the
+  shared-ice-time pool to the player's own position group (forward or
+  defense) before ranking, for BOTH 5v5 linemates and PK partner --
+  fixed, real result: Raymond's linemates are now Copp and Arvidsson
+  (both forwards, nobody else); Seider's are now Chiarot and Johansson
+  (both defensemen, nobody else). The display limit also dropped from
+  top-3 to **top-2** for both groups (a forward's "Linemates" card
+  shows his top 2 forward partners; a defenseman's "D partner" card
+  shows his top partner plus any real secondary pairing -- also 2).
+  **PP units are deliberately NOT filtered this way** -- a real PP
+  unit legitimately mixes forwards and defensemen (usually 4F+1D), so
+  showing only same-position partners there would hide real, normal
+  PP deployment, not fix a bug. Line clustering (`build_team_lines`,
+  the L1-L4/D1-D3 groupings) and line effectiveness were ALREADY
+  correctly position-scoped before this fix (verified, not just
+  assumed) -- the bug was isolated to the single-player "top linemates"
+  list.
 
 - **How a line/pairing is built.** Every pair of teammates' shared
   5-on-5 ice time (in seconds, summed across every included game) is
@@ -1454,12 +1668,17 @@ roster, never penalized for a quiet box score
   shots to the wrong trio. With only 3 real PWHL games on file as of
   this writing, expect mostly `early_read`/`settling` confidence tiers
   or a below-floor trio outright -- that's the honest, correct result
-  of a small sample, not a bug. **What PWHL's trio cards omit:** the
-  slot-zone metrics (`slot_for`/`slot_against`/their per-60 rates) are
-  `null` -- never a false `0` -- since PWHL still has no zone/
-  orientation data (`capabilities.shot_location` is `false`); the site
-  hides that row entirely for a PWHL trio rather than showing an empty
-  dash (`LineEffectivenessCard.astro`'s `showSlotRow`).
+  of a small sample, not a bug. **Slot-zone metrics, as of the
+  orientation-derivation task (2026-12-23):** `slot_for`/
+  `slot_against`/their per-60 rates are now real, non-null numbers for
+  a PWHL trio whose shared ice time overlaps an ORIENTED shot period
+  (see "Shot-location zones" above) -- computed from that oriented
+  subset only, same as any other zone metric on this site. A trio
+  whose shared ice time happens to fall entirely in unoriented periods
+  still gets `null` there (never a false `0`); the site hides that row
+  entirely rather than showing an empty dash
+  (`LineEffectivenessCard.astro`'s `showSlotRow`), exactly as it always
+  did for a league/trio with no usable zone data at all.
 
 - **What this does *not* adjust for.** No opponent strength, no zone
   starts, no quality of competition, and no deployment context at all.
@@ -1482,16 +1701,17 @@ roster, never penalized for a quiet box score
     `points_per_60`'s k=120 -- a trio's shot-attempt rate is noisier
     than an individual stat but not as slow-settling as a point rate),
     `style_threshold_attempts_per_60` 4.0.
-  - PWHL: a proportionally smaller block (`min_shared_toi_minutes` 5,
-    `established_shared_toi_minutes` 15, `shrinkage_k_minutes` 10, same
-    style threshold) -- no longer dormant as of 2026-12-23
-    (`capabilities.line_effectiveness` is now `true`, and real computed
-    numbers against the only 3 real Clutch games on file sanity-check
-    cleanly: a real line with ~40 shared minutes across all 3 games
-    landed in the `established` tier at a plausible ~54% shrunk attempt
-    share, and a quiet depth trio with ~9 shared minutes landed in
-    `settling` at ~35% -- nothing that suggests the floor is badly
-    miscalibrated). Still **PROPOSED, not owner-locked** -- 3 games is
-    too small a sample to lock anything against, the same caveat every
-    other PWHL threshold on this site carries until a fuller season
-    exists to check it against.
+  - PWHL: season-length-scaled as of the tier-scaling task (2026-12-23,
+    see "Confidence tiers scaled to season length" above) --
+    `min_shared_toi_minutes` 7, `established_shared_toi_minutes` 22,
+    `established_min_shared_attempts` 40, `shrinkage_k_minutes` 10
+    (unchanged -- a statistical unit, not scaled by season length),
+    same style threshold. Real computed numbers against the 3 real
+    Clutch games on file sanity-check cleanly: the season's most-
+    effective trio (~40.5 shared minutes, 53 combined attempts) lands
+    in `established`, clearing both the minutes threshold and the new
+    attempts floor; the least-effective trio (~9.5 shared minutes)
+    lands in `early_read`. Still **PROPOSED, not owner-locked** -- 3
+    games is too small a sample to lock anything against, the same
+    caveat every other PWHL threshold on this site carries until a
+    fuller season exists to check it against.

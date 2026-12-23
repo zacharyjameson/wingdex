@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "pwhl",
   "season": "11",
   "player_id": 254,
   "name": "Mia Biotti",
+  "jersey_number": 4,
   "team": "DET",
   "position": "LD",
   "position_group": "defense",
@@ -14,7 +15,7 @@
   "meets_min_sample": false,
   "min_sample": {
     "metric": "skater_toi_seconds",
-    "threshold": 9000,
+    "threshold": 3300,
     "actual": 935
   },
   "confidence": {
@@ -87,7 +88,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T12:44:08+00:00",
+  "generated_at": "2026-12-23T14:39:40+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -143,7 +144,7 @@
       "higher_is_better": true,
       "season_value": 3.85,
       "status": "early_read",
-      "percentile": 50.0,
+      "percentile": 70.0,
       "confidence_tier": "early_read",
       "trend": {
         "rolling_value": 0.0,
@@ -533,16 +534,16 @@
   "style": {
     "season": {
       "status": "ok",
-      "archetype": "defense_first",
-      "label": "Defense first",
+      "archetype": "offensive_menace",
+      "label": "Offensive menace",
       "confidence_tier": "early_read",
       "axes": {
-        "offense": 50.0,
+        "offense": 70.0,
         "shots": 10.0,
         "hits": 90.0,
         "blocks": 90.0
       },
-      "toi_percentile": null,
+      "toi_percentile": 0.0,
       "relative_plus_minus_per_60": null
     },
     "last10": {
@@ -556,7 +557,7 @@
         "hits": null,
         "blocks": null
       },
-      "toi_percentile": null,
+      "toi_percentile": 0.0,
       "relative_plus_minus_per_60": null
     }
   },
@@ -595,10 +596,18 @@
     }
   },
   "shot_zones": {
-    "status": "not_available_for_league",
-    "total_shots": 0,
+    "status": "ok",
+    "total_shots": 1,
+    "shots_placed": 0,
+    "shots_unoriented": 1,
     "zones": [],
-    "shot_type_split": [],
+    "shot_type_split": [
+      {
+        "shot_type": "Wrist",
+        "attempts": 1,
+        "share": 1.0
+      }
+    ],
     "shots": []
   },
   "shot_summary": {

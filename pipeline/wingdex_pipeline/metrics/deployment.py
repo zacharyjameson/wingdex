@@ -634,3 +634,46 @@ def best_pk_partner(
     """
     matches = top_linemates(overlap_seconds_pk, player_id=player_id, own_toi_seconds=0, limit=1)
     return matches[0] if matches else None
+
+
+def filter_overlap_to_group(
+    overlap_seconds: dict[frozenset[int], float],
+    position_group_by_player: dict[int, str],
+    *,
+    player_id: int,
+) -> dict[frozenset[int], float]:
+    """Linemates bug fix (2026-12-23): restrict an overlap dict down to
+    only the pairs where the OTHER player shares `player_id`'s own
+    position group, before it's ever handed to `top_linemates`/
+    `best_pk_partner` -- those two functions are intentionally generic
+    (they rank by shared seconds alone, no position awareness), so the
+    position scoping has to happen at the call site, once, here.
+
+    **The real bug this fixes**: `aggregate_games`'s `overlap_5v5`/
+    `overlap_pk` are built across every pair of tracked teammates with
+    no position filter at all -- a forward's "top linemates" could
+    include a defenseman he happened to share a lot of 5v5 ice with
+    (e.g. a real case: Moritz Seider showing up in Lucas Raymond's top
+    linemates). A forward's real linemates are other forwards (C/L/R);
+    a defenseman's real partners are other defensemen. Power-play units
+    are deliberately NOT filtered this way (a real PP unit is usually a
+    genuine mix of forwards and defensemen, e.g. 4F+1D) -- this helper
+    is only ever applied to the 5v5-linemates and PK-partner call
+    sites, never to `overlap_pp`.
+
+    A player with no recorded position group (should not happen for a
+    tracked team's own skater, but defensive regardless) is excluded
+    from the result rather than assumed to match -- same "never guess"
+    posture as the rest of this module.
+    """
+    own_group = position_group_by_player.get(player_id)
+    if own_group is None:
+        return {}
+    out: dict[frozenset[int], float] = {}
+    for key, seconds in overlap_seconds.items():
+        if player_id not in key:
+            continue
+        other = next(p for p in key if p != player_id)
+        if position_group_by_player.get(other) == own_group:
+            out[key] = seconds
+    return out

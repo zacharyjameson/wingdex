@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8477429,
   "name": "Andrew Copp",
+  "jersey_number": 18,
   "team": "DET",
   "position": "C",
   "position_group": "forward",
@@ -87,7 +88,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T12:44:07+00:00",
+  "generated_at": "2026-12-23T14:39:39+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -553,6 +554,8 @@
   "shot_zones": {
     "status": "ok",
     "total_shots": 5,
+    "shots_placed": 5,
+    "shots_unoriented": 0,
     "zones": [
       {
         "zone": "slot",
@@ -562,7 +565,7 @@
         "share_of_shots": 0.8
       },
       {
-        "zone": "neutral_other",
+        "zone": "long_range_other",
         "shots": 1,
         "goals": 0,
         "shooting_pct": 0.0,
@@ -590,27 +593,26 @@
       {
         "x_norm": 80.0,
         "y_norm": -5.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 83.0,
         "y_norm": -7.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "ev"
       },
       {
         "x_norm": 84.0,
         "y_norm": -12.0,
-        "outcome": "miss"
-      },
-      {
-        "x_norm": 1.0,
-        "y_norm": -8.0,
-        "outcome": "save"
+        "outcome": "miss",
+        "strength_state": "pp"
       },
       {
         "x_norm": 79.0,
         "y_norm": 0.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       }
     ]
   },

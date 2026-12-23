@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8481607,
   "name": "Albert Johansson",
+  "jersey_number": 20,
   "team": "DET",
   "position": "D",
   "position_group": "defense",
@@ -87,7 +88,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T12:44:07+00:00",
+  "generated_at": "2026-12-23T14:39:39+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -553,6 +554,8 @@
   "shot_zones": {
     "status": "ok",
     "total_shots": 1,
+    "shots_placed": 1,
+    "shots_unoriented": 0,
     "zones": [
       {
         "zone": "slot",
@@ -573,7 +576,8 @@
       {
         "x_norm": 85.0,
         "y_norm": -1.0,
-        "outcome": "block"
+        "outcome": "block",
+        "strength_state": "ev"
       }
     ]
   },

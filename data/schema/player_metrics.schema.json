@@ -10,6 +10,7 @@
     "season",
     "player_id",
     "name",
+    "jersey_number",
     "team",
     "position",
     "position_group",
@@ -62,6 +63,14 @@
     "name": {
       "type": "string",
       "minLength": 1
+    },
+    "jersey_number": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Jersey-numbers task, 2026-12-23: this player's sweater number, taken from his most recent game appearance with this team (sources/nhl.py's sweaterNumber / sources/pwhl.py's jersey_number, already carried through every per-game row -- no extra fetch). null if this player has no own_games on file to read it from (shouldn't happen in practice, since a player document only exists for someone who's appeared in a game, but kept nullable rather than assumed)."
     },
     "team": {
       "type": "string",
@@ -380,7 +389,7 @@
       }
     },
     "shot_zones": {
-      "description": "Shot-location zone summary (Phase 2, 2026-12-22, see metrics/shots.py). Shape differs by role: a skater gets total_shots/zones (shots/goals/shooting_pct/share_of_shots per zone)/shot_type_split; a goalie gets total_shots_faced/zones (shots_faced/goals_against/save_pct per zone)/insight (the noise-gated 'most goals allowed from X' read -- zone key and numbers only, no pre-written sentence; the site composes the sentence from config/labels.json plus the zone's own label in data/league_capabilities.json). status is 'not_available_for_league' when capabilities.shot_location is False, 'no_shots_recorded' when it's True but no shots are on file yet for this team/player (shot ingestion is NHL-only so far), or 'ok'.",
+      "description": "Shot-location zone summary (Phase 2, 2026-12-22, see metrics/shots.py). Shape differs by role: a skater gets total_shots/zones (shots/goals/shooting_pct/share_of_shots per zone)/shot_type_split; a goalie gets total_shots_faced/zones (shots_faced/goals_against/save_pct per zone)/insight (the noise-gated 'most goals allowed from X' read -- zone key and numbers only, no pre-written sentence; the site composes the sentence from config/labels.json plus the zone's own label in data/league_capabilities.json). status is 'not_available_for_league' when capabilities.shot_location is False, 'no_shots_recorded' when it's True but no shots are on file yet for this team/player, or 'ok'. shots_placed/shots_unoriented (orientation-derivation task, 2026-12-23) split total_shots/total_shots_faced into shots whose (game, period) was confidently oriented (sources/pwhl.py's derive_period_orientations) -- counted in zones/shots/insight below -- vs. not (real raw coordinates exist, but zone/x_norm/y_norm stay null, excluded from every zone aggregate). Always shots_placed == total_shots and shots_unoriented == 0 for NHL (orientation is never ambiguous there).",
       "type": "object",
       "required": [
         "status"
@@ -400,6 +409,14 @@
           "minimum": 0
         },
         "total_shots_faced": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shots_placed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shots_unoriented": {
           "type": "integer",
           "minimum": 0
         },
@@ -484,14 +501,15 @@
           }
         },
         "shots": {
-          "description": "Raw per-shot (x_norm, y_norm, outcome) triples for a skater -- what the rink SVG plots as individual dots. Absent/empty for a goalie (whose shot_zones has no `shots` key at all -- see _goalie_shot_zones; his rink is a zone-shaded map built from the `zones` array above, not an individual dot scatter).",
+          "description": "Raw per-shot (x_norm, y_norm, outcome, strength_state) tuples -- what the rink SVG plots as individual dots. For a skater: his own shots taken. For a goalie (real-rink-graphic task, 2026-12-23): shots he FACED (outcome is only ever 'goal' or 'save', since a block/miss never reached him) -- already normalized so the SHOOTER's attack direction (toward this goalie's own net) is positive x, the same frame a skater's own shots use, so no per-role flip is needed. strength_state (CSS-only shot-filters task, 2026-12-23) powers the site's build-time-only strength filter.",
           "type": "array",
           "items": {
             "type": "object",
             "required": [
               "x_norm",
               "y_norm",
-              "outcome"
+              "outcome",
+              "strength_state"
             ],
             "additionalProperties": false,
             "properties": {
@@ -508,6 +526,15 @@
                   "save",
                   "miss",
                   "block"
+                ]
+              },
+              "strength_state": {
+                "type": "string",
+                "enum": [
+                  "ev",
+                  "pp",
+                  "pk",
+                  "other"
                 ]
               }
             }

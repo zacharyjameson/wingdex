@@ -201,7 +201,14 @@ function lineEffectivenessCutLine(): string {
   isSampleData={teamSummary.data_source === "fixtures"}
   sampleDataText={labels.sample_data_banner.text}
 >
-  <h1>Team overview</h1>
+  <h1>
+    Team overview
+    {
+      league === "pwhl" && (
+        <InfoIcon id="tier-scaling" text={labels.info.tier_scaling} label="Why do tiers show up faster here?" />
+      )
+    }
+  </h1>
   <p class="teach">
     Season leaders and who's trending, for the {teamSummary.team} roster ({leagueDisplayName}).
     <InfoIcon

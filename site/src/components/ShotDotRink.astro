@@ -1,62 +1,171 @@
 ---
-// A static SVG offensive-zone diagram for one skater's real shots,
-// plotted from the normalized (x_norm, y_norm) the pipeline already
-// computed (metrics/player_metrics.py's _skater_shot_zones) -- every
-// shot already attacks the same direction, so no per-shot flipping is
-// needed here. Pure SVG attributes/CSS classes, no `style=""`
-// attribute and no script (this site is static-output-only with a
-// strict CSP -- see CLAUDE.md's Stack section).
+// Real-rink-graphic task (2026-12-23): a true offensive-zone half-rink
+// diagram (net at top, real NHL dimensions -- see lib/format/
+// rinkGeometry.ts), replacing the earlier bare-rectangle chart. Shared
+// by BOTH roles now: a skater's own shots, or a goalie's shots FACED
+// (goal against/save only -- see metrics/player_metrics.py's
+// _goalie_shot_zones). No per-role coordinate flip is needed -- every
+// ShotEvent's x_norm/y_norm is already normalized so the SHOOTER's own
+// attacking direction is positive x, which for a shot FACED by a
+// goalie already points at HIS net, the same frame a skater's own
+// shots use. The old zone-shaded-only ShotZoneRink.astro is retired
+// (dots are strictly more informative, and are what the CSS-only
+// filters task needs per-element classes on).
+//
+// Pure SVG attributes/CSS classes, no `style=""` attribute, no script
+// (this site is static-output-only with a strict CSP -- see
+// CLAUDE.md's Stack section). Drawn in real feet, then rotated -90deg
+// as a single <g> transform -- see rinkGeometry.ts's module comment
+// for why that's what actually puts the net at the top; every shot's
+// (x_norm, y_norm) plots directly with no further transform.
 import type { RawShotDot } from "../types/player.js";
-import type { RinkBounds } from "../lib/format/shotRinkBounds.js";
+import type { LeagueEntry } from "../types/leagueCapabilities.js";
+import {
+  rinkViewBox,
+  rinkSurfacePath,
+  trapezoidPath,
+  creasePath,
+  hashMarksFor,
+  GOAL_LINE_X,
+  BLUE_LINE_X,
+  RINK_HALF_WIDTH,
+  NET_HALF_WIDTH,
+  NET_DEPTH,
+  FACEOFF_CIRCLE_RADIUS,
+  FACEOFF_CIRCLE_X,
+  FACEOFF_CIRCLE_Y,
+  FACEOFF_DOT_RADIUS,
+  NEUTRAL_FACEOFF_DOT_X,
+  NEUTRAL_FACEOFF_DOT_Y,
+} from "../lib/format/rinkGeometry.js";
 
 export interface Props {
   shots: RawShotDot[];
-  bounds: RinkBounds;
-  /** The real goal-line x (this league's "slot" zone's x_max, i.e. the
-   * boundary metrics/shots.py's zone map uses) -- drawn as a reference
-   * line plus a small net, so the dots read as "shots at a net," not
-   * an unlabeled scatter. */
-  goalLineX: number;
+  league: LeagueEntry;
+  ariaLabel: string;
+  legendLabels: { goal: string; save: string; miss: string; block: string };
+  // A goalie's shots are only ever goal/save (a block/miss never
+  // reaches him) -- hides the miss/block legend rows entirely rather
+  // than showing a legend entry for a shape that can't appear.
+  showMissBlockLegend: boolean;
 }
-const { shots, bounds, goalLineX } = Astro.props;
-const width = bounds.xMax - bounds.xMin;
-const height = bounds.yMax - bounds.yMin;
-const viewBox = `${bounds.xMin} ${bounds.yMin} ${width} ${height}`;
-// Net depth/width as a small fraction of the plotting box -- purely
-// schematic, not to scale with a real net's dimensions.
-const netDepth = width * 0.035;
-const netHalfWidth = height * 0.09;
+const { shots, league, ariaLabel, legendLabels, showMissBlockLegend } = Astro.props;
 
-// Draw goals LAST (on top) so a goal dot is never hidden under a save/
-// miss/block that happens to share almost the same spot.
+const box = rinkViewBox();
+const viewBox = `${box.minX} ${box.minY} ${box.width} ${box.height}`;
+
+// Outline-only zone overlay (the "Show zone outlines" filter checkbox,
+// CSS-driven, no script) -- every real named zone, excluding both
+// catch-alls (the in-zone safety net should be unreachable, and the
+// long-range catch-all's bounds are far outside the drawn rink).
+const CATCH_ALL_ZONE_KEYS = new Set(["other_offensive_zone", "long_range_other"]);
+const zoneOutlines = (league.shot_zones?.zones ?? []).filter((z) => !CATCH_ALL_ZONE_KEYS.has(z.key));
+
+// Goals drawn last (on top) so a goal dot is never hidden under a
+// save/miss/block that happens to share almost the same spot.
 const ordered = [...shots].sort((a, b) => {
   const rank = (o: RawShotDot["outcome"]) => (o === "goal" ? 1 : 0);
   return rank(a.outcome) - rank(b.outcome);
 });
-const dotRadius = Math.max(width, height) * 0.01;
----
-<svg viewBox={viewBox} class="shot-rink" role="img" aria-label={`Shot chart: ${shots.length} shot attempts`}>
-  <rect
-    x={bounds.xMin}
-    y={bounds.yMin}
-    width={width}
-    height={height}
-    class="rink-surface"
-  />
-  <line x1={goalLineX} y1={bounds.yMin} x2={goalLineX} y2={bounds.yMax} class="goal-line" />
-  <rect
-    x={goalLineX}
-    y={-netHalfWidth}
-    width={netDepth}
-    height={netHalfWidth * 2}
-    class="net"
-  />
-  {
-    ordered.map((s) => (
-      <circle cx={s.x_norm} cy={s.y_norm} r={dotRadius} class={`shot-dot shot-${s.outcome}`} />
-    ))
+const DOT_SIZE = 1.6; // real feet -- tuned for legibility at 375px
+
+/** A 5-point star path, centered at (cx, cy), used for the "goal"
+ * outcome so it's never color-alone distinguishable from a save. */
+function starPath(cx: number, cy: number, outerR: number, innerR: number): string {
+  const points: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (Math.PI / 5) * i - Math.PI / 2;
+    const x = cx + r * Math.cos(angle);
+    const y = cy + r * Math.sin(angle);
+    points.push(`${x},${y}`);
   }
+  return `M ${points.join(" L ")} Z`;
+}
+---
+<svg viewBox={viewBox} class="shot-rink" role="img" aria-label={ariaLabel}>
+  <g transform="rotate(-90)">
+    <path d={rinkSurfacePath()} class="rink-surface" />
+    <g class="zone-outlines">
+      {
+        zoneOutlines.map((z) => (
+          <rect
+            x={z.x_min}
+            y={z.y_min}
+            width={z.x_max - z.x_min}
+            height={z.y_max - z.y_min}
+            class="zone-outline-rect"
+          >
+            <title>{z.label}</title>
+          </rect>
+        ))
+      }
+    </g>
+    <line x1={BLUE_LINE_X} y1={-RINK_HALF_WIDTH} x2={BLUE_LINE_X} y2={RINK_HALF_WIDTH} class="blue-line" />
+    <path d={trapezoidPath()} class="trapezoid" />
+    <line x1={GOAL_LINE_X} y1={-RINK_HALF_WIDTH} x2={GOAL_LINE_X} y2={RINK_HALF_WIDTH} class="goal-line" />
+    <rect
+      x={GOAL_LINE_X}
+      y={-NET_HALF_WIDTH}
+      width={NET_DEPTH}
+      height={NET_HALF_WIDTH * 2}
+      class="net"
+    />
+    <path d={creasePath()} class="crease" />
+    {[FACEOFF_CIRCLE_Y, -FACEOFF_CIRCLE_Y].map((cy) => (
+      <Fragment>
+        <circle cx={FACEOFF_CIRCLE_X} cy={cy} r={FACEOFF_CIRCLE_RADIUS} class="faceoff-circle" />
+        <circle cx={FACEOFF_CIRCLE_X} cy={cy} r={FACEOFF_DOT_RADIUS} class="faceoff-dot" />
+        {hashMarksFor(cy).map((h) => (
+          <line x1={h.x1} y1={h.y1} x2={h.x2} y2={h.y2} class="hash-mark" />
+        ))}
+      </Fragment>
+    ))}
+    {[NEUTRAL_FACEOFF_DOT_Y, -NEUTRAL_FACEOFF_DOT_Y].map((cy) => (
+      <circle cx={NEUTRAL_FACEOFF_DOT_X} cy={cy} r={FACEOFF_DOT_RADIUS} class="faceoff-dot" />
+    ))}
+    {
+      ordered.map((s) => {
+        const outcomeClass = `o-${s.outcome}`;
+        const strengthClass = `s-${s.strength_state}`;
+        if (s.outcome === "goal") {
+          return (
+            <path
+              d={starPath(s.x_norm, s.y_norm, DOT_SIZE, DOT_SIZE * 0.45)}
+              class={`dot ${outcomeClass} ${strengthClass}`}
+            />
+          );
+        }
+        if (s.outcome === "block") {
+          return (
+            <rect
+              x={s.x_norm - DOT_SIZE * 0.6}
+              y={s.y_norm - DOT_SIZE * 0.6}
+              width={DOT_SIZE * 1.2}
+              height={DOT_SIZE * 1.2}
+              class={`dot ${outcomeClass} ${strengthClass}`}
+            />
+          );
+        }
+        // save (filled circle) or miss (hollow circle, stroke only).
+        return <circle cx={s.x_norm} cy={s.y_norm} r={DOT_SIZE * 0.7} class={`dot ${outcomeClass} ${strengthClass}`} />;
+      })
+    }
+  </g>
 </svg>
+
+<ul class="legend">
+  <li class="legend-item o-goal"><span class="legend-swatch" aria-hidden="true" /> {legendLabels.goal}</li>
+  <li class="legend-item o-save"><span class="legend-swatch" aria-hidden="true" /> {legendLabels.save}</li>
+  {
+    showMissBlockLegend && (
+      <Fragment>
+        <li class="legend-item o-miss"><span class="legend-swatch" aria-hidden="true" /> {legendLabels.miss}</li>
+        <li class="legend-item o-block"><span class="legend-swatch" aria-hidden="true" /> {legendLabels.block}</li>
+      </Fragment>
+    )
+  }
+</ul>
 
 <style>
   .shot-rink {
@@ -68,11 +177,15 @@ const dotRadius = Math.max(width, height) * 0.01;
   }
   .rink-surface {
     fill: var(--color-bg-card);
-    stroke: var(--color-border);
-    stroke-width: 0.5;
+    stroke: var(--color-text);
+    stroke-width: 0.6;
+  }
+  .blue-line {
+    stroke: var(--color-rink-blue-line, #2b6cb0);
+    stroke-width: 0.8;
   }
   .goal-line {
-    stroke: var(--color-border);
+    stroke: var(--color-rink-goal-line, #c53030);
     stroke-width: 0.6;
   }
   .net {
@@ -80,22 +193,105 @@ const dotRadius = Math.max(width, height) * 0.01;
     stroke: var(--color-text-muted);
     stroke-width: 0.5;
   }
-  .shot-dot {
+  .crease {
+    fill: var(--color-rink-goal-line, #c53030);
+    opacity: 0.15;
+    stroke: var(--color-rink-goal-line, #c53030);
+    stroke-width: 0.3;
+  }
+  .trapezoid {
+    fill: none;
+    stroke: var(--color-rink-goal-line, #c53030);
+    stroke-width: 0.3;
+    opacity: 0.6;
+  }
+  .faceoff-circle {
+    fill: none;
+    stroke: var(--color-rink-goal-line, #c53030);
+    stroke-width: 0.3;
+    opacity: 0.6;
+  }
+  .faceoff-dot {
+    fill: var(--color-rink-goal-line, #c53030);
+    opacity: 0.6;
+  }
+  .hash-mark {
+    stroke: var(--color-rink-goal-line, #c53030);
+    stroke-width: 0.3;
+    opacity: 0.6;
+  }
+  .rink-label {
+    fill: var(--color-text-muted);
+    font-size: 3px;
+    text-anchor: middle;
+  }
+  .zone-outline-rect {
+    fill: none;
+    stroke: var(--color-text-muted);
+    stroke-width: 0.25;
+    stroke-dasharray: 1 1;
+    /* Hidden unless the "Show zone outlines" checkbox is checked --
+       see ShotZoneSection.astro's :has() rule on the .shot-chart
+       wrapper, which flips this to visible: 1. */
+    opacity: 0;
+  }
+  .dot {
     stroke: none;
   }
-  .shot-goal {
+  .o-goal {
     fill: var(--color-accent);
   }
-  .shot-save {
+  .o-save {
     fill: var(--color-text);
-    opacity: 0.55;
+    opacity: 0.6;
   }
-  .shot-miss {
-    fill: var(--color-text-muted);
-    opacity: 0.35;
+  .o-miss {
+    fill: none;
+    stroke: var(--color-text-muted);
+    stroke-width: 0.3;
+    opacity: 0.6;
   }
-  .shot-block {
+  .o-block {
     fill: var(--color-text-muted);
-    opacity: 0.2;
+    opacity: 0.4;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    justify-content: center;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+  }
+  .legend-swatch {
+    display: inline-block;
+    width: 0.8em;
+    height: 0.8em;
+  }
+  .legend-item.o-goal .legend-swatch {
+    background: var(--color-accent);
+    clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  }
+  .legend-item.o-save .legend-swatch {
+    background: var(--color-text);
+    opacity: 0.6;
+    border-radius: 50%;
+  }
+  .legend-item.o-miss .legend-swatch {
+    border: 1px solid var(--color-text-muted);
+    border-radius: 50%;
+    opacity: 0.6;
+  }
+  .legend-item.o-block .legend-swatch {
+    background: var(--color-text-muted);
+    opacity: 0.4;
   }
 </style>

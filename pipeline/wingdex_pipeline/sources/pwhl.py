@@ -63,6 +63,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import statistics
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +71,7 @@ from typing import Any, Protocol
 
 from wingdex_pipeline.http import RateLimitedSession
 from wingdex_pipeline.league_config import UnknownPositionCodeError, position_group_for
+from wingdex_pipeline.metrics.shots import zone_for
 from wingdex_pipeline.models import (
     GamePlayerStatsDocument,
     GoalieGameStat,
@@ -881,6 +883,213 @@ def _shooter_relative_strength_state(
     return "pk" if tracked_relative_state == "pp" else "pp"
 
 
+STATUS_ORIENTED = "oriented"
+STATUS_UNORIENTED = "unoriented"
+
+# PROPOSED, not owner-locked (orientation-derivation task, 2026-12-23,
+# docs/DATA-SOURCES.md 2.14) -- see derive_period_orientations' own
+# docstring for what these gate.
+MIN_SHOTS_FOR_MEDIAN_CROSSCHECK = 3
+CENTER_MARGIN_UNITS = 20
+
+
+@dataclass(frozen=True)
+class PeriodOrientation:
+    """One (game, period)'s derived attacking-direction result --
+    see `derive_period_orientations`'s docstring for the algorithm.
+    `attacking_side_by_team` maps a raw `team_id` string to `+1` (this
+    team attacks toward HIGH x, i.e. needs no flip -- the convention
+    `config/leagues.json`'s PWHL `shot_zones.zones` map already
+    assumes) or `-1` (attacks toward LOW x -- needs a 180-degree
+    mirror about rink center to normalize). Empty when `status` is
+    `STATUS_UNORIENTED`.
+    """
+
+    status: str
+    reason: str | None
+    attacking_side_by_team: dict[str, int]
+
+
+def _side(x: float, center: float, margin: float = 0.0) -> int | None:
+    """+1 if x is clearly on the high side of center, -1 if clearly on
+    the low side, None if within `margin` of center (inconclusive --
+    never treated as evidence either way)."""
+    delta = x - center
+    if abs(delta) <= margin:
+        return None
+    return 1 if delta > 0 else -1
+
+
+def _team_goal_anchor_side(goal_xs: list[float], *, center: float) -> tuple[int | None, str | None]:
+    """A team's own goal(s) in one period anchor its attacking side --
+    see module docstring point 1. Every one of the team's OWN goals
+    that period must land on the same side of center; if they don't,
+    this team's goal evidence is internally inconsistent and unusable
+    as an anchor (`None`, with a reason), rather than picking one
+    arbitrarily."""
+    if not goal_xs:
+        return None, None
+    sides = {_side(x, center) for x in goal_xs}
+    sides.discard(None)
+    if len(sides) != 1:
+        return None, "conflicting_goal_evidence_same_team"
+    return next(iter(sides)), None
+
+
+def derive_period_orientations(
+    shots_by_period_team: dict[int, dict[str, list[tuple[float, float, str]]]],
+    *,
+    rink_center_x: float,
+    rink_center_y: float,
+    center_margin_units: float = CENTER_MARGIN_UNITS,
+    min_shots_for_median: int = MIN_SHOTS_FOR_MEDIAN_CROSSCHECK,
+) -> dict[int, PeriodOrientation]:
+    """Derive each period's attacking direction, per team, from the
+    period's own shot events only -- no fixed alternating-period rule
+    (docs/DATA-SOURCES.md 2.12.3 already confirmed PWHL doesn't follow
+    one), and never from a different game or a season-wide guess.
+
+    `shots_by_period_team[period][team_id]` is a list of `(x, y,
+    outcome)` for every `shot`/`blocked_shot` event that team took in
+    that period (outcome in `"goal"/"save"/"block"`) -- a goal is
+    counted here too (it's also a `shot` event, see GOAL_QUALITY_CODES'
+    docstring), since a goal's own location anchors its scoring team's
+    attacking side.
+
+    **Signals, strongest first, exactly per the task this was built
+    under:**
+
+    1. **Goal anchor.** A team's own goal(s) this period must agree on
+       one side of rink center (`_team_goal_anchor_side`) to be usable.
+    2. **Mutual constraint.** The two teams always attack opposite ends
+       in a period. If BOTH teams have an independent goal anchor, they
+       must disagree (opposite sides) -- if they agree, that's a
+       physical impossibility (both can't attack the same end), and the
+       period is UNORIENTED, not silently resolved one way. If only ONE
+       team has an anchor, the other's side is INFERRED as its negation.
+       If NEITHER team scored, there's no anchor at all -- deliberately
+       NOT falling back to medians alone as the PRIMARY signal (a
+       weaker, standalone-unreliable signal per 2.12.3's own finding).
+    3. **Median cross-check.** For each team with at least
+       `min_shots_for_median` shots this period whose median x sits
+       outside `center_margin_units` of rink center, its median's side
+       must agree with its (own-or-inferred) attacking side. A real
+       disagreement -- even when a human might reason about WHY one
+       signal is probably right (see 2.12.3/2.14's game-386 example) --
+       marks the whole period UNORIENTED: this function never guesses
+       which of two disagreeing signals to trust.
+
+    A period with other than exactly two distinct team ids in it (a
+    defensive, likely-unreachable case against this feed) is also
+    UNORIENTED, reason `"not_exactly_two_teams"`.
+    """
+    results: dict[int, PeriodOrientation] = {}
+    for period, team_shots in shots_by_period_team.items():
+        team_ids = sorted(team_shots)
+        if len(team_ids) != 2:
+            results[period] = PeriodOrientation(STATUS_UNORIENTED, "not_exactly_two_teams", {})
+            continue
+        team_a, team_b = team_ids
+
+        goal_xs = {
+            tid: [x for x, _y, outcome in rows if outcome == "goal"] for tid, rows in team_shots.items()
+        }
+        anchor_side: dict[str, int | None] = {}
+        anchor_reason: str | None = None
+        for tid in team_ids:
+            side, reason = _team_goal_anchor_side(goal_xs[tid], center=rink_center_x)
+            anchor_side[tid] = side
+            anchor_reason = anchor_reason or reason
+        if anchor_reason is not None:
+            results[period] = PeriodOrientation(STATUS_UNORIENTED, anchor_reason, {})
+            continue
+
+        side_a, side_b = anchor_side[team_a], anchor_side[team_b]
+        if side_a is not None and side_b is not None:
+            if side_a == side_b:
+                results[period] = PeriodOrientation(
+                    STATUS_UNORIENTED, "both_teams_goal_evidence_same_side", {}
+                )
+                continue
+            attacking_side = {team_a: side_a, team_b: side_b}
+        elif side_a is not None:
+            attacking_side = {team_a: side_a, team_b: -side_a}
+        elif side_b is not None:
+            attacking_side = {team_a: -side_b, team_b: side_b}
+        else:
+            results[period] = PeriodOrientation(STATUS_UNORIENTED, "no_goal_evidence_this_period", {})
+            continue
+
+        contradicted = False
+        for tid in team_ids:
+            xs = [x for x, _y, _outcome in team_shots[tid]]
+            if len(xs) < min_shots_for_median:
+                continue
+            median_side = _side(statistics.median(xs), rink_center_x, margin=center_margin_units)
+            if median_side is not None and median_side != attacking_side[tid]:
+                contradicted = True
+                break
+        if contradicted:
+            results[period] = PeriodOrientation(STATUS_UNORIENTED, "shot_median_contradicts_orientation", {})
+            continue
+
+        results[period] = PeriodOrientation(STATUS_ORIENTED, None, attacking_side)
+    return results
+
+
+def _normalize_pwhl_shot_coords(
+    x: float, y: float, *, attacking_side: int, rink_center_x: float, rink_center_y: float
+) -> tuple[float, float]:
+    """Mirror (x, y) about rink center when this team attacks the LOW
+    side, so every shooter's team ends up attacking HIGH x -- a
+    convention internal to this module (the feed's own raw units,
+    center near the high end of the raw 0-570 coordinate range), fed
+    into `_units_to_feet` below before anything zone-related touches
+    it. Same 180-degree "mirror both axes" idea as NHL's
+    `normalize_shot_coords`, just about this feed's own
+    (rink_center_x, rink_center_y) instead of (0, 0)."""
+    if attacking_side == 1:
+        return x, y
+    return 2 * rink_center_x - x, 2 * rink_center_y - y
+
+
+def _units_to_feet(
+    x_units: float,
+    y_units: float,
+    *,
+    rink_center_x: float,
+    rink_center_y: float,
+    units_per_foot_x: float,
+    units_per_foot_y: float,
+) -> tuple[float, float]:
+    """Converts a post-mirror (attacking-HIGH-x) PWHL coordinate, in
+    this feed's own raw units, into real feet centered on true center
+    ice -- the SAME convention NHL's `x_norm`/`y_norm` already use
+    (center ice (0,0), shooter's team always attacking +x), so one
+    shared, gapless, feet-based zone map (`config/leagues.json`'s
+    `shot_zones.zones`) now works for both leagues' shots unchanged
+    (real-rink-graphic task, 2026-12-23, docs/DATA-SOURCES.md's own
+    dated entry has the full derivation).
+
+    **The two scale factors are not equally well-supported by real
+    data.** `units_per_foot_x` (~2.854) comes from a tight least-
+    squares fit through 4 independent anchor points derived from where
+    real goals cluster (the goal line) plus this feed's own already-
+    established rink-center/blue-line estimates -- residuals under
+    0.1 ft at every anchor. `units_per_foot_y` (~3.5) has no equally
+    strong anchor (no net-width or similar cross-check signal exists
+    in this feed) -- it's fit from the empirical half-width of every
+    real raw event coordinate (not just shots) across the games on
+    file, which is a real but weaker form of evidence. **PROPOSED, not
+    owner-locked, the y-axis figure explicitly more provisional than
+    the x-axis one** -- both live in `config/leagues.json`'s
+    `pwhl.shot_zones` block, never hardcoded here.
+    """
+    feet_x = (x_units - rink_center_x) / units_per_foot_x
+    feet_y = (y_units - rink_center_y) / units_per_foot_y
+    return feet_x, feet_y
+
+
 def parse_play_by_play_shots(
     fetched: FetchedPlayByPlay,
     *,
@@ -890,16 +1099,27 @@ def parse_play_by_play_shots(
     tracked_team_code: str,
     opponent_team_code: str,
     state_lookup: Callable[[int, int], str | None] | None,
+    zones_config: dict[str, Any] | None = None,
 ) -> list[ShotEvent]:
     """Every shot attempt (save or goal, via `shot` events; block, via
     `blocked_shot` events) in a finished game, for BOTH teams -- same
     "fetch once regardless of which team ends up using it" shape as
     the NHL side's `parse_play_by_play_shots` (sources/nhl.py).
 
-    **Orientation-free (Phase 1): `x_norm`/`y_norm`/`zone` are always
-    `None`** -- PWHL has no per-period attacking-direction field and no
-    reliable empirical derivation built yet (docs/DATA-SOURCES.md
-    2.12.3/2.13). `x`/`y` carry the real, unnormalized raw coordinates.
+    **Orientation (2026-12-23, docs/DATA-SOURCES.md 2.14): derived per
+    (game, period), not a fixed rule.** PWHL has no per-period
+    attacking-direction field, and the fixed alternating-period rule
+    NHL implicitly has (via `homeTeamDefendingSide`) was already
+    confirmed NOT to hold here (2.12.3). This function makes two passes
+    over the period's events: first collecting every shot's raw (x, y,
+    outcome) grouped by (period, team), deriving each period's
+    orientation via `derive_period_orientations`, then building the
+    final `ShotEvent`s. A period whose evidence doesn't agree stays
+    UNORIENTED -- those shots still carry their real raw `x`/`y` and
+    count in every total, but `x_norm`/`y_norm`/`zone` stay `None`,
+    same nullability contract as before this round (never a guess).
+    `zones_config=None` (a caller that hasn't wired this up) keeps the
+    old all-`None` behavior for every shot, not just unoriented ones.
 
     **Strength state is derived, not read from the feed** -- PWHL's
     play-by-play carries no strength-state field at all (unlike NHL's
@@ -922,8 +1142,13 @@ def parse_play_by_play_shots(
     re-derive a mapping this run already has.
     """
     events = fetched.data["GC"]["Pxpverbose"]
-    shots: list[ShotEvent] = []
 
+    # Pass 1: parse every shot/blocked_shot event's core fields once,
+    # keeping them in a plain list (preserving feed order for the final
+    # output) while also grouping (x, y, outcome) by (period, team_id)
+    # for the orientation derivation below.
+    parsed: list[dict[str, Any]] = []
+    by_period_team: dict[int, dict[str, list[tuple[float, float, str]]]] = {}
     for ev in events:
         event_type = ev.get("event")
         if event_type not in _SHOT_EVENT_TYPES:
@@ -947,9 +1172,7 @@ def parse_play_by_play_shots(
             # event during probing, but a shot we can't locate is worth
             # skipping loudly-by-omission rather than guessing.
             continue
-
-        shooter_is_tracked = shooter_team_id == str(tracked_team_id)
-        shooter_team_code = tracked_team_code if shooter_is_tracked else opponent_team_code
+        x, y = float(x), float(y)
 
         if event_type == "blocked_shot":
             outcome = "block"
@@ -959,10 +1182,69 @@ def parse_play_by_play_shots(
             outcome = "goal" if quality in GOAL_QUALITY_CODES else "save"
             blocker_id = None
 
-        tracked_state = state_lookup(period, elapsed_seconds) if state_lookup is not None else None
+        parsed.append(
+            {
+                "period": period,
+                "elapsed_seconds": elapsed_seconds,
+                "shooter_team_id": shooter_team_id,
+                "shooter_id": shooter_id,
+                "x": x,
+                "y": y,
+                "outcome": outcome,
+                "blocker_id": blocker_id,
+                "ev": ev,
+            }
+        )
+        by_period_team.setdefault(period, {}).setdefault(shooter_team_id, []).append((x, y, outcome))
+
+    orientations: dict[int, PeriodOrientation] = {}
+    if zones_config is not None:
+        orientations = derive_period_orientations(
+            by_period_team,
+            rink_center_x=zones_config["rink_center_x"],
+            rink_center_y=zones_config["rink_center_y"],
+        )
+
+    # Pass 2: build the final ShotEvents, applying each one's period's
+    # already-derived orientation (or None for every field, if this
+    # period is unoriented or no zones_config was supplied at all).
+    shots: list[ShotEvent] = []
+    for row in parsed:
+        period = row["period"]
+        shooter_team_id = row["shooter_team_id"]
+        shooter_is_tracked = shooter_team_id == str(tracked_team_id)
+        shooter_team_code = tracked_team_code if shooter_is_tracked else opponent_team_code
+
+        x_norm = y_norm = None
+        zone = None
+        orientation = orientations.get(period)
+        if orientation is not None and orientation.status == STATUS_ORIENTED and zones_config is not None:
+            attacking_side = orientation.attacking_side_by_team.get(shooter_team_id)
+            if attacking_side is not None:
+                x_mirrored, y_mirrored = _normalize_pwhl_shot_coords(
+                    row["x"],
+                    row["y"],
+                    attacking_side=attacking_side,
+                    rink_center_x=zones_config["rink_center_x"],
+                    rink_center_y=zones_config["rink_center_y"],
+                )
+                x_norm, y_norm = _units_to_feet(
+                    x_mirrored,
+                    y_mirrored,
+                    rink_center_x=zones_config["rink_center_x"],
+                    rink_center_y=zones_config["rink_center_y"],
+                    units_per_foot_x=zones_config["units_per_foot_x"],
+                    units_per_foot_y=zones_config["units_per_foot_y"],
+                )
+                zone = zone_for(x_norm, y_norm, zones_config)
+
+        tracked_state = (
+            state_lookup(period, row["elapsed_seconds"]) if state_lookup is not None else None
+        )
         strength_state = _shooter_relative_strength_state(
             tracked_state, shooter_is_tracked_team=shooter_is_tracked
         )
+        ev = row["ev"]
 
         shots.append(
             ShotEvent(
@@ -970,17 +1252,17 @@ def parse_play_by_play_shots(
                 game_date=game_date,
                 period=period,
                 time_in_period=ev.get("time_formatted") or ev.get("time") or "0:00",
-                shooter_id=shooter_id,
+                shooter_id=row["shooter_id"],
                 shooter_team=shooter_team_code,
                 goalie_id=_int_or_none(ev.get("goalie_id")),
-                blocker_id=blocker_id,
-                x=float(x),
-                y=float(y),
-                x_norm=None,
-                y_norm=None,
-                zone=None,
+                blocker_id=row["blocker_id"],
+                x=row["x"],
+                y=row["y"],
+                x_norm=x_norm,
+                y_norm=y_norm,
+                zone=zone,
                 shot_type=ev.get("shot_type_description"),
-                outcome=outcome,
+                outcome=row["outcome"],
                 strength_state=strength_state,
                 shot_quality=ev.get("shot_quality_description"),
             )

@@ -138,18 +138,56 @@ class TestBuildPlayerDeploymentBlock:
         agg = aggregate_games([_one_game_two_lines_no_overlap(1)], min_strength_segment_seconds=0)
         position_group = {p: "forward" for p in (1, 2, 3, 4, 5, 6)}
         lines = build_team_lines(agg, position_group)
-        assert build_player_deployment_block(999, agg, lines) is None
+        assert build_player_deployment_block(999, agg, lines, position_group_by_player=position_group) is None
 
     def test_real_block_carries_role_and_top_linemates(self):
         agg = aggregate_games([_one_game_two_lines_no_overlap(1)], min_strength_segment_seconds=0)
         position_group = {p: "forward" for p in (1, 2, 3, 4, 5, 6)}
         lines = build_team_lines(agg, position_group)
-        block = build_player_deployment_block(1, agg, lines)
+        block = build_player_deployment_block(1, agg, lines, position_group_by_player=position_group)
         assert block["role"] in ("L1", "L2")
         assert block["toi_ev_seconds"] == 600
         assert block["games_with_shift_data"] == 1
         linemate_ids = {m["player_id"] for m in block["top_linemates_5v5"]}
         assert {2, 3}.issubset(linemate_ids)
+
+    def test_a_defenseman_never_appears_in_a_forwards_linemates(self):
+        """The real bug this fixes: a forward's top linemates could
+        include a defenseman he happened to share a lot of 5v5 ice with
+        (e.g. Seider showing up in Raymond's real linemates) because the
+        overlap map going into top_linemates wasn't position-filtered.
+        Here defenseman 4 shares MORE ice with forward 1 (600s, period
+        1) than either forward 2 or 3 does (300s each, period 2) -- if
+        the fix didn't work, 4 would rank #1 in forward 1's linemates.
+        """
+        shifts = [
+            # Period 1: forward 1 + defenseman 4, vs 2 opponents -> ev.
+            _shift(1, 0, 600, period=1),
+            _shift(4, 0, 600, period=1),
+            _shift(101, 0, 600, period=1, team="OPP", tracked=False),
+            _shift(102, 0, 600, period=1, team="OPP", tracked=False),
+            # Period 2: forwards 1, 2, 3 together, vs 3 opponents -> ev.
+            _shift(1, 0, 300, period=2),
+            _shift(2, 0, 300, period=2),
+            _shift(3, 0, 300, period=2),
+            _shift(103, 0, 300, period=2, team="OPP", tracked=False),
+            _shift(104, 0, 300, period=2, team="OPP", tracked=False),
+            _shift(105, 0, 300, period=2, team="OPP", tracked=False),
+        ]
+        agg = aggregate_games([shifts], min_strength_segment_seconds=0)
+        # Sanity check the raw (unfiltered) overlap really does have the
+        # defenseman out-sharing both forwards -- otherwise this test
+        # wouldn't actually exercise the bug at all.
+        assert agg.overlap_5v5[frozenset((1, 4))] == 600
+        assert agg.overlap_5v5[frozenset((1, 2))] == 300
+        assert agg.overlap_5v5[frozenset((1, 3))] == 300
+
+        position_group = {1: "forward", 2: "forward", 3: "forward", 4: "defense"}
+        lines = build_team_lines(agg, position_group)
+        block = build_player_deployment_block(1, agg, lines, position_group_by_player=position_group)
+        linemate_ids = {m["player_id"] for m in block["top_linemates_5v5"]}
+        assert linemate_ids == {2, 3}
+        assert 4 not in linemate_ids
 
 
 def _write_game(tmp_data_dir: Path, *, game_id: int, game_date: str) -> None:

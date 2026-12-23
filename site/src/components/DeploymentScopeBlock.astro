@@ -10,10 +10,15 @@ import { formatToiPerGame } from "../lib/format/toi.js";
 export interface Props {
   scope: DeploymentScope;
   heading: string;
+  // "Linemates" for a forward, "D partner" for a defenseman -- resolved
+  // by the caller (DeploymentSection.astro) from the player's own
+  // position_group, since this component stays position-agnostic
+  // (linemates bug fix, 2026-12-23).
+  linematesHeading: string;
   t: DeploymentLabels;
   linemateLabel: (entry: LinemateEntry) => string;
 }
-const { scope, heading, t, linemateLabel } = Astro.props;
+const { scope, heading, linematesHeading, t, linemateLabel } = Astro.props;
 ---
 <div class="deployment-scope">
   <h3>{heading}</h3>
@@ -40,7 +45,7 @@ const { scope, heading, t, linemateLabel } = Astro.props;
   {
     scope.top_linemates_5v5.length > 0 && (
       <Fragment>
-        <p class="muted">{t.linemates_heading}</p>
+        <p class="muted">{linematesHeading}</p>
         <ul class="linemates-list">
           {scope.top_linemates_5v5.map((mate) => (
             <li>

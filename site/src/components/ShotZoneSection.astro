@@ -1,21 +1,26 @@
 ---
-// Shot-location section for a player page (Phase 2, 2026-12-22) --
-// a skater gets a zone distribution table + shot-type split + a rink
-// scatter of his own real shots; a goalie gets a shots-faced/goals-
-// allowed/save% zone table + a zone-shaded rink + the noise-gated
-// "most goals allowed from X" one-line insight. Honest "not available"/
-// "no shots recorded yet" states for a player/league without real
-// shot data -- never a silently empty section. See
-// metrics/player_metrics.py's _skater_shot_zones/_goalie_shot_zones
-// for exactly what each status means.
-import type { PlayerDoc, SkaterShotZones, GoalieShotZones } from "../types/player.js";
+// Shot-location section for a player page (Phase 2, 2026-12-22;
+// real-rink-graphic + CSS-only shot-filters task, 2026-12-23) --
+// a skater gets a zone distribution table + shot-type split + a real
+// rink scatter of his own shots; a goalie gets a shots-faced/goals-
+// allowed/save% zone table + the SAME rink diagram (shots he faced,
+// goal-against/save only -- ShotDotRink.astro's module comment
+// explains why no per-role coordinate flip is needed) + the noise-
+// gated "most goals allowed from X" one-line insight. Both roles now
+// get CSS-only Outcome/Strength filters + a "Show zone outlines"
+// toggle above the chart (:has()-driven, no script -- see the
+// .shot-chart rules below; degrades gracefully to "all dots show" on
+// a browser without :has() support). Honest "not available"/"no shots
+// recorded yet" states for a player/league without real shot data --
+// never a silently empty section. See metrics/player_metrics.py's
+// _skater_shot_zones/_goalie_shot_zones for exactly what each status
+// means.
+import type { PlayerDoc, SkaterShotZones, GoalieShotZones, RawShotDot } from "../types/player.js";
 import type { LabelsDoc } from "../types/labels.js";
 import type { LeagueEntry } from "../types/leagueCapabilities.js";
 import InfoIcon from "./InfoIcon.astro";
 import ShotDotRink from "./ShotDotRink.astro";
-import ShotZoneRink from "./ShotZoneRink.astro";
 import { zoneLabel } from "../lib/format/zoneLabel.js";
-import { shotRinkBounds } from "../lib/format/shotRinkBounds.js";
 import { formatPercent } from "../lib/format/percent.js";
 
 export interface Props {
@@ -27,13 +32,16 @@ const { player, labels, league } = Astro.props;
 const t = labels.shot_zones;
 const sz = player.shot_zones;
 const heading = player.role === "skater" ? t.skater_heading : t.goalie_heading;
+const isGoalie = player.role === "goalie";
 
-const bounds = shotRinkBounds(league);
-// The real NHL goal line is the slot zone's attacking-side edge
-// (x_max) -- drawn as the rink's reference line/net, read straight
-// from config rather than re-deriving it here.
-const slotZone = league.shot_zones?.zones.find((z) => z.key === "slot");
-const goalLineX = slotZone ? slotZone.x_max : bounds.xMax * 0.8;
+// The exact same list of shots the rink diagram plots -- counted here
+// too, so the filter labels' static counts ("Goals (12)") always
+// match what toggling that radio actually shows/hides. Deliberately
+// NOT total_shots/total_shots_faced (those include long-range shots
+// that are listed in the table below but never plotted as a dot).
+const shots: RawShotDot[] = sz.status === "ok" ? (sz as SkaterShotZones | GoalieShotZones).shots : [];
+const countByOutcome = (outcome: RawShotDot["outcome"]) => shots.filter((s) => s.outcome === outcome).length;
+const countByStrength = (strength: string) => shots.filter((s) => s.strength_state === strength).length;
 
 function insightSentence(insight: GoalieShotZones["insight"]): string {
   if (insight.status === "not_available_for_league") return t.insight_not_available_text;
@@ -44,6 +52,17 @@ function insightSentence(insight: GoalieShotZones["insight"]): string {
     .replace("{goals_against}", String(insight.goals_against))
     .replace("{shots_faced}", String(insight.shots_faced));
 }
+
+// Coverage line (orientation-derivation task, 2026-12-23): real for
+// every league (shots_placed/shots_unoriented), but only meaningfully
+// partial for PWHL -- NHL's is always 100%, shown the same way rather
+// than special-cased away, matching the task's own "show coverage on
+// every chart/table" instruction.
+const total = player.role === "skater" ? (sz as SkaterShotZones).total_shots : (sz as GoalieShotZones).total_shots_faced;
+const placed = sz.status === "ok" ? sz.shots_placed : 0;
+const coverageText = t.coverage_template
+  .replace("{placed}", String(placed))
+  .replace("{total}", String(total));
 ---
 <section class="shot-zone-section card" aria-labelledby="shot-zone-heading">
   <h2 id="shot-zone-heading" class="card-title">
@@ -55,9 +74,94 @@ function insightSentence(insight: GoalieShotZones["insight"]): string {
   {sz.status === "no_shots_recorded" && <p class="muted">{t.no_shots_recorded_text}</p>}
 
   {
+    sz.status === "ok" && (
+      <div class="filters-heading">
+        <span class="filters-caveat-label">{t.filters.caveat}</span>
+        <InfoIcon
+          id="shot-filters-caveat"
+          text={t.filters.caveat}
+          label="Do these filters change the tables below?"
+        />
+      </div>
+    )
+  }
+  {
     sz.status === "ok" && player.role === "skater" && (
       <Fragment>
-        <ShotDotRink shots={(sz as SkaterShotZones).shots} bounds={bounds} goalLineX={goalLineX} />
+        <p class="coverage">{coverageText}</p>
+        <div class="shot-chart">
+          <fieldset class="shot-filter-group">
+            <legend>{t.filters.outcome_legend}</legend>
+            <div class="filter-option">
+              <input type="radio" name="outcome" id="out-all" checked />
+              <label for="out-all">
+                {t.filters.all_label} ({shots.length})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="outcome" id="out-goal" />
+              <label for="out-goal">
+                {t.filters.goal_label} ({countByOutcome("goal")})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="outcome" id="out-save" />
+              <label for="out-save">
+                {t.filters.save_label} ({countByOutcome("save")})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="outcome" id="out-miss" />
+              <label for="out-miss">
+                {t.filters.miss_label} ({countByOutcome("miss")})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="outcome" id="out-block" />
+              <label for="out-block">
+                {t.filters.block_label} ({countByOutcome("block")})
+              </label>
+            </div>
+          </fieldset>
+          <fieldset class="shot-filter-group">
+            <legend>{t.filters.strength_legend}</legend>
+            <div class="filter-option">
+              <input type="radio" name="strength" id="str-all" checked />
+              <label for="str-all">
+                {t.filters.all_label} ({shots.length})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="strength" id="str-ev" />
+              <label for="str-ev">
+                {t.filters.ev_label} ({countByStrength("ev")})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="strength" id="str-pp" />
+              <label for="str-pp">
+                {t.filters.pp_label} ({countByStrength("pp")})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="strength" id="str-pk" />
+              <label for="str-pk">
+                {t.filters.pk_label} ({countByStrength("pk")})
+              </label>
+            </div>
+          </fieldset>
+          <div class="filter-option zone-outline-toggle">
+            <input type="checkbox" id="show-zones" />
+            <label for="show-zones">{t.filters.show_zone_outlines_label}</label>
+          </div>
+          <ShotDotRink
+            shots={shots}
+            league={league}
+            ariaLabel={heading}
+            legendLabels={t.legend}
+            showMissBlockLegend={true}
+          />
+        </div>
         <div class="table-scroll">
           <table>
             <thead>
@@ -110,7 +214,68 @@ function insightSentence(insight: GoalieShotZones["insight"]): string {
   {
     sz.status === "ok" && player.role === "goalie" && (
       <Fragment>
-        <ShotZoneRink zones={(sz as GoalieShotZones).zones} bounds={bounds} goalLineX={goalLineX} league={league} />
+        <p class="coverage">{coverageText}</p>
+        <div class="shot-chart">
+          <fieldset class="shot-filter-group">
+            <legend>{t.filters.outcome_legend}</legend>
+            <div class="filter-option">
+              <input type="radio" name="outcome" id="out-all" checked />
+              <label for="out-all">
+                {t.filters.all_label} ({shots.length})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="outcome" id="out-goal" />
+              <label for="out-goal">
+                {t.filters.goal_against_label} ({countByOutcome("goal")})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="outcome" id="out-save" />
+              <label for="out-save">
+                {t.filters.save_label} ({countByOutcome("save")})
+              </label>
+            </div>
+          </fieldset>
+          <fieldset class="shot-filter-group">
+            <legend>{t.filters.strength_legend}</legend>
+            <div class="filter-option">
+              <input type="radio" name="strength" id="str-all" checked />
+              <label for="str-all">
+                {t.filters.all_label} ({shots.length})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="strength" id="str-ev" />
+              <label for="str-ev">
+                {t.filters.ev_label} ({countByStrength("ev")})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="strength" id="str-pp" />
+              <label for="str-pp">
+                {t.filters.pp_label} ({countByStrength("pp")})
+              </label>
+            </div>
+            <div class="filter-option">
+              <input type="radio" name="strength" id="str-pk" />
+              <label for="str-pk">
+                {t.filters.pk_label} ({countByStrength("pk")})
+              </label>
+            </div>
+          </fieldset>
+          <div class="filter-option zone-outline-toggle">
+            <input type="checkbox" id="show-zones" />
+            <label for="show-zones">{t.filters.show_zone_outlines_label}</label>
+          </div>
+          <ShotDotRink
+            shots={shots}
+            league={league}
+            ariaLabel={heading}
+            legendLabels={{ ...t.legend, goal: t.legend.goal_against }}
+            showMissBlockLegend={false}
+          />
+        </div>
         <p class="insight">{insightSentence((sz as GoalieShotZones).insight)}</p>
         <div class="table-scroll">
           <table>
@@ -146,6 +311,11 @@ function insightSentence(insight: GoalieShotZones["insight"]): string {
   .muted {
     color: var(--color-text-muted);
   }
+  .coverage {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    margin: 0 0 var(--space-2);
+  }
   .shot-type-heading {
     font-size: var(--font-size-base);
     margin: var(--space-4) 0 var(--space-2);
@@ -153,6 +323,83 @@ function insightSentence(insight: GoalieShotZones["insight"]): string {
   .insight {
     font-weight: 600;
     margin: var(--space-3) 0;
+  }
+  .filters-heading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    margin: var(--space-2) 0;
+  }
+  /* The caveat text itself is screen-reader/visible-text accessible
+     content (not just the (i) tooltip) -- visually de-emphasized
+     since most readers won't need it spelled out every time, but
+     never hidden. */
+  .filters-caveat-label {
+    font-style: italic;
+  }
+  .shot-chart {
+    margin: var(--space-2) 0;
+  }
+  .shot-filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    padding: var(--space-2) var(--space-3);
+    margin: 0 0 var(--space-2);
+  }
+  .shot-filter-group legend {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    padding: 0 var(--space-1);
+  }
+  .filter-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    font-size: var(--font-size-sm);
+  }
+  .zone-outline-toggle {
+    margin: 0 0 var(--space-2);
+  }
+  .filter-option input:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  /* CSS-only shot filters (2026-12-23, no script) -- :has() support is
+     evergreen-browser-only (Chrome 105+/Safari 15.4+/Firefox 121+); on
+     a browser without it, none of these rules ever match, so every dot
+     just stays visible (documented graceful degradation, not a bug).
+     :global() is required because .dot/.zone-outline-rect are rendered
+     by the child ShotDotRink.astro component, outside this file's own
+     scoped-style boundary. */
+  .shot-chart:has(#out-goal:checked) :global(.dot:not(.o-goal)) {
+    display: none;
+  }
+  .shot-chart:has(#out-save:checked) :global(.dot:not(.o-save)) {
+    display: none;
+  }
+  .shot-chart:has(#out-miss:checked) :global(.dot:not(.o-miss)) {
+    display: none;
+  }
+  .shot-chart:has(#out-block:checked) :global(.dot:not(.o-block)) {
+    display: none;
+  }
+  .shot-chart:has(#str-ev:checked) :global(.dot:not(.s-ev)) {
+    display: none;
+  }
+  .shot-chart:has(#str-pp:checked) :global(.dot:not(.s-pp)) {
+    display: none;
+  }
+  .shot-chart:has(#str-pk:checked) :global(.dot:not(.s-pk)) {
+    display: none;
+  }
+  .shot-chart:has(#show-zones:checked) :global(.zone-outline-rect) {
+    opacity: 1;
   }
   .table-scroll {
     overflow-x: auto;

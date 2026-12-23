@@ -172,4 +172,42 @@
 // an empty "— / —", since a league without zone data has nothing to
 // show there at all. capabilities.line_effectiveness is also true for
 // PWHL now (real shot events exist to attribute to forward trios).
-export const SUPPORTED_SCHEMA_VERSION = 17;
+//
+// Bumped to 18 (orientation-derivation + jersey-number task, 2026-12-23):
+// mirrors pipeline/wingdex_pipeline/schema_version.py's 17 -> 18 bump.
+// Two independent changes: (1) PWHL shot orientation is now derived per
+// (game, period) instead of being permanently null (see
+// docs/DATA-SOURCES.md 2.14) -- `capabilities.shot_location` flips to
+// `true` for PWHL, so ShotZoneSection.astro now renders for PWHL too
+// (same component NHL already used, not a new one). `player_metrics.
+// schema.json`'s `shot_zones` object (types/player.ts's `ShotZones`)
+// gains `shots_placed`/`shots_unoriented`, always shown as a coverage
+// line ("placed N of M shots") -- always `shots_placed === total_shots`
+// for NHL. (2) `player_metrics.schema.json` gains a required top-level
+// `jersey_number` field (types/player.ts's `PlayerDoc.jersey_number`,
+// `number | null`) -- rendered in the player-page hero strip next to
+// the new initials-avatar badge (PlayerPage.astro).
+//
+// Bumped to 19 (real-rink-graphic + CSS-only shot-filters task,
+// 2026-12-23): mirrors pipeline/wingdex_pipeline/schema_version.py's
+// 18 -> 19 bump. `player_metrics.schema.json`'s `shot_zones.shots[]`
+// item (types/player.ts's `RawShotDot`) gains a required
+// `strength_state` field (reusing `ShotEvent.strength_state`) --
+// drives the site's new CSS-only outcome/strength shot filters
+// (`:has()`, no script). A GOALIE's `shot_zones` now also populates
+// `shots[]` (types/player.ts's `GoalieShotZones.shots`) -- every shot
+// he FACED, plottable on the same rink diagram a skater's own shots
+// use (ShotDotRink.astro is now shared by both roles; the old
+// zone-shaded-only `ShotZoneRink.astro` is retired). Unrelated but
+// landing in the same bump: `config/leagues.json`'s `shot_zones.zones`
+// were retiled into a full, gapless real-feet partition of the
+// offensive zone (both leagues now share the IDENTICAL zone list --
+// PWHL's x_norm/y_norm are converted to real feet before a zone
+// lookup, not left in the feed's own raw units) -- values only, no
+// type change, but real zone-key renames (`neutral_other` ->
+// `long_range_other`, new `left_wing`/`right_wing`/
+// `other_offensive_zone`) that any hardcoded zone-key string in this
+// site would need to account for (checked: `zoneLabel.ts` already
+// reads a zone's label generically from config, no hardcoded keys to
+// update).
+export const SUPPORTED_SCHEMA_VERSION = 19;

@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "pwhl",
   "season": "11",
   "player_id": 408,
   "name": "Andrea Br\u00e4ndli",
+  "jersey_number": 20,
   "team": "DET",
   "position": "G",
   "position_group": "goalie",
@@ -14,12 +15,12 @@
   "meets_min_sample": false,
   "min_sample": {
     "metric": "goalie_shots_against",
-    "threshold": 250,
+    "threshold": 90,
     "actual": 52
   },
   "confidence": {
     "season": {
-      "tier": "early_read",
+      "tier": "settling",
       "games_played": 1
     },
     "last10_style": {
@@ -87,7 +88,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T12:44:08+00:00",
+  "generated_at": "2026-12-23T14:39:40+00:00",
   "stats": [
     {
       "key": "save_pct",
@@ -100,7 +101,7 @@
       "season_value": 0.865,
       "status": "early_read",
       "percentile": 12.5,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.895,
         "season_with_team_value": 0.895,
@@ -144,7 +145,7 @@
       "season_value": 3.4,
       "status": "early_read",
       "percentile": 12.5,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 2.0,
         "season_with_team_value": 2.0,
@@ -231,12 +232,18 @@
     "current_pointless_streak": null
   },
   "shot_zones": {
-    "status": "not_available_for_league",
-    "total_shots_faced": 0,
+    "status": "ok",
+    "total_shots_faced": 1,
+    "shots_placed": 0,
+    "shots_unoriented": 1,
     "zones": [],
+    "shots": [],
     "insight": {
-      "status": "not_available_for_league",
-      "zone": null
+      "status": "too_few_shots_to_call",
+      "zone": null,
+      "goals_against": null,
+      "shots_faced": null,
+      "team_other_goalies_rate": null
     }
   },
   "shot_summary": {

@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "pwhl",
   "season": "11",
   "player_id": 219,
   "name": "Stephanie Markowski",
+  "jersey_number": 8,
   "team": "DET",
   "position": "LD",
   "position_group": "defense",
@@ -14,12 +15,12 @@
   "meets_min_sample": false,
   "min_sample": {
     "metric": "skater_toi_seconds",
-    "threshold": 9000,
+    "threshold": 3300,
     "actual": 2522
   },
   "confidence": {
     "season": {
-      "tier": "early_read",
+      "tier": "settling",
       "games_played": 1
     },
     "last10_style": {
@@ -87,7 +88,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T12:44:08+00:00",
+  "generated_at": "2026-12-23T14:39:40+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -100,7 +101,7 @@
       "season_value": 0.5,
       "status": "early_read",
       "percentile": 30.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -144,7 +145,7 @@
       "season_value": 1.427,
       "status": "early_read",
       "percentile": 30.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -188,7 +189,7 @@
       "season_value": 0.0,
       "status": "early_read",
       "percentile": 40.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -232,7 +233,7 @@
       "season_value": 0.5,
       "status": "early_read",
       "percentile": 30.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -276,7 +277,7 @@
       "season_value": 1.0,
       "status": "early_read",
       "percentile": 30.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -320,7 +321,7 @@
       "season_value": 2.855,
       "status": "early_read",
       "percentile": 30.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -364,7 +365,7 @@
       "season_value": 0.5,
       "status": "early_read",
       "percentile": 70.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -408,7 +409,7 @@
       "season_value": 1.427,
       "status": "early_read",
       "percentile": 50.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -452,7 +453,7 @@
       "season_value": 1.0,
       "status": "early_read",
       "percentile": 50.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -496,7 +497,7 @@
       "season_value": 2.855,
       "status": "early_read",
       "percentile": 50.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -535,28 +536,28 @@
       "status": "ok",
       "archetype": "balanced_presence",
       "label": "Balanced presence",
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "axes": {
         "offense": 30.0,
         "shots": 30.0,
         "hits": 50.0,
         "blocks": 50.0
       },
-      "toi_percentile": null,
+      "toi_percentile": 0.0,
       "relative_plus_minus_per_60": null
     },
     "last10": {
       "status": "ok",
-      "archetype": "balanced_presence",
-      "label": "Balanced presence",
+      "archetype": "under_the_radar",
+      "label": "Under the radar",
       "confidence_tier": "early_read",
       "axes": {
         "offense": 40.0,
-        "shots": 20.0,
-        "hits": 40.0,
-        "blocks": 60.0
+        "shots": 40.0,
+        "hits": 20.0,
+        "blocks": 40.0
       },
-      "toi_percentile": null,
+      "toi_percentile": 0.0,
       "relative_plus_minus_per_60": 0.0
     }
   },
@@ -595,10 +596,18 @@
     }
   },
   "shot_zones": {
-    "status": "not_available_for_league",
-    "total_shots": 0,
+    "status": "ok",
+    "total_shots": 1,
+    "shots_placed": 0,
+    "shots_unoriented": 1,
     "zones": [],
-    "shot_type_split": [],
+    "shot_type_split": [
+      {
+        "shot_type": "Wrist",
+        "attempts": 1,
+        "share": 1.0
+      }
+    ],
     "shots": []
   },
   "shot_summary": {

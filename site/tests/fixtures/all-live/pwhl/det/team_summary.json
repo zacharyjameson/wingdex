@@ -1,10 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "pwhl",
   "team": "DET",
   "season": "11",
   "data_source": "live",
-  "generated_at": "2026-12-23T12:34:21+00:00",
+  "generated_at": "2026-12-23T14:35:45.465971+00:00",
   "min_games_played_for_leaders": 3,
   "team_games_played": 3,
   "leaders": {
@@ -207,7 +207,7 @@
         "games_played": 3,
         "shots_against": 81,
         "gaa": 2.61,
-        "confidence_tier": "early_read"
+        "confidence_tier": "settling"
       }
     ]
   },
@@ -410,7 +410,7 @@
     "games_played": 3,
     "since_date": "2026-12-06",
     "through_date": "2026-12-19",
-    "min_shared_toi_minutes": 5,
+    "min_shared_toi_minutes": 7,
     "baseline_attempts_for_per_60": 32.273,
     "baseline_attempts_against_per_60": 40.231,
     "baseline_attempt_share": 0.4451,
@@ -452,10 +452,10 @@
       "missed_against": 0,
       "blocked_for": 6,
       "blocked_against": 7,
-      "slot_for": null,
-      "slot_against": null,
-      "slot_for_per_60": null,
-      "slot_against_per_60": null,
+      "slot_for": 3,
+      "slot_against": 4,
+      "slot_for_per_60": 4.443,
+      "slot_against_per_60": 5.923,
       "goals_for": 2,
       "goals_against": 1
     },
@@ -479,7 +479,7 @@
       ],
       "shared_ev_seconds": 569,
       "games_together": 1,
-      "confidence_tier": "settling",
+      "confidence_tier": "early_read",
       "style": "suppresses_chances",
       "attempts_for": 1,
       "attempts_against": 5,
@@ -497,10 +497,10 @@
       "missed_against": 0,
       "blocked_for": 1,
       "blocked_against": 2,
-      "slot_for": null,
-      "slot_against": null,
-      "slot_for_per_60": null,
-      "slot_against_per_60": null,
+      "slot_for": 1,
+      "slot_against": 1,
+      "slot_for_per_60": 6.327,
+      "slot_against_per_60": 6.327,
       "goals_for": 0,
       "goals_against": 0
     },

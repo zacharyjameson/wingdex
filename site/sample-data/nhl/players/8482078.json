@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8482078,
   "name": "Lucas Raymond",
+  "jersey_number": 23,
   "team": "DET",
   "position": "L",
   "position_group": "forward",
@@ -87,7 +88,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T12:44:07+00:00",
+  "generated_at": "2026-12-23T14:39:39+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -553,9 +554,11 @@
   "shot_zones": {
     "status": "ok",
     "total_shots": 2,
+    "shots_placed": 2,
+    "shots_unoriented": 0,
     "zones": [
       {
-        "zone": "neutral_other",
+        "zone": "right_wing",
         "shots": 2,
         "goals": 0,
         "shooting_pct": 0.0,
@@ -578,12 +581,14 @@
       {
         "x_norm": 64.0,
         "y_norm": -18.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       },
       {
         "x_norm": 61.0,
         "y_norm": -20.0,
-        "outcome": "save"
+        "outcome": "save",
+        "strength_state": "pp"
       }
     ]
   },

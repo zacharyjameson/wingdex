@@ -8,6 +8,7 @@ from wingdex_pipeline.metrics.deployment import (
     all_strength_segments,
     best_pk_partner,
     cluster_into_units,
+    filter_overlap_to_group,
     is_likely_goalie_by_shift_pattern,
     own_strength_seconds,
     pairwise_overlap_by_state,
@@ -350,6 +351,43 @@ class TestLinemateLookups:
 
     def test_best_pk_partner_none_when_no_pk_time_shared(self):
         assert best_pk_partner({}, player_id=1) is None
+
+
+class TestFilterOverlapToGroup:
+    """Linemates bug fix, 2026-12-23 -- see the function's own
+    docstring for the real bug (a forward's linemates could include a
+    defenseman) this is the fix for.
+    """
+
+    def test_keeps_only_pairs_in_the_players_own_position_group(self):
+        overlap = {
+            frozenset((1, 2)): 300.0,  # forward-forward
+            frozenset((1, 4)): 600.0,  # forward-defense -- must be dropped
+            frozenset((2, 4)): 500.0,  # irrelevant to player 1
+        }
+        groups = {1: "forward", 2: "forward", 4: "defense"}
+        result = filter_overlap_to_group(overlap, groups, player_id=1)
+        assert result == {frozenset((1, 2)): 300.0}
+
+    def test_a_defensemans_own_group_is_other_defensemen(self):
+        overlap = {
+            frozenset((4, 5)): 400.0,  # defense-defense
+            frozenset((4, 1)): 900.0,  # defense-forward -- must be dropped
+        }
+        groups = {1: "forward", 4: "defense", 5: "defense"}
+        result = filter_overlap_to_group(overlap, groups, player_id=4)
+        assert result == {frozenset((4, 5)): 400.0}
+
+    def test_player_with_no_known_position_group_yields_nothing(self):
+        overlap = {frozenset((1, 2)): 300.0}
+        result = filter_overlap_to_group(overlap, {2: "forward"}, player_id=1)
+        assert result == {}
+
+    def test_pairs_not_involving_the_player_are_ignored(self):
+        overlap = {frozenset((2, 3)): 300.0}
+        groups = {1: "forward", 2: "forward", 3: "forward"}
+        result = filter_overlap_to_group(overlap, groups, player_id=1)
+        assert result == {}
 
 
 class TestGoaliePatternHeuristic:

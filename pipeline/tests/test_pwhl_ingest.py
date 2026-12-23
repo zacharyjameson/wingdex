@@ -178,7 +178,8 @@ def test_refresh_pwhl_league_peers_writes_validated_tables(tmp_data_dir: Path) -
     goalie_doc = json.loads(goalie_peers_path("pwhl", "11").read_text())
     assert skater_doc["league"] == "pwhl"
     assert goalie_doc["league"] == "pwhl"
-    # Phase C: PWHL now has real per-game skater TOI (gameshifts), with
-    # the same exposure floor as NHL -- see config/leagues.json's
-    # pwhl.min_sample.skater_toi_seconds_note.
-    assert skater_doc["min_sample"]["skater_toi_seconds"] == 9000
+    # Phase C: PWHL now has real per-game skater TOI (gameshifts).
+    # Tier-scaling task (2026-12-23): the exposure floor is now scaled
+    # to PWHL's season length rather than reusing NHL's exact number --
+    # see config/leagues.json's pwhl.min_sample.skater_toi_seconds_note.
+    assert skater_doc["min_sample"]["skater_toi_seconds"] == 3300

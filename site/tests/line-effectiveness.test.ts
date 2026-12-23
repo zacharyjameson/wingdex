@@ -5,13 +5,20 @@ import { fileURLToPath } from "node:url";
 
 // Forward-trio effectiveness (the home page's "most/least effective
 // line of the season" cards, see metrics/line_effectiveness.py). Both
-// leagues as of 2026-12-23 (PWHL Phase 1+2 shot-event task): PWHL now
-// has real shot events, so capabilities.line_effectiveness is true
-// there too -- its cards simply never show the slot-zone row (no
-// zone/orientation data yet, see LineEffectivenessCard.astro's
-// showSlotRow). Both describe blocks below assert real data when it's
-// there, and honestly skip (never hardcode) if a real dataset happens
-// to regress to "not enough shared ice time yet."
+// leagues as of 2026-12-23 (PWHL Phase 1+2 shot-event task):
+// capabilities.line_effectiveness is true for both. The slot-zone row
+// (LineEffectivenessCard.astro's showSlotRow) is per-ENTRY, not
+// per-league -- it shows whenever that specific trio's own
+// slot_for_per_60/slot_against_per_60 are non-null. Before the
+// orientation-derivation task (also 2026-12-23, see
+// docs/DATA-SOURCES.md 2.14), PWHL shots never had a zone at all, so
+// the row never showed there; now that PWHL shot orientation is
+// derived per (game, period), a PWHL trio whose shared ice time falls
+// in an ORIENTED period does get a real slot count, same as NHL. Both
+// describe blocks below assert real data when it's there, and
+// honestly skip (never hardcode) if a real dataset happens to regress
+// to "not enough shared ice time yet" or to a trio with no oriented
+// shots at all.
 
 const SITE_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const distDir = path.join(SITE_ROOT, "dist");
@@ -41,7 +48,7 @@ describe("NHL home page — Line effectiveness renders real data (built from dat
   });
 });
 
-describe("Clutch (PWHL) home page — Line effectiveness renders real data, without the slot-zone row", () => {
+describe("Clutch (PWHL) home page — Line effectiveness renders real data", () => {
   it("shows the section heading and, since data/pwhl/det/team_summary.json currently has status 'ok', the two ranked cards", () => {
     const html = readDist("clutch/index.html");
     if (!html) return;
@@ -51,9 +58,14 @@ describe("Clutch (PWHL) home page — Line effectiveness renders real data, with
     expect(html).toContain("Least effective line");
     expect(html).toContain("Goals for / against");
     expect(html).toContain("Shot-attempt share vs. team baseline");
-    // PWHL has no zone/orientation data yet -- the slot-zone row must
-    // never render for this league (LineEffectivenessCard.astro's
-    // showSlotRow), unlike the NHL describe block above.
-    expect(html).not.toContain("Slot-zone shots for / against");
+    // Orientation-derivation task (2026-12-23): both of DET's real
+    // trios this season have at least one shared-ice shot in an
+    // oriented period, so both now get a real slot-zone count, same
+    // as NHL -- no longer unconditionally absent for this league. If a
+    // future real regeneration lands a trio with zero oriented shared
+    // shots, this specific assertion (not the describe block as a
+    // whole) would need loosening to a conditional check, same as the
+    // NOT_AVAILABLE_TEXT skip above.
+    expect(html).toContain("Slot-zone shots for / against");
   });
 });

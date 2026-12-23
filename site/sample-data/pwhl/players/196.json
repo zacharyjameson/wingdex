@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "pwhl",
   "season": "11",
   "player_id": 196,
   "name": "Cayla Barnes",
+  "jersey_number": 3,
   "team": "DET",
   "position": "RD",
   "position_group": "defense",
@@ -14,12 +15,12 @@
   "meets_min_sample": false,
   "min_sample": {
     "metric": "skater_toi_seconds",
-    "threshold": 9000,
+    "threshold": 3300,
     "actual": 2699
   },
   "confidence": {
     "season": {
-      "tier": "early_read",
+      "tier": "settling",
       "games_played": 1
     },
     "last10_style": {
@@ -87,7 +88,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T12:44:08+00:00",
+  "generated_at": "2026-12-23T14:39:40+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -100,7 +101,7 @@
       "season_value": 0.5,
       "status": "early_read",
       "percentile": 30.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 1.0,
         "season_with_team_value": 1.0,
@@ -144,7 +145,7 @@
       "season_value": 1.334,
       "status": "early_read",
       "percentile": 10.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 9.6,
         "season_with_team_value": 9.6,
@@ -188,7 +189,7 @@
       "season_value": 0.0,
       "status": "early_read",
       "percentile": 40.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -232,7 +233,7 @@
       "season_value": 0.5,
       "status": "early_read",
       "percentile": 30.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 1.0,
         "season_with_team_value": 1.0,
@@ -275,8 +276,8 @@
       "higher_is_better": true,
       "season_value": 2.5,
       "status": "early_read",
-      "percentile": 70.0,
-      "confidence_tier": "early_read",
+      "percentile": 90.0,
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 1.0,
         "season_with_team_value": 1.0,
@@ -320,7 +321,7 @@
       "season_value": 6.669,
       "status": "early_read",
       "percentile": 90.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 9.6,
         "season_with_team_value": 9.6,
@@ -363,8 +364,8 @@
       "higher_is_better": true,
       "season_value": 0.0,
       "status": "early_read",
-      "percentile": 30.0,
-      "confidence_tier": "early_read",
+      "percentile": 20.0,
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -407,8 +408,8 @@
       "higher_is_better": true,
       "season_value": 0.0,
       "status": "early_read",
-      "percentile": 30.0,
-      "confidence_tier": "early_read",
+      "percentile": 20.0,
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 0.0,
         "season_with_team_value": 0.0,
@@ -452,7 +453,7 @@
       "season_value": 0.5,
       "status": "early_read",
       "percentile": 30.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 1.0,
         "season_with_team_value": 1.0,
@@ -496,7 +497,7 @@
       "season_value": 1.334,
       "status": "early_read",
       "percentile": 30.0,
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "trend": {
         "rolling_value": 9.6,
         "season_with_team_value": 9.6,
@@ -535,14 +536,14 @@
       "status": "ok",
       "archetype": "offensive_black_hole",
       "label": "Offensive black hole",
-      "confidence_tier": "early_read",
+      "confidence_tier": "settling",
       "axes": {
         "offense": 10.0,
         "shots": 90.0,
-        "hits": 30.0,
+        "hits": 20.0,
         "blocks": 30.0
       },
-      "toi_percentile": null,
+      "toi_percentile": 100.0,
       "relative_plus_minus_per_60": null
     },
     "last10": {
@@ -551,12 +552,12 @@
       "label": "Offensive menace",
       "confidence_tier": "early_read",
       "axes": {
-        "offense": 80.0,
-        "shots": 60.0,
-        "hits": 40.0,
+        "offense": 100.0,
+        "shots": 100.0,
+        "hits": 20.0,
         "blocks": 80.0
       },
-      "toi_percentile": null,
+      "toi_percentile": 0.0,
       "relative_plus_minus_per_60": 0.0
     }
   },
@@ -595,10 +596,18 @@
     }
   },
   "shot_zones": {
-    "status": "not_available_for_league",
-    "total_shots": 0,
+    "status": "ok",
+    "total_shots": 3,
+    "shots_placed": 0,
+    "shots_unoriented": 3,
     "zones": [],
-    "shot_type_split": [],
+    "shot_type_split": [
+      {
+        "shot_type": "Wrist",
+        "attempts": 3,
+        "share": 1.0
+      }
+    ],
     "shots": []
   },
   "shot_summary": {

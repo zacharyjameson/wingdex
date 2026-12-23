@@ -102,6 +102,20 @@ def streak_form_config(league: str) -> dict[str, Any]:
     return league_entry(league)["streak_form"]
 
 
+def games_per_season(league: str) -> int:
+    """Scheduled regular-season games for this league
+    (`config/leagues.json`'s `games_per_season`, NHL 82 / PWHL 30) --
+    used only to scale a shorter-season league's season-exposure
+    'established' confidence-tier boundaries against NHL's own
+    (tier-scaling task, 2026-12-23): see `min_sample`'s and
+    `line_effectiveness_config`'s own PWHL notes, and
+    docs/METRICS.md's 'Confidence tiers scaled to season length'
+    section. Not used for anything window-scoped (last10 style/form) --
+    those stay deliberately unscaled, per that section's own reasoning.
+    """
+    return league_entry(league)["games_per_season"]
+
+
 def window_games(league: str) -> int:
     """The rolling-window size (games) used for every "last N games"
     trend/form/style/game-log view for this league -- NHL 10, PWHL 3

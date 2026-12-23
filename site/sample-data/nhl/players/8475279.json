@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8475279,
   "name": "Ben Chiarot",
+  "jersey_number": 8,
   "team": "DET",
   "position": "D",
   "position_group": "defense",
@@ -87,7 +88,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T12:44:07+00:00",
+  "generated_at": "2026-12-23T14:39:39+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -553,7 +554,16 @@
   "shot_zones": {
     "status": "ok",
     "total_shots": 4,
+    "shots_placed": 4,
+    "shots_unoriented": 0,
     "zones": [
+      {
+        "zone": "right_point",
+        "shots": 2,
+        "goals": 0,
+        "shooting_pct": null,
+        "share_of_shots": 0.5
+      },
       {
         "zone": "left_circle",
         "shots": 1,
@@ -562,21 +572,7 @@
         "share_of_shots": 0.25
       },
       {
-        "zone": "right_point",
-        "shots": 1,
-        "goals": 0,
-        "shooting_pct": null,
-        "share_of_shots": 0.25
-      },
-      {
         "zone": "left_point",
-        "shots": 1,
-        "goals": 0,
-        "shooting_pct": null,
-        "share_of_shots": 0.25
-      },
-      {
-        "zone": "neutral_other",
         "shots": 1,
         "goals": 0,
         "shooting_pct": null,
@@ -599,22 +595,26 @@
       {
         "x_norm": 78.0,
         "y_norm": 41.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 30.0,
         "y_norm": -21.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 26.0,
         "y_norm": 33.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       },
       {
         "x_norm": 46.0,
         "y_norm": -13.0,
-        "outcome": "miss"
+        "outcome": "miss",
+        "strength_state": "ev"
       }
     ]
   },

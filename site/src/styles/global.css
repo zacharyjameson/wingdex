@@ -63,6 +63,13 @@
      about these tables looks interactive, that there's more to see by
      scrolling sideways within the card. */
   --color-scroll-shadow: rgba(0, 0, 0, 0.18);
+
+  /* Real-rink-graphic task (2026-12-23, ShotDotRink.astro): the blue
+     line / goal-line-and-markings colors are a hockey-rink convention,
+     not a team color -- shared by both leagues' pages, not overridden
+     by the per-league accent below. */
+  --color-rink-blue-line: #2b6cb0;
+  --color-rink-goal-line: #c53030;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -89,6 +96,8 @@
     --color-banner-bg: #8a6d00;
     --color-banner-text: #fff6d9;
     --color-scroll-shadow: rgba(0, 0, 0, 0.5);
+    --color-rink-blue-line: #4d94ff;
+    --color-rink-goal-line: #ff6b6b;
   }
 }
 

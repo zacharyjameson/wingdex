@@ -340,9 +340,11 @@ npm test        # build + vitest + external-ref scan
   2.13.2). Orientation-free by design: `x_norm`/`y_norm`/`zone` are
   always `null` for PWHL (`ShotEvent` widened to allow this,
   `GameShotsDocument` gained `scorer_on_ice_goals_checked`/
-  `_matched`/`line_attribution_reliable` provenance fields) -- PWHL
-  still has no per-period attacking-direction derivation (2.12.3's
-  finding stands). Validated against the real box score every game:
+  `_matched`/`line_attribution_reliable` provenance fields) -- PWHL had
+  no per-period attacking-direction derivation at the time this was
+  written (2.12.3's finding stood); **this is no longer true -- see the
+  orientation-derivation entry below, 2026-12-23.** Validated against
+  the real box score every game:
   goals, opponent shots-on-goal (the box score's `shots` field, NOT
   `shots_on` -- a real, surprising quirk confirmed exact across all 3
   games, see 2.13.3), and per-player blocked shots all reconciled with
@@ -377,9 +379,11 @@ npm test        # build + vitest + external-ref scan
   `settling` (not forced into `early_read`/below-floor the way the
   original task guessed it might) -- sanity-checked, not re-tuned, the
   dormant PWHL floor block from the prior task. Phase 3 (per-period
-  orientation derivation) was explicitly NOT attempted -- Phases 1+2
-  were already full-sized with real findings/fixes, not the "clean and
-  small" precondition the task set for attempting the stretch goal.
+  orientation derivation) was explicitly NOT attempted in this task --
+  Phases 1+2 were already full-sized with real findings/fixes, not the
+  "clean and small" precondition the task set for attempting the
+  stretch goal. **It was built in a later task -- see the orientation-
+  derivation entry below, 2026-12-23.**
   `CURRENT_SCHEMA_VERSION` bumped 16 -> 17 (pure bookkeeping for
   `career_baseline.schema.json`, `migrate_any_role_baseline_v16_to_v17`);
   real NHL `data/nhl/` and PWHL `data/pwhl/` both recomputed end-to-end
@@ -392,3 +396,107 @@ npm test        # build + vitest + external-ref scan
   with a minimal valid `shot_summary` block, since that fixture is
   deliberately shape-complete-but-wrong-version by design, not meant to
   be regenerated end-to-end).
+- Four-task session (2026-12-23): tier scaling, PWHL shot orientation,
+  jersey numbers, avatar slot. **Tier scaling:** PWHL's confidence-tier
+  "established" boundaries were NHL-sized (tuned for 82 games) --
+  `config/leagues.json` gained `games_per_season` (82/30) and every
+  SEASON-exposure threshold (`min_sample.skater_toi_seconds` 9000->3300,
+  `min_sample.goalie_shots_against` 250->90,
+  `line_effectiveness.min_shared_toi_minutes` 5->7,
+  `line_effectiveness.established_shared_toi_minutes` 15->22) is scaled
+  by that ratio; a new `established_min_shared_attempts` floor (NHL 80,
+  PWHL 40, both PROPOSED) stops a trio reaching "established" on quiet,
+  low-event ice time alone. Window/last10 thresholds and shrinkage's own
+  `k` are explicitly UNCHANGED (statistical units, not season-length
+  ones). One Clutch-only `(i)` note (`labels.info.tier_scaling`) on each
+  page title explains this once; no per-item "PWHL's season is short"
+  text anywhere. See `docs/METRICS.md`'s "Confidence tiers scaled to
+  season length" for the full old-vs-new table and real player/trio
+  movements. **PWHL shot orientation, finally built**
+  (`docs/DATA-SOURCES.md` 2.14): `sources/pwhl.py`'s
+  `derive_period_orientations` works out attacking direction per (game,
+  period, team) from the shots themselves (goal anchors, the two-teams-
+  attack-opposite-ends mutual constraint, a shot-median cross-check) --
+  conservative by design, marking a period UNORIENTED (never guessing)
+  whenever the evidence disagrees, including the two real contradiction
+  cases 2.12.3 originally flagged (both teams' own goals implying the
+  same side; a team's own shot median contradicting its own goal).
+  Re-derivation runs every pipeline run, so coverage only grows.
+  `capabilities.shot_location` is `true` for PWHL again (this time for
+  real); `player_metrics.schema.json` gained `shots_placed`/
+  `shots_unoriented` on `shot_zones`, shown everywhere as a "placed N of
+  M shots" coverage line. Real result across the 3 games on file: 133 of
+  230 shots (~58%) placed; PWHL's line-effectiveness trios now get real,
+  non-null `slot_for`/`slot_against` wherever their shared ice overlaps
+  an oriented period. `CURRENT_SCHEMA_VERSION` bumped 17 -> 18 (shared
+  with jersey numbers below), pure-bookkeeping bridge
+  `migrate_any_role_baseline_v17_to_v18`. **Jersey numbers:** needed
+  ZERO live calls for either league -- `sweater_number` was already
+  parsed into every per-game row for both NHL and PWHL. Added a required
+  `jersey_number` field to the player document (most recent game's
+  value, null if none) and rendered it next to the player's name.
+  **Avatar slot:** the player page's long-reserved, empty `.jersey-slot`
+  div is now a circular initials badge (`lib/format/playerInitials.ts`)
+  in the league's own accent color -- still never a real photo; no
+  image-loading path exists, CSP unchanged. Real NHL `data/nhl/` and
+  PWHL `data/pwhl/` recomputed end-to-end offline (career baselines
+  bridged, PWHL's 3 shots files deleted and regenerated from
+  already-cached raw play-by-play, zero live calls beyond this task's
+  own explicit budget, which ended up spending 0 of its 4 allowed calls
+  since jersey numbers were already on file); `site/sample-data/` and
+  `site/tests/fixtures/` regenerated the same way as prior rounds
+  (`wrong-schema-version/nhl/players/8481523.json` hand-patched again,
+  same established exception).
+- Real rink graphic, CSS-only shot filters, linemate position-group fix
+  (2026-12-23). **Real rink graphic:** `ShotDotRink.astro` now draws a
+  true offensive-zone half-rink (real NHL feet, net at top via a single
+  SVG `rotate(-90)` group transform -- `lib/format/rinkGeometry.ts`) --
+  blue line, goal line, rounded boards corners, net, crease, trapezoid,
+  faceoff circles/dots/hash marks -- replacing the old bare-rectangle
+  chart. The SAME component now serves the goalie page too (shots
+  faced, goal-against/save only, same coordinate frame, no per-role
+  flip needed); `ShotZoneRink.astro`/`shotRinkBounds.ts` retired.
+  `config/leagues.json`'s `shot_zones.zones` were retiled into a
+  gapless real-feet partition of the offensive zone (new `left_wing`/
+  `right_wing` fill a real gap the old map had; `neutral_other` renamed
+  `long_range_other`; both leagues now share the identical zone list);
+  PWHL's `x_norm`/`y_norm` are converted to real feet (`sources/
+  pwhl.py`'s `_units_to_feet`, two new PROPOSED config constants,
+  `units_per_foot_y` explicitly weaker-evidence than `units_per_foot_x`
+  -- see `docs/DATA-SOURCES.md` 2.15) instead of staying in the feed's
+  own raw units. **CSS-only shot filters:** Outcome/Strength radio
+  fieldsets + a "Show zone outlines" checkbox above every shot chart,
+  `:has()`-driven, zero script (`ShotZoneSection.astro`) -- degrades to
+  "every dot shows" on a browser without `:has()` support, by design.
+  **Linemate position-group fix (a real bug):** a forward's "top
+  linemates" could include a defenseman (confirmed real example: Moritz
+  Seider used to rank as Lucas Raymond's #2 most-frequent partner) --
+  `metrics/deployment.py`'s new `filter_overlap_to_group` now restricts
+  5v5-linemate and PK-partner ranking to the player's own position
+  group (PP units deliberately NOT filtered -- mixed units are real);
+  display limit dropped top-3 -> top-2 for both groups. `config/
+  labels.json`'s `linemates_heading` split into `linemates_heading_
+  forward`/`linemates_heading_defense` ("Linemates" / "D partner").
+  `CURRENT_SCHEMA_VERSION` bumped 18 -> 19 (`shot_zones.shots[]` gained
+  a required `strength_state`; a goalie's `shot_zones` now populates
+  `shots[]` too -- pure-bookkeeping bridge `migrate_any_role_baseline_
+  v18_to_v19`; the zone retiling/PWHL unit conversion are values-only
+  changes bundled into the same bump). Real NHL `data/nhl/` and PWHL
+  `data/pwhl/` recomputed end-to-end offline (career baselines bridged;
+  PWHL's 3 shots files deleted and regenerated from already-cached raw
+  play-by-play to pick up the new feet-based coordinates and retiled
+  zones; NHL's existing shots files had only their `zone` field
+  recomputed in place, since NHL's `x_norm`/`y_norm` didn't change) --
+  zero live calls. `site/sample-data/` and `site/tests/fixtures/`
+  regenerated the same way as prior rounds. New `site/tests/shot-
+  filters.test.ts` (every dot carries exactly one outcome + one
+  strength class; every filter `<input id>` has a matching `<label
+  for>`; zero inline `style="..."` anywhere in the built site).
+  **Still open:** the goalie-page redesign (zone-shading -> shared dot
+  component) was a judgment call made from the brief's literal wording,
+  not separately pre-approved -- worth a second look; `units_per_foot_y`
+  (~3.5) is real but weaker evidence than `units_per_foot_x` (~2.854)
+  and should be revisited once more PWHL games are on file; the
+  left/right-point simplification at x∈[25,54]ft (two zones, not
+  three) is a deliberate simplification, not exhaustively validated
+  against broadcast convention.

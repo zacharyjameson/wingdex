@@ -61,6 +61,13 @@ function linemateLabel(entry: LinemateEntry): string {
   const pos = entry.position ? positionLabel(entry.position, labels) : "";
   return entry.name ? `${entry.name}${pos ? ` (${pos})` : ""}` : `Player ${entry.player_id}`;
 }
+
+// "Linemates" for a forward, "D partner" for a defenseman -- this
+// player's own deployment section only ever shows one, since a player
+// is always exactly one position group (linemates bug fix, 2026-12-23;
+// see metrics/deployment.py's filter_overlap_to_group).
+const linematesHeading =
+  player.position_group === "defense" ? t.linemates_heading_defense : t.linemates_heading_forward;
 ---
 <section class="deployment-section card" aria-labelledby="deployment-heading">
   <h2 id="deployment-heading" class="card-title">
@@ -90,7 +97,13 @@ function linemateLabel(entry: LinemateEntry): string {
         <p class="cut-note">
           {cutLine(dep.games_with_shift_data!, dep.games_played!, dep.season.since_date, dep.through_date)}
         </p>
-        <DeploymentScopeBlock scope={dep.season} heading={t.season_heading} t={t} linemateLabel={linemateLabel} />
+        <DeploymentScopeBlock
+          scope={dep.season}
+          heading={t.season_heading}
+          linematesHeading={linematesHeading}
+          t={t}
+          linemateLabel={linemateLabel}
+        />
         {dep.last_n && (
           <Fragment>
             <DeploymentScopeBlock
@@ -99,6 +112,7 @@ function linemateLabel(entry: LinemateEntry): string {
                 .replace("{window_games}", String(windowGames))
                 .replace("{since_date}", dep.last_n.since_date ?? "—")
                 .replace("{through_date}", dep.last_n.through_date ?? "—")}
+              linematesHeading={linematesHeading}
               t={t}
               linemateLabel={linemateLabel}
             />

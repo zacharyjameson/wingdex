@@ -13,6 +13,7 @@
 // way to tell anything about a player before clicking through.
 import Layout from "../Layout.astro";
 import FormChip from "../FormChip.astro";
+import InfoIcon from "../InfoIcon.astro";
 import { loadPlayers } from "../../lib/data/loadPlayers.js";
 import { loadLabels } from "../../lib/data/loadLabels.js";
 import { leagueEntry } from "../../lib/data/loadLeagueCapabilities.js";
@@ -66,7 +67,14 @@ function statColumnValue(player: PlayerDoc): string {
   isSampleData={isSampleData}
   sampleDataText={labels.sample_data_banner.text}
 >
-  <h1>Players</h1>
+  <h1>
+    Players
+    {
+      league === "pwhl" && (
+        <InfoIcon id="tier-scaling" text={labels.info.tier_scaling} label="Why do tiers show up faster here?" />
+      )
+    }
+  </h1>
   <p class="teach">{leagueDisplayName}.</p>
   {
     GROUPS.map(({ key, label, isGoalieGroup }) => {

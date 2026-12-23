@@ -1510,6 +1510,143 @@ and the task's own instructions were to attempt Phase 3 only if 1+2
 came in "clean and small," which they didn't (confirmed real,
 substantial findings/fixes above, not a trivial port).
 
+### 2.14 Orientation-derivation task, 2026-12-23 — a conservative, per-period derivation, built and shipped (zero live calls)
+
+Picked up 2.12.3/2.13.6's stretch goal: derive attacking direction
+per (game, period, team) from the already-cached raw `pxpverbose`
+responses for all 3 real finished Clutch games (370, 373, 386) —
+**zero live calls** (`.cache/pwhl-game{370,373,386}-pxp.json`, same
+files 2.13 already validated against). `sources/pwhl.py`'s
+`derive_period_orientations` implements the algorithm, signals
+strongest-first, exactly as 2.12.3 recommended but made explicit and
+conservative rather than best-effort:
+
+1. **Goal anchor.** A team's own goal(s) that period must agree on one
+   side of rink center (285 on this feed's x scale, see 2.12.1) to be
+   usable as that team's anchor at all — if a team's own goals that
+   period land on different sides, that evidence is unusable
+   (`conflicting_goal_evidence_same_team`), never picked arbitrarily.
+2. **Mutual constraint.** The two teams always attack opposite ends. If
+   BOTH have an independent goal anchor, they must disagree, or the
+   period is UNORIENTED — this is the PHYSICAL-IMPOSSIBILITY case
+   2.12.3 flagged in game 373's period 3 (home's two goals at x≈511/518
+   and away's two goals at x≈456/557 are the SAME side, which can't
+   both be a genuine anchor at once). If only one team scored, the
+   other's side is inferred as its negation.
+3. **No goal either team that period → UNORIENTED**, explicitly never
+   falling back to shot medians as the PRIMARY signal (2.12.3's own
+   finding: medians alone can be misleading).
+4. **Median cross-check.** For a team with ≥3 shots that period whose
+   median x sits outside a 20-unit margin of rink center, its sign must
+   agree with its (own-or-inferred) side, or the period is UNORIENTED
+   (`shot_median_contradicts_orientation`) — this is 2.12.3's game 386
+   period 3 case (home's own goal at x=39 is low, but home's own
+   period median is 467, high — the two pieces of evidence from the
+   SAME team disagree with each other, so the period is never resolved
+   by trusting one over the other).
+5. Otherwise ORIENTED: shots are mirrored about rink center
+   (`rink_center_x`/`rink_center_y`, 285/145 — see 2.12.1's coordinate
+   range) so every shooter's team attacks the HIGH-x side, matching the
+   existing zone map's own assumption (`config/leagues.json`'s pwhl
+   `shot_zones.zones`, whose bounded zones sit near x's high end); zone
+   is then looked up the same way NHL's shots already are.
+
+**Real result across all 3 games** (re-derived this way, matching this
+session's hand-validation exactly before the code was trusted):
+
+| Game | Periods | Oriented | Unoriented (reason) |
+|---|---|---|---|
+| 370 | 1, 2, 3, 4 (OT) | all 4 | — |
+| 373 | 1, 2, 3 | 1 only | P2: no goal either team; P3: both teams' own goals land on the same side (physical-impossibility case above) |
+| 386 | 1, 2, 3 | 1 only | P2: no goal either team; P3: home's own goal contradicts home's own shot median (same-team-disagreement case above) |
+
+Shots placed (oriented): 89/89 (370, 100%), 17/65 (373, 26.2%), 27/76
+(386, 35.5%) — **133/230 ≈ 58% overall** across the 3 real games this
+season. Every oriented real goal lands in an attacking-half zone except
+one (game 370 period 1, a home-team goal at raw (104, 217) normalizes
+to (466, 73), which falls into `neutral_other` — a real, pre-existing
+gap in the hand-drawn zone boundaries between `high_slot`'s y-range and
+`right_circle`'s x-range, not an orientation bug; the zone map was
+already marked PROPOSED/first-cut before this task and stays that way).
+11 of 12 real oriented goals (91.7%) land in a genuinely-named
+attacking zone.
+
+Re-derivation runs every pipeline run (not a one-time fix), so coverage
+can only grow as a period later acquires a goal it didn't have before —
+never shrinks, never silently reinterprets an already-oriented period.
+`config/leagues.json`'s `pwhl.capabilities.shot_location` flips to
+`true`; `player_metrics.schema.json`'s `shot_zones` gains
+`shots_placed`/`shots_unoriented` so the site can show real coverage
+("placed N of M shots") rather than imply full coverage. PWHL's line-
+effectiveness trios (`metrics/line_effectiveness.py`) now get real,
+non-null `slot_for`/`slot_against` too, computed only from the subset
+of their shared ice time that falls in an oriented period.
+
+**2.14.1 Jersey numbers: already on file for both leagues, zero new
+calls needed.** Checked first, per this task's own instructions, before
+spending any of its live-call budget: PWHL's `gameshifts` rows (2.11.1)
+already carry a `jersey_number` field per skater, already parsed into
+`sources/pwhl.py`'s `SkaterGameStat.sweater_number`/
+`GoalieGameStat.sweater_number` (same field NHL's boxscore
+`sweaterNumber` already populates, `sources/nhl.py`) and already
+confirmed non-null in real on-disk game data for both leagues. The
+jersey-number task (2026-12-23) only needed to read the already-parsed
+value off a player's most recent game row — 0 of the task's 4-call
+budget was spent.
+
+### 2.15 Real-rink-graphic task, 2026-12-23 — PWHL's raw coordinate grid is not in feet, and not on one uniform scale per axis (zero live calls — analysis of already-cached data)
+
+The real-rink-graphic brief asked for a true rink diagram drawn in real
+feet. NHL's `x_norm`/`y_norm` are already real feet (confirmed earlier,
+1.10.4/2.12 — `config/leagues.json`'s own NHL `shot_zones` block
+already uses feet: blue line 25, goal line 89, boards 100, half-width
+42.5). **PWHL's are not** — after the existing attacking-side mirror
+(2.12.3/2.14), PWHL's post-mirror coordinates stay in the feed's own
+raw unit grid, with `rink_center_x=285`/`rink_center_y=145` (already
+known) and an observed real range across every event (not just shots)
+in the 3 cached games on file (`.cache/pwhl-game{370,373,386}-pxp.json`)
+of roughly x∈[3,595], y∈[1,299].
+
+**x-axis: a strong, goal-anchored fit.** Four known anchor pairs
+(raw unit → real feet): center ice (285→0), the blue line (356→25,
+from `pwhl.shot_zones`'s own already-known value), the goal line
+(539→89, from where real goals cluster in the raw data — the same
+basis the pre-existing config already used), and the boards (570→100).
+A least-squares line through these four points fits with residuals
+under 0.1ft at every single anchor — about as strong a fit as this
+kind of empirical calibration gets. Slope: `units_per_foot_x ≈ 2.854`
+(i.e. 1 raw x-unit ≈ 0.350ft).
+
+**y-axis: a real but weaker estimate — no equivalent anchor exists.**
+Nothing in this feed carries a net-width, crease-width, or similar
+cross-axis signal to anchor the y-scale the way goals anchor x. The
+only available evidence is the empirical half-width of the real
+observed y-range across every event in the 3 games on file (roughly
+149-154 raw units from center to the widest observed points), checked
+against the rink's known true half-width (42.5ft) — giving
+`units_per_foot_y ≈ 3.5`. **This is explicitly weaker evidence than
+the x-axis fit** (a handful of extreme observed points standing in for
+a real physical anchor, not a direct measurement) and is recorded as
+PROPOSED, not owner-locked, in `config/leagues.json`'s own
+`coordinate_system_note` for `pwhl.shot_zones` — worth revisiting once
+more PWHL games are on file.
+
+Both constants live in `config/leagues.json`'s `pwhl.shot_zones` block
+(`units_per_foot_x`/`units_per_foot_y`, alongside the already-existing
+`rink_center_x`/`rink_center_y`) and are applied in `sources/pwhl.py`'s
+new `_units_to_feet`, called immediately after the existing attacking-
+side mirror and before the zone lookup. This is a real, intentional
+change to every already-stored PWHL shot document's `x_norm`/`y_norm`
+values (feet now, not raw units) — the 3 real shots files were deleted
+and regenerated from already-cached raw play-by-play (zero live calls)
+to pick up the new scale. A direct real-data consequence, also fixed
+in the same task: the shot-zone map itself was separately retiled to
+close a real gap (see `docs/METRICS.md`'s "Shot-location zones"
+section) — together, the unit-to-feet conversion and the retiling mean
+the one real PWHL goal that used to land in `neutral_other` (game 370,
+period 1) now lands in a proper named zone, and all 9 real PWHL goals
+across the 3 games on file land in named zones, none in a catch-all.
+
 ---
 
 ## 3. Direct comparison: what each league actually gives us

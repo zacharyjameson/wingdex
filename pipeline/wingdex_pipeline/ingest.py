@@ -746,6 +746,7 @@ def ingest_pwhl_team_shots(
     skipped: list[int] = []
     unreliable: list[int] = []
     segment_seconds = min_strength_segment_seconds(league)
+    zones_config = shot_zones_config(league)
 
     for game_id in finished_game_ids:
         path = shots_file_path(league, team_code, game_id)
@@ -786,6 +787,7 @@ def ingest_pwhl_team_shots(
             tracked_team_code=team_code,
             opponent_team_code=game_doc["opponent"],
             state_lookup=_state_lookup if segments is not None else None,
+            zones_config=zones_config,
         )
 
         goal_checks = extract_goal_scorer_checks(fetched)

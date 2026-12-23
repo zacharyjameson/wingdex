@@ -1,9 +1,10 @@
 {
-  "schema_version": 17,
+  "schema_version": 19,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8485545,
   "name": "Michal Postava",
+  "jersey_number": 35,
   "team": "DET",
   "position": "G",
   "position_group": "goalie",
@@ -87,7 +88,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T12:44:07+00:00",
+  "generated_at": "2026-12-23T14:39:39+00:00",
   "stats": [
     {
       "key": "save_pct",
@@ -233,12 +234,22 @@
   "shot_zones": {
     "status": "ok",
     "total_shots_faced": 1,
+    "shots_placed": 1,
+    "shots_unoriented": 0,
     "zones": [
       {
         "zone": "slot",
         "shots_faced": 1,
         "goals_against": 0,
         "save_pct": 1.0
+      }
+    ],
+    "shots": [
+      {
+        "x_norm": 82.0,
+        "y_norm": 9.0,
+        "outcome": "save",
+        "strength_state": "ev"
       }
     ],
     "insight": {

@@ -87,6 +87,49 @@ class TestZoneFor:
         assert zone_for(-150, 0, zones) != None  # noqa: E711 (explicit, not just truthy)
 
 
+class TestZoneMapTilesTheOffensiveZoneWithNoGaps:
+    """Real-rink-graphic task, 2026-12-23: the earlier zone map left a
+    real gap (nothing covered high_slot's x-depth outside its own
+    narrow y-range), which is exactly how one real PWHL goal ended up
+    in the old 'neutral_other' catch-all. The retiled map is a full
+    partition of the offensive zone (x 25-100ft, y -42.5 to 42.5ft) --
+    this walks a fine grid across it and asserts every point lands in
+    a real named zone, never either catch-all. Both leagues now share
+    the identical real-feet zone list (PWHL's shots are converted to
+    feet before a zone lookup, same as NHL's always were).
+    """
+
+    CATCH_ALL_KEYS = {"other_offensive_zone", "long_range_other"}
+
+    @pytest.mark.parametrize("league", ["nhl", "pwhl"])
+    def test_every_point_in_the_offensive_zone_matches_a_named_zone(self, league: str) -> None:
+        zones = shot_zones_config(league)
+        misses = []
+        x = 25.0
+        while x <= 100.0:
+            y = -42.5
+            while y <= 42.5:
+                key = zone_for(x, y, zones)
+                if key in self.CATCH_ALL_KEYS:
+                    misses.append((x, y, key))
+                y += 0.5
+            x += 0.5
+        assert misses == []
+
+    @pytest.mark.parametrize("league", ["nhl", "pwhl"])
+    def test_a_point_outside_the_offensive_zone_is_long_range(self, league: str) -> None:
+        zones = shot_zones_config(league)
+        assert zone_for(0, 0, zones) == "long_range_other"
+
+    def test_nhl_and_pwhl_zone_lists_are_identical_real_feet(self) -> None:
+        # Both leagues play on the same real rink -- now that PWHL's
+        # shots are converted to feet first, there's no reason for the
+        # two zone maps to differ at all.
+        nhl_zones = shot_zones_config("nhl")["zones"]
+        pwhl_zones = shot_zones_config("pwhl")["zones"]
+        assert nhl_zones == pwhl_zones
+
+
 class TestSkaterZoneSummary:
     def test_shooting_pct_is_goals_over_shots_on_goal_not_all_attempts(self) -> None:
         shots = [

@@ -252,6 +252,17 @@ def load_team_shots_documents(league: str, team: str) -> list[ShotEvent]:
     return events
 
 
+# Real-rink-graphic task (2026-12-23): the rink SVG only ever draws the
+# offensive zone in real feet (x 25-100) -- a shot filed under the
+# "long range / other" catch-all has x < 25 and would plot outside the
+# drawn rink, so it stays a real row in the zone table (never dropped)
+# but is excluded from the rink-dot scatter specifically. This is the
+# ONLY zone excluded from the dot list -- "other_offensive_zone" is
+# still inside the drawn half-rink, so a shot there (should be rare to
+# never, given the zone map is a full partition) still plots fine.
+NOT_ON_RINK_DIAGRAM_ZONE_KEYS = {"long_range_other"}
+
+
 def _skater_shot_zones(
     player_id: int, all_team_shots: list[ShotEvent], *, shot_location_ok: bool
 ) -> dict[str, Any]:
@@ -268,6 +279,8 @@ def _skater_shot_zones(
     not_available: dict[str, Any] = {
         "status": "not_available_for_league",
         "total_shots": 0,
+        "shots_placed": 0,
+        "shots_unoriented": 0,
         "zones": [],
         "shot_type_split": [],
         "shots": [],
@@ -279,22 +292,46 @@ def _skater_shot_zones(
     if not own_shots:
         return {**not_available, "status": "no_shots_recorded"}
 
-    zone_rows = skater_zone_summary(own_shots)
+    # Orientation-derivation task (2026-12-23): a shot whose (game,
+    # period) couldn't be confidently oriented (sources/pwhl.py's
+    # derive_period_orientations) keeps zone=None -- excluded from
+    # zone aggregates and the rink-dot scatter below, but still counted
+    # in total_shots/shot_type_split (which don't need a location) and
+    # reported explicitly via shots_placed/shots_unoriented, so partial
+    # PWHL coverage is visible, never silently dropped. Always a no-op
+    # for NHL, where zone is never null.
+    oriented_shots = [s for s in own_shots if s.zone is not None]
+    # CSS-only shot-filters task (2026-12-23): only the shots that can
+    # actually be drawn on the fixed real-feet rink diagram go into the
+    # dot list -- see NOT_ON_RINK_DIAGRAM_ZONE_KEYS.
+    plottable_shots = [s for s in oriented_shots if s.zone not in NOT_ON_RINK_DIAGRAM_ZONE_KEYS]
+
+    zone_rows = skater_zone_summary(oriented_shots)
     return {
         "status": "ok",
         "total_shots": len(own_shots),
+        "shots_placed": len(oriented_shots),
+        "shots_unoriented": len(own_shots) - len(oriented_shots),
         "zones": [
             {
                 "zone": r.zone,
                 "shots": r.shots,
                 "goals": r.goals,
                 "shooting_pct": r.shooting_pct,
-                "share_of_shots": round(r.shots / len(own_shots), 4),
+                "share_of_shots": round(r.shots / len(oriented_shots), 4),
             }
             for r in zone_rows
         ],
         "shot_type_split": shot_type_split(own_shots),
-        "shots": [{"x_norm": s.x_norm, "y_norm": s.y_norm, "outcome": s.outcome} for s in own_shots],
+        "shots": [
+            {
+                "x_norm": s.x_norm,
+                "y_norm": s.y_norm,
+                "outcome": s.outcome,
+                "strength_state": s.strength_state,
+            }
+            for s in plottable_shots
+        ],
     }
 
 
@@ -318,7 +355,10 @@ def _goalie_shot_zones(
     not_available = {
         "status": "not_available_for_league",
         "total_shots_faced": 0,
+        "shots_placed": 0,
+        "shots_unoriented": 0,
         "zones": [],
+        "shots": [],
         "insight": {"status": "not_available_for_league", "zone": None},
     }
     if not shot_location_ok:
@@ -331,17 +371,41 @@ def _goalie_shot_zones(
         return {
             "status": "no_shots_recorded",
             "total_shots_faced": 0,
+            "shots_placed": 0,
+            "shots_unoriented": 0,
             "zones": [],
+            "shots": [],
             "insight": {"status": "too_few_shots_to_call", "zone": None},
         }
 
-    zone_rows = goalie_zone_summary(shots_faced)
+    # Same oriented-only filtering as _skater_shot_zones above -- see
+    # its comment. `oriented_team_shots` (not just this goalie's own)
+    # feeds goalie_zone_insight, which needs the WHOLE team's shots to
+    # build its "other goalies" baseline; filtering it here, once,
+    # keeps metrics/shots.py itself unaware of orientation (its input
+    # contract stays "every shot already has a real zone").
+    oriented_shots_faced = [s for s in shots_faced if s.zone is not None]
+    oriented_team_shots = [s for s in all_team_shots if s.zone is not None]
+    # Real-rink-graphic task (2026-12-23): the goalie page now plots his
+    # own shots-faced as real dots on the SAME rink diagram a skater's
+    # shots use (see NOT_ON_RINK_DIAGRAM_ZONE_KEYS/ShotDotRink.astro) --
+    # a shot FACED by this goalie is already normalized so the
+    # SHOOTER's attack direction (toward this goalie's own net) is
+    # positive x, which is exactly the frame this rink diagram draws
+    # in, so no per-role flip is needed here.
+    plottable_shots_faced = [s for s in oriented_shots_faced if s.zone not in NOT_ON_RINK_DIAGRAM_ZONE_KEYS]
+
+    zone_rows = goalie_zone_summary(oriented_shots_faced)
     insight = goalie_zone_insight(
-        this_goalie_id=player_id, all_team_shots=all_team_shots, goalie_insight_config=goalie_insight_config
+        this_goalie_id=player_id,
+        all_team_shots=oriented_team_shots,
+        goalie_insight_config=goalie_insight_config,
     )
     return {
         "status": "ok",
         "total_shots_faced": len(shots_faced),
+        "shots_placed": len(oriented_shots_faced),
+        "shots_unoriented": len(shots_faced) - len(oriented_shots_faced),
         "zones": [
             {
                 "zone": r.zone,
@@ -350,6 +414,15 @@ def _goalie_shot_zones(
                 "save_pct": r.save_pct,
             }
             for r in zone_rows
+        ],
+        "shots": [
+            {
+                "x_norm": s.x_norm,
+                "y_norm": s.y_norm,
+                "outcome": s.outcome,
+                "strength_state": s.strength_state,
+            }
+            for s in plottable_shots_faced
         ],
         "insight": {
             "status": insight.status,
@@ -1328,6 +1401,15 @@ def build_player_document(
     window_toi_seconds = sum(g.get("toi_seconds") or 0 for g in rolling_games)
     multi_team_season = "," in peer_row["team"]
 
+    # Jersey-numbers task (2026-12-23): the most recent game this player
+    # appeared in for this team already carries his sweater number
+    # (sources/nhl.py's sweaterNumber / sources/pwhl.py's jersey_number,
+    # both already parsed into every own_games row's own
+    # `sweater_number` field -- no new fetch for either league). `None`
+    # when he genuinely has none on file for his most recent game (the
+    # feed itself didn't report one) or has no own_games at all.
+    jersey_number = own_games[-1].get("sweater_number") if own_games else None
+
     # Season-scope confidence tier (role-level: every stat a skater/
     # goalie has reuses the SAME one qualification metric -- see
     # config/leagues.json's `_min_sample_reuse_note` -- so this is
@@ -1548,6 +1630,7 @@ def build_player_document(
         "season": season,
         "player_id": player_id,
         "name": peer_row["name"],
+        "jersey_number": jersey_number,
         "team": peer_row["team"],
         "position": position,
         "position_group": position_group,

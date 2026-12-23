@@ -99,6 +99,35 @@ export interface ShotZonesLabels {
   insight_ok_template: string;
   insight_too_few_text: string;
   insight_not_available_text: string;
+  // {placed}/{total} placeholders (orientation-derivation task,
+  // 2026-12-23).
+  coverage_template: string;
+  // Dot-shape legend text (CSS-only shot-filters task, 2026-12-23) --
+  // each outcome has its own shape, not just color.
+  legend: {
+    goal: string;
+    goal_against: string;
+    save: string;
+    miss: string;
+    block: string;
+  };
+  // Outcome/Strength filter fieldset + "Show zone outlines" checkbox
+  // text (CSS-only shot-filters task, 2026-12-23).
+  filters: {
+    outcome_legend: string;
+    strength_legend: string;
+    all_label: string;
+    goal_label: string;
+    goal_against_label: string;
+    save_label: string;
+    miss_label: string;
+    block_label: string;
+    ev_label: string;
+    pp_label: string;
+    pk_label: string;
+    show_zone_outlines_label: string;
+    caveat: string;
+  };
 }
 
 // Orientation-free shot-by-strength table (PWHL Phase 1, 2026-12-23) --
@@ -153,7 +182,8 @@ export interface DeploymentLabels {
   role_label: string;
   pp_unit_label: string;
   pk_partner_label: string;
-  linemates_heading: string;
+  linemates_heading_forward: string;
+  linemates_heading_defense: string;
   toi_split_heading: string;
   toi_ev_label: string;
   toi_pp_label: string;
