@@ -4,13 +4,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Forward-trio effectiveness (the home page's "most/least effective
-// line of the season" cards, see metrics/line_effectiveness.py). NHL
-// only this round -- PWHL has no shot-event data on disk at all
-// (data/pwhl/det/ has no shots/ directory), so
-// capabilities.line_effectiveness is false there and the home page
-// must show the same honest "not available" card the Lines/career
-// sections already use, never silently reuse the Lines card's own
-// "no games with shift data" text (a different, more specific reason).
+// line of the season" cards, see metrics/line_effectiveness.py). Both
+// leagues as of 2026-12-23 (PWHL Phase 1+2 shot-event task): PWHL now
+// has real shot events, so capabilities.line_effectiveness is true
+// there too -- its cards simply never show the slot-zone row (no
+// zone/orientation data yet, see LineEffectivenessCard.astro's
+// showSlotRow). Both describe blocks below assert real data when it's
+// there, and honestly skip (never hardcode) if a real dataset happens
+// to regress to "not enough shared ice time yet."
 
 const SITE_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const distDir = path.join(SITE_ROOT, "dist");
@@ -40,13 +41,19 @@ describe("NHL home page — Line effectiveness renders real data (built from dat
   });
 });
 
-describe("Clutch (PWHL) home page — Line effectiveness is an honest 'not available' card", () => {
-  it("renders the not-available text, never a ranking built from zero shot-event data", () => {
+describe("Clutch (PWHL) home page — Line effectiveness renders real data, without the slot-zone row", () => {
+  it("shows the section heading and, since data/pwhl/det/team_summary.json currently has status 'ok', the two ranked cards", () => {
     const html = readDist("clutch/index.html");
     if (!html) return;
     expect(html).toContain("Line effectiveness");
-    expect(html).toContain(NOT_AVAILABLE_TEXT);
-    expect(html).not.toContain("Most effective line");
-    expect(html).not.toContain("Least effective line");
+    if (html.includes(NOT_AVAILABLE_TEXT)) return; // honest skip if real data regresses to no data
+    expect(html).toContain("Most effective line");
+    expect(html).toContain("Least effective line");
+    expect(html).toContain("Goals for / against");
+    expect(html).toContain("Shot-attempt share vs. team baseline");
+    // PWHL has no zone/orientation data yet -- the slot-zone row must
+    // never render for this league (LineEffectivenessCard.astro's
+    // showSlotRow), unlike the NHL describe block above.
+    expect(html).not.toContain("Slot-zone shots for / against");
   });
 });

@@ -177,10 +177,14 @@ function linesStaleWindowNote(): string | null {
 }
 
 // Forward-trio effectiveness (the "most/least effective line of the
-// season" cards) -- see metrics/line_effectiveness.py. NHL only this
-// round: PWHL has no shot-event data on disk at all, so status is
-// always "not_available_for_league" there (capabilities.line_effectiveness
-// is false) -- a real "not available" card, not a silent gap.
+// season" cards) -- see metrics/line_effectiveness.py. Both leagues as
+// of 2026-12-23 (PWHL Phase 1+2 shot-event task): PWHL now has real
+// shot events, so capabilities.line_effectiveness is true there too --
+// its trio cards simply omit the slot-zone row (no zone/orientation
+// data yet, see LineEffectivenessCard.astro) rather than showing it.
+// status still falls back to "not_available_for_league"/
+// "insufficient_shared_ice_time" honestly whenever either league's
+// real data doesn't clear the bar -- never a silent gap either way.
 const lineEffectiveness = teamSummary.line_effectiveness;
 function lineEffectivenessCutLine(): string {
   return labels.line_effectiveness.cut_template

@@ -1,5 +1,5 @@
 {
-  "schema_version": 16,
+  "schema_version": 17,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8475279,
@@ -87,7 +87,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T01:54:03+00:00",
+  "generated_at": "2026-12-23T12:44:07+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -615,6 +615,19 @@
         "x_norm": 46.0,
         "y_norm": -13.0,
         "outcome": "miss"
+      }
+    ]
+  },
+  "shot_summary": {
+    "status": "ok",
+    "total_shots": 4,
+    "by_strength": [
+      {
+        "strength_state": "ev",
+        "attempts": 4,
+        "on_goal": 0,
+        "goals": 0,
+        "shooting_pct": null
       }
     ]
   },

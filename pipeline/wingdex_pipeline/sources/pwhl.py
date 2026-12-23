@@ -63,6 +63,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -73,6 +74,7 @@ from wingdex_pipeline.models import (
     GamePlayerStatsDocument,
     GoalieGameStat,
     ShiftInterval,
+    ShotEvent,
     SkaterGameStat,
     parse_mmss_to_seconds,
 )
@@ -140,6 +142,16 @@ def build_schedule_url(*, team_id: str, season_id: str) -> str:
 
 def build_game_summary_url(game_id: int) -> str:
     return _build_url({"feed": "gc", "tab": "gamesummary", "game_id": str(game_id)})
+
+
+def build_play_by_play_url(game_id: int) -> str:
+    """Phase 1 (PWHL shot events, 2026-12-23, docs/DATA-SOURCES.md 2.13):
+    `pxpverbose` -- already used read-only in earlier probes (2.5/2.9/
+    2.11.2/2.12) for shot x/y and net-placement checks, never wired
+    into the ingestion pipeline until now. One call per finished game,
+    same idempotency contract as `gamesummary`/`gameshifts`.
+    """
+    return _build_url({"feed": "gc", "tab": "pxpverbose", "game_id": str(game_id)})
 
 
 def build_gameshifts_url(game_id: int) -> str:
@@ -246,6 +258,13 @@ class FetchedGameShifts:
 
 
 @dataclass(frozen=True)
+class FetchedPlayByPlay:
+    data: dict[str, Any]
+    raw_bytes: bytes
+    source_endpoint: str
+
+
+@dataclass(frozen=True)
 class SkaterShiftSummary:
     """One skater's shift totals for one game, from `parse_game_shifts`."""
 
@@ -273,6 +292,7 @@ class PWHLSource(Protocol):
     def get_schedule(self, *, team_id: str, season_id: str) -> FetchedSeasonRows: ...
     def get_game_summary(self, game_id: int) -> FetchedGameSummary: ...
     def get_game_shifts(self, game_id: int) -> FetchedGameShifts: ...
+    def get_play_by_play(self, game_id: int) -> FetchedPlayByPlay: ...
     def get_skater_season_rows(self, season_id: str) -> FetchedSeasonRows: ...
     def get_goalie_season_rows(self, season_id: str) -> FetchedSeasonRows: ...
 
@@ -328,6 +348,12 @@ class PWHLLiveSource:
         data = strip_jsonp(text)
         return FetchedGameShifts(data=data, raw_bytes=raw_bytes, source_endpoint=url)
 
+    def get_play_by_play(self, game_id: int) -> FetchedPlayByPlay:
+        url = build_play_by_play_url(game_id)
+        text, raw_bytes = self._http.get_text_with_raw(url)
+        data = strip_jsonp(text)
+        return FetchedPlayByPlay(data=data, raw_bytes=raw_bytes, source_endpoint=url)
+
     def get_skater_season_rows(self, season_id: str) -> FetchedSeasonRows:
         url = build_skater_season_url(season_id)
         text, raw_bytes = self._http.get_text_with_raw(url)
@@ -379,6 +405,14 @@ class PWHLFixtureSource:
         data = json.loads(raw_bytes)
         return FetchedGameShifts(
             data=data, raw_bytes=raw_bytes, source_endpoint=build_gameshifts_url(game_id)
+        )
+
+    def get_play_by_play(self, game_id: int) -> FetchedPlayByPlay:
+        path = self._dir / f"pxpverbose_{game_id}.json"
+        raw_bytes = path.read_bytes()
+        data = json.loads(raw_bytes)
+        return FetchedPlayByPlay(
+            data=data, raw_bytes=raw_bytes, source_endpoint=build_play_by_play_url(game_id)
         )
 
     def get_skater_season_rows(self, season_id: str) -> FetchedSeasonRows:
@@ -792,6 +826,198 @@ def merge_shifts_into_game_document(
         "skater_toi_source_endpoint": source_endpoint if available else None,
         "skater_toi_raw_response_hash": raw_response_hash if available else None,
     }
+
+
+# --- Shot events (Phase 1, PWHL shot-event task, 2026-12-23) -------
+
+# Confirmed live across all 3 of Detroit's finished games this season
+# (docs/DATA-SOURCES.md 2.13): every goal is represented TWICE in
+# `pxpverbose` -- once as a `shot` event (quality 5 "Quality goal" or 6
+# "Non quality goal"), carrying the same shooter/location/time as any
+# other shot, and once more as a separate `goal` event carrying
+# scorer/assist/plus-minus detail. The `shot` event is NOT a duplicate
+# to discard -- it IS the shot attempt; the `goal` event is the
+# duplicate (an informational companion record, never counted as a
+# second attempt). This pipeline therefore builds every `ShotEvent`
+# from `shot`/`blocked_shot` events only, and reads `goal` events
+# SEPARATELY (see `extract_goal_scorer_checks`), purely for the
+# scorer-on-ice alignment check -- never for shot counting, to avoid
+# double-counting every goal.
+GOAL_QUALITY_CODES = {"5", "6"}
+
+# Confirmed live, same 3 games: quality values on a `shot` event are
+# ALWAYS one of "1" (Quality on net), "2" (Non quality on net), "5", or
+# "6" above -- never a code meaning "missed the net" (there is no such
+# code; the feed has no missed-shot event type at all, see module
+# docstring/docs/DATA-SOURCES.md 2.5/2.9.1/2.11.2 -- Corsi-style
+# "attempts" are a proxy here, excluding misses, same situation NHL's
+# own docs already flag for this feed's play-by-play generally).
+_SHOT_EVENT_TYPES = ("shot", "blocked_shot")
+
+
+def _int_or_none(value: Any) -> int | None:
+    if value is None or value == "":
+        return None
+    return int(value)
+
+
+def _shooter_relative_strength_state(
+    tracked_relative_state: str | None, *, shooter_is_tracked_team: bool
+) -> str:
+    """`tracked_relative_state` ("ev"/"pp"/"pk"/None) is always from the
+    TRACKED team's own perspective (metrics.deployment.StrengthSegment's
+    convention) -- flip it to the SHOOTER's own perspective, matching
+    NHL's `_strength_state` convention (sources/nhl.py): "pp" always
+    means the SHOOTER's team has the on-ice advantage, regardless of
+    which team that is. `None` (dead time, or no shift data at all for
+    this game) maps to "other", never a guess.
+    """
+    if tracked_relative_state is None:
+        return "other"
+    if tracked_relative_state == "ev":
+        return "ev"
+    if shooter_is_tracked_team:
+        return tracked_relative_state
+    return "pk" if tracked_relative_state == "pp" else "pp"
+
+
+def parse_play_by_play_shots(
+    fetched: FetchedPlayByPlay,
+    *,
+    game_id: int,
+    game_date: str,
+    tracked_team_id: str,
+    tracked_team_code: str,
+    opponent_team_code: str,
+    state_lookup: Callable[[int, int], str | None] | None,
+) -> list[ShotEvent]:
+    """Every shot attempt (save or goal, via `shot` events; block, via
+    `blocked_shot` events) in a finished game, for BOTH teams -- same
+    "fetch once regardless of which team ends up using it" shape as
+    the NHL side's `parse_play_by_play_shots` (sources/nhl.py).
+
+    **Orientation-free (Phase 1): `x_norm`/`y_norm`/`zone` are always
+    `None`** -- PWHL has no per-period attacking-direction field and no
+    reliable empirical derivation built yet (docs/DATA-SOURCES.md
+    2.12.3/2.13). `x`/`y` carry the real, unnormalized raw coordinates.
+
+    **Strength state is derived, not read from the feed** -- PWHL's
+    play-by-play carries no strength-state field at all (unlike NHL's
+    `situationCode`). `state_lookup(period, elapsed_seconds)` is a
+    plain callable the caller (ingest.py) builds from this game's own
+    already-ingested shift data via `metrics.deployment`'s
+    strength-state sweep (`all_strength_segments` +
+    `smooth_strength_segments`, the SAME smoothing already applied
+    everywhere else strength state is read on this site) -- kept as a
+    callable, not a direct `metrics` import, so this module has no
+    dependency on the metrics layer. `state_lookup=None` (no shift data
+    available for this game at all) makes every event's strength_state
+    "other", never a guess.
+
+    Team identity is resolved WITHOUT a separate teams-by-season call:
+    every event's own `team_id` is compared against `tracked_team_id`
+    (already known from this run's own team resolution) -- matches
+    `tracked_team_code`; anything else is `opponent_team_code` (a game
+    only ever has two teams in it). Avoids a second live call purely to
+    re-derive a mapping this run already has.
+    """
+    events = fetched.data["GC"]["Pxpverbose"]
+    shots: list[ShotEvent] = []
+
+    for ev in events:
+        event_type = ev.get("event")
+        if event_type not in _SHOT_EVENT_TYPES:
+            continue
+        try:
+            period = int(ev["period_id"])
+            elapsed_seconds = int(ev["s"])
+            shooter_team_id = str(ev["team_id"])
+            shooter_id = int(ev["player_id"])
+        except (KeyError, TypeError, ValueError):
+            print(
+                "[wingdex-pipeline] WARNING: skipping malformed PWHL pxpverbose "
+                f"{event_type!r} event for game {game_id} (missing/unparseable core "
+                f"field) -- row: {ev!r}"
+            )
+            continue
+
+        x, y = ev.get("x_location"), ev.get("y_location")
+        if x is None or y is None:
+            # Defensive only -- never observed missing on a real shot/block
+            # event during probing, but a shot we can't locate is worth
+            # skipping loudly-by-omission rather than guessing.
+            continue
+
+        shooter_is_tracked = shooter_team_id == str(tracked_team_id)
+        shooter_team_code = tracked_team_code if shooter_is_tracked else opponent_team_code
+
+        if event_type == "blocked_shot":
+            outcome = "block"
+            blocker_id = _int_or_none(ev.get("blocker_player_id"))
+        else:
+            quality = str(ev["quality"]) if ev.get("quality") is not None else None
+            outcome = "goal" if quality in GOAL_QUALITY_CODES else "save"
+            blocker_id = None
+
+        tracked_state = state_lookup(period, elapsed_seconds) if state_lookup is not None else None
+        strength_state = _shooter_relative_strength_state(
+            tracked_state, shooter_is_tracked_team=shooter_is_tracked
+        )
+
+        shots.append(
+            ShotEvent(
+                game_id=game_id,
+                game_date=game_date,
+                period=period,
+                time_in_period=ev.get("time_formatted") or ev.get("time") or "0:00",
+                shooter_id=shooter_id,
+                shooter_team=shooter_team_code,
+                goalie_id=_int_or_none(ev.get("goalie_id")),
+                blocker_id=blocker_id,
+                x=float(x),
+                y=float(y),
+                x_norm=None,
+                y_norm=None,
+                zone=None,
+                shot_type=ev.get("shot_type_description"),
+                outcome=outcome,
+                strength_state=strength_state,
+                shot_quality=ev.get("shot_quality_description"),
+            )
+        )
+    return shots
+
+
+@dataclass(frozen=True)
+class GoalScorerCheck:
+    """One goal's (period, elapsed_seconds, scorer_id) -- used only by
+    ingest.py's scorer-on-ice alignment check (docs/DATA-SOURCES.md
+    2.13), never for shot counting (see `GOAL_QUALITY_CODES`'s
+    docstring above on why `goal` events are never turned into
+    `ShotEvent`s themselves).
+    """
+
+    period: int
+    elapsed_seconds: int
+    scorer_id: int
+
+
+def extract_goal_scorer_checks(fetched: FetchedPlayByPlay) -> list[GoalScorerCheck]:
+    events = fetched.data["GC"]["Pxpverbose"]
+    checks: list[GoalScorerCheck] = []
+    for ev in events:
+        if ev.get("event") != "goal":
+            continue
+        try:
+            period = int(ev["period_id"])
+            elapsed_seconds = int(ev["s"])
+            scorer_id = int(ev["goal_player_id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        checks.append(
+            GoalScorerCheck(period=period, elapsed_seconds=elapsed_seconds, scorer_id=scorer_id)
+        )
+    return checks
 
 
 # Position codes observed in the league skater-stats endpoint that this

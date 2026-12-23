@@ -23,6 +23,7 @@
         "skater_game_level_hits_blocks": true,
         "goalie_game_level_toi": true,
         "shot_location": true,
+        "shot_events": true,
         "season_aggregate_toi": true,
         "rate_form": true,
         "style": true,
@@ -259,14 +260,16 @@
         "skater_game_level_giveaways_takeaways": false,
         "skater_game_level_hits_blocks": true,
         "goalie_game_level_toi": true,
-        "shot_location": true,
+        "shot_location": false,
+        "shot_events": true,
         "season_aggregate_toi": true,
         "rate_form": true,
         "style": true,
         "career": false,
         "deployment": true,
-        "line_effectiveness": false
+        "line_effectiveness": true
       },
+      "capabilities_comment": "shot_location corrected 2026-12-23 (PWHL Phase 1 shot-event task, docs/DATA-SOURCES.md 2.13) -- this was true as an unimplemented placeholder before this round (PWHL had zero shot-event data on disk at all, so the flag's value was never actually exercised). PWHL now has real shot events (shot_events below) but still no per-period attacking-direction derivation (2.12.3's finding stands: some games switch ends mid-third-period, some don't, and it isn't reliably detectable from period number alone) -- so every PWHL shot's x_norm/y_norm/zone are null, and shot_location stays false until that orientation work is actually built (see docs/METRICS.md's Shot-location zones section). shot_events (new 2026-12-23): per-game shot attempts (save/goal/block outcomes, strength state, shot-quality label) are real and ingested, independent of shot_location/zone derivation -- gates the orientation-free shot_summary (by strength state) on a player's page; true for NHL too (it already had shot events via shot_location) so both leagues share one evaluator, but NHL's site pages keep using the richer zone-based view, never this one, since shot_location wins when both are true. line_effectiveness enabled 2026-12-23 (Phase 2, same task) -- PWHL now has real shot events to attribute to forward trios; slot-zone metrics are omitted (null, not zero) on every PWHL trio entry since shot_location is still false -- see metrics/line_effectiveness.py's build_trio_entry zone_data_available param.",
       "window_games": 3,
       "window_games_note": "PWHL plays ~30 regular-season games over about 4.5 months (roughly 1.5/week) -- a 10-game NHL-style window would span closer to two months here, too long to read as 'recent form'. 3 games is roughly two weeks at this league's pace, the same 'about two weeks' intent as NHL's window_games=10, just recalibrated to this league's schedule density.",
       "deployment": {

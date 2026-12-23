@@ -1408,6 +1408,108 @@ than a hardcoded flip rule and will still carry real uncertainty for
 some games/periods — see the Phase 1 report for the scoping
 implication.
 
+### 2.13 Phase 1+2, 2026-12-23 — real shot-event ingestion, clock convention, and the goal/shot-duplication finding
+
+Built real `data/pwhl/det/shots/<gameId>.json` ingestion against
+`?feed=gc&tab=pxpverbose&game_id=<id>` (2.5 above) for all 3 real
+finished Detroit Clutch games on file this season (370, 373, 386,
+confirmed still current via a live schedule re-check before ingesting
+— no 4th game had been played). **Zero live calls spent on this
+section's own research/validation** (reused `.cache/pwhl-game{370,373,
+386}-pxp.json`, raw bytes already cached from the 2026-12-22 probe);
+**1 live call total** for the whole task (a schedule re-check,
+confirming the cache was still current) — the actual production
+ingestion ran against that same cached data via a one-off replay
+script, spending nothing further.
+
+**2.13.1 Clock convention: `pxpverbose`'s `s` field is ELAPSED seconds
+in the period, NOT countdown — a different convention than
+`gameshifts` (2.11.1, which is countdown).** Confirmed by cross-
+checking `time_formatted`/`time` (MM:SS) against `s` across many real
+events, e.g. `s: 390` for `time_formatted: "6:30"` = 6×60+30 = 390.
+`period_id` (a numeric string, e.g. `"1"`) is the reliable period field
+on every shot/blocked_shot/goal event — the plain `period` field's
+format varies ("1" on shot/blocked_shot events, "1st"/"3rd" on goal
+events) and should never be parsed as a number.
+
+**2.13.2 Every real goal appears TWICE — a `shot` event (the real
+attempt) and a separate, informational `goal` event (scorer/assists/
+plus-minus detail) — turning the `goal` event into a second shot would
+double-count.** A `shot` event's `quality` field is always one of "1"
+(Quality on net), "2" (Non quality on net), "5" (Quality goal), or "6"
+(Non quality goal) — confirmed **no quality code ever means "missed the
+net"**: the feed has no missed-shot event type at all (corroborates
+2.9.1/2.11.2), so every "attempt" count built from this feed (here and
+in `metrics/line_effectiveness.py`) is a Corsi-style proxy (on-net +
+blocked, never + missed) — labelled as such everywhere it's shown, same
+caveat NHL's own play-by-play already carries for this feed generally.
+A `blocked_shot` event's `quality` is "7" (Non quality blocked) or "8"
+(Quality blocked) and carries `blocker_player_id` separately.
+
+**2.13.3 Box score's `shots` field (not `shots_on`) is the correct
+cross-check for total shot attempts — a real, surprising quirk.**
+`shots_on` is gated to quality ∈ {"1", "5"} ("Quality" tier only) and
+systematically UNDERCOUNTS real attempts — confirmed by comparing
+per-player `shot` event counts from pxpverbose against both box-score
+fields across all 3 real games: `shots` matched exactly (e.g. 24 for
+one team, 19 for the other, zero discrepancy); `shots_on` did not. The
+opponent-side equivalent check is symmetric and equally exact: a
+team's own `shots` total matches the OPPONENT GOALIE's `shots_against`
+field exactly (33/19/29 vs. 33/19/29 across the 3 games), and goals
+similarly match `goals_against` exactly. **This is a pre-existing
+quirk of the feed, not something fixed in the already-shipped
+`SkaterGameStat.shots_on_goal` field** (out of scope to touch this
+round — that field's existing behavior is unchanged; this finding only
+affects the NEW shot-event validation in `ingest.py`, which checks
+against `shots`/`shots_against`/`goals_against`, never `shots_on`).
+Per-player blocked-shot reconciliation (pxpverbose `blocker_player_id`
+vs. box score `shots_blocked_by_player`) is exact: 0 mismatches across
+all 3 games (57 player-checks total).
+
+**2.13.4 Scorer-on-ice alignment: needs an INCLUSIVE shift-end bound.**
+Checking whether a goal's scorer was on ice (per already-ingested
+`gameshifts` intervals) at that goal's own elapsed second, using an
+exclusive end bound (`start <= s < end`) gave poor hit rates (2/9,
+3/5) — two real goals in game 373 were scored at the EXACT second a
+shift was recorded as ending, an independent-clock-rounding artifact
+between the pxp and gameshifts feeds, not a real "already on the
+bench" case. Switching to an inclusive bound (`start <= s <= end`)
+fixed both, raising hit rates to 9/9 (game 370) and 5/5 (game 373).
+Game 386 still shows 2/3 (67%) even with the fix — confirmed (by
+inspecting the raw cached `gameshifts` JSON directly, not a parsing
+bug) to be a genuine gap in the shift feed for one player (Casey
+Borgiel, player_id 347) around the moment of her goal: her real
+shift list has entries at `[332, 358]` and `[879, 909]` in that
+period, nothing near her goal's `s=495`. Root cause not pursued
+further (isolated to one player, one moment, one game).
+`ingest.py`'s `SCORER_ON_ICE_RELIABILITY_THRESHOLD = 0.5` was chosen
+specifically so this one diagnosed anomaly doesn't exclude an entire
+game's forward-trio attribution, while still catching a genuinely
+misaligned game — see that constant's own comment for the full
+reasoning; revisit once more real PWHL games exist to check it
+against.
+
+**2.13.5 Strength state is derived, not read from the feed** (PWHL's
+play-by-play carries no strength-state field at all, unlike NHL's
+`situationCode`) — reuses the same shift-overlap strength-state sweep
+already built for deployment/lines (`metrics/deployment.py`'s
+`all_strength_segments`/`smooth_strength_segments`/`state_at`, same
+smoothing, same `min_strength_segment_seconds` threshold), applied to
+each game's own already-ingested shift intervals. A game with no shift
+data on disk gets `strength_state="other"` for every shot — never a
+guess.
+
+**2.13.6 Orientation still not derived (Phase 3, this task, explicitly
+skipped) — x_norm/y_norm/zone are null for every PWHL shot.** 2.12.3's
+finding stands (no reliable per-period attacking-direction rule); this
+round's shots are stored with real, unnormalized `x`/`y` only. The
+stretch-goal orientation derivation described in 2.12.3's own
+conclusion was not attempted this round — Phases 1+2 (real shot
+ingestion + line effectiveness) were already full-sized on their own,
+and the task's own instructions were to attempt Phase 3 only if 1+2
+came in "clean and small," which they didn't (confirmed real,
+substantial findings/fixes above, not a trivial port).
+
 ---
 
 ## 3. Direct comparison: what each league actually gives us

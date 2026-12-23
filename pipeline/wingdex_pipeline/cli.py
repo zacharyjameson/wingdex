@@ -23,6 +23,7 @@ from wingdex_pipeline.contract_canary import run_live_canary, run_live_pwhl_cana
 from wingdex_pipeline.http import RateLimitedSession
 from wingdex_pipeline.ingest import (
     ingest_pwhl_team_games,
+    ingest_pwhl_team_shots,
     ingest_team_games,
     ingest_team_shifts,
     ingest_team_shots,
@@ -204,6 +205,30 @@ def run_pwhl(*, team: str, source_name: str, max_calls: int | None = None) -> in
             f"id(s) {ingest_result.shifts.unavailable_game_ids} -- those games' skaters show no "
             "TOI this run and will not be retried automatically (delete the file to force a "
             "refetch). This does NOT fail the run.",
+            file=sys.stderr,
+        )
+
+    print(
+        f"[wingdex-pipeline] ingesting shot events for finished PWHL {team} games "
+        "(1 extra call/new game)..."
+    )
+    shots_result = ingest_pwhl_team_shots(
+        source,
+        league="pwhl",
+        team_code=team,
+        team_id=ingest_result.team_id,
+        finished_game_ids=ingest_result.written_game_ids + ingest_result.skipped_game_ids,
+    )
+    print(
+        f"  wrote shots for {len(shots_result.written_game_ids)} new game(s), skipped "
+        f"{len(shots_result.skipped_game_ids)} already-ingested game(s)"
+    )
+    if shots_result.unreliable_line_attribution_game_ids:
+        print(
+            "[wingdex-pipeline] WARNING: scorer-on-ice alignment was below threshold for game "
+            f"id(s) {shots_result.unreliable_line_attribution_game_ids} -- those games' shots "
+            "are written (goal/shot/block totals validated against the box score) but excluded "
+            "from line-effectiveness trio attribution. This does NOT fail the run.",
             file=sys.stderr,
         )
 

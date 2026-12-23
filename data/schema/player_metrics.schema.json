@@ -31,6 +31,7 @@
     "headline_form",
     "streaks",
     "shot_zones",
+    "shot_summary",
     "deployment"
   ],
   "additionalProperties": false,
@@ -554,6 +555,78 @@
                 "null"
               ],
               "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "shot_summary": {
+      "description": "Orientation-free shot summary by strength state (ev/pp/pk/other) -- PWHL Phase 1, 2026-12-23, see metrics/shots.py's skater_shot_summary_by_strength/goalie_shot_summary_by_strength. Needs only real shot events (capabilities.shot_events), never zone/orientation data, so it's the one shots view that works for a league without shot_location (PWHL this round) -- see shot_zones above for the richer, zone-based view this sits alongside. Shape differs by role: a skater gets total_shots/by_strength (attempts/on_goal/goals/shooting_pct per strength state); a goalie gets total_shots_faced/by_strength (shots_faced/goals_against/save_pct per strength state). status is 'not_available_for_league' when capabilities.shot_events is False, 'no_shots_recorded' when it's True but no shots are on file yet for this team/player, or 'ok'. Computed for NHL too (bookkeeping only -- the site renders this for a league whose shot_location is false, never for NHL, which keeps using the richer shot_zones view).",
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "not_available_for_league",
+            "no_shots_recorded"
+          ]
+        },
+        "total_shots": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_shots_faced": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "by_strength": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "strength_state"
+            ],
+            "additionalProperties": true,
+            "properties": {
+              "strength_state": {
+                "type": "string",
+                "enum": ["ev", "pp", "pk", "other"]
+              },
+              "attempts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "on_goal": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "goals": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "shooting_pct": {
+                "type": ["number", "null"],
+                "minimum": 0,
+                "maximum": 1
+              },
+              "shots_faced": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "goals_against": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "save_pct": {
+                "type": ["number", "null"],
+                "minimum": 0,
+                "maximum": 1
+              }
             }
           }
         }

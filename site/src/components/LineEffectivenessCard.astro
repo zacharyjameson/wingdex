@@ -39,6 +39,11 @@ function pct(share: number | null): string {
 function per60(value: number | null): string {
   return value === null ? "—" : value.toFixed(1);
 }
+// Omitted entirely (not a dashed "no data" row) when this league has
+// no zone/orientation data at all (PWHL as of 2026-12-23) -- distinct
+// from an individual trio simply having zero slot shots, which would
+// still show a real "0.0".
+const showSlotRow = entry.slot_for_per_60 !== null || entry.slot_against_per_60 !== null;
 ---
 <section class="line-effectiveness-card card">
   <h3>
@@ -69,12 +74,14 @@ function per60(value: number | null): string {
         {per60(entry.shrunk_attempts_for_per_60)} / {per60(entry.shrunk_attempts_against_per_60)}
       </dd>
     </div>
-    <div>
-      <dt>{t.slot_label}</dt>
-      <dd>
-        {per60(entry.slot_for_per_60)} / {per60(entry.slot_against_per_60)}
-      </dd>
-    </div>
+    {showSlotRow && (
+      <div>
+        <dt>{t.slot_label}</dt>
+        <dd>
+          {per60(entry.slot_for_per_60)} / {per60(entry.slot_against_per_60)}
+        </dd>
+      </div>
+    )}
     <div>
       <dt>{t.goals_for_against_label}</dt>
       <dd>

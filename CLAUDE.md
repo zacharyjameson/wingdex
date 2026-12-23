@@ -296,20 +296,17 @@ npm test        # build + vitest + external-ref scan
   file (a real subset of the Lines card's own shift-only cut), always
   stated on the card. Fewer than two trios clearing the floor renders
   an honest "not enough shared ice time yet to rank lines this way"
-  state, never a forced ranking. **NHL only**: PWHL has **zero**
-  shot-event data on disk at all (`data/pwhl/det/` has no `shots/`
-  directory, confirmed by direct inspection at the start of this task
-  -- not the partial/proxy situation the original task spec assumed),
-  so `capabilities.line_effectiveness` is `false` for PWHL and the home
-  page shows the same honest "not available for this league yet" card
-  used elsewhere for PWHL gaps; building PWHL shot ingestion was
-  explicitly out of scope. Floors/prior-strength/style-threshold
-  constants live in `config/leagues.json`'s per-league
-  `line_effectiveness` block, marked PROPOSED (NHL:
-  `min_shared_toi_minutes` 20, `established_shared_toi_minutes` 60,
-  `shrinkage_k_minutes` 30, `style_threshold_attempts_per_60` 4.0; PWHL
-  gets a proportionally smaller block, explicitly marked DORMANT since
-  no code path reads it while the capability flag is false). No
+  state, never a forced ranking. **NHL only at the time this was
+  built** -- PWHL had **zero** shot-event data on disk at the time
+  (building it was explicitly out of scope for this task). **PWHL shot
+  events were built in a later task (2026-12-23, see the entry below)
+  and `capabilities.line_effectiveness` is now `true` for PWHL too.**
+  Floors/prior-strength/style-threshold constants live in `config/
+  leagues.json`'s per-league `line_effectiveness` block, marked
+  PROPOSED (NHL: `min_shared_toi_minutes` 20,
+  `established_shared_toi_minutes` 60, `shrinkage_k_minutes` 30,
+  `style_threshold_attempts_per_60` 4.0; PWHL gets a proportionally
+  smaller block, no longer dormant -- see the entry below). No
   adjustment for opponent strength, zone starts, or deployment context
   -- stated on the card's own `(i)` info icon, not just in this doc.
   `CURRENT_SCHEMA_VERSION` bumped 15 -> 16 (`team_summary.schema.json`
@@ -333,3 +330,65 @@ npm test        # build + vitest + external-ref scan
   touching the real `data/` dir; `all-live`/`wrong-*-schema-version`
   fixtures copied/patched from the real, recomputed data) per the
   established convention, not hand-edited.
+- PWHL shot events (Phase 1+2, 2026-12-23, `docs/DATA-SOURCES.md`
+  2.13): real per-game shot ingestion for PWHL, via a second live call
+  per finished game (`?feed=gc&tab=pxpverbose&game_id=<id>`,
+  `sources/pwhl.py`'s `parse_play_by_play_shots`, `ingest.py`'s
+  `ingest_pwhl_team_shots`) -- shot/blocked_shot events only, never
+  `goal` events (every real goal also appears as a `shot` event;
+  turning the `goal` event into a second one would double-count, see
+  2.13.2). Orientation-free by design: `x_norm`/`y_norm`/`zone` are
+  always `null` for PWHL (`ShotEvent` widened to allow this,
+  `GameShotsDocument` gained `scorer_on_ice_goals_checked`/
+  `_matched`/`line_attribution_reliable` provenance fields) -- PWHL
+  still has no per-period attacking-direction derivation (2.12.3's
+  finding stands). Validated against the real box score every game:
+  goals, opponent shots-on-goal (the box score's `shots` field, NOT
+  `shots_on` -- a real, surprising quirk confirmed exact across all 3
+  games, see 2.13.3), and per-player blocked shots all reconciled with
+  zero mismatches across the 3 real finished Clutch games on file
+  (370/373/386); a scorer-on-ice alignment check (did the goal scorer
+  actually show up on ice, per the already-ingested `gameshifts` data,
+  at the goal's real elapsed second -- using an INCLUSIVE shift-end
+  bound, required by real clock-rounding between the two feeds, see
+  2.13.4) hit 9/9, 5/5, and 2/3 -- the one shortfall isolated to a
+  real, diagnosed gap in one player's own shift data, not a parsing
+  bug; `ingest.py`'s `SCORER_ON_ICE_RELIABILITY_THRESHOLD = 0.5` keeps
+  that one anomaly from excluding its whole game's trio attribution.
+  New `config/leagues.json` capability `shot_events` (true, both
+  leagues) gates a new orientation-free `shot_summary` field
+  (`metrics/shots.py`'s `skater_shot_summary_by_strength`/
+  `goalie_shot_summary_by_strength`, by strength state -- attempts/on
+  goal/goals/shooting % for a skater, shots faced/goals against/save %
+  for a goalie) -- computed for NHL too (bookkeeping only) but only
+  RENDERED on the site for a league whose `shot_location` is false
+  (PWHL's `ShotSummarySection.astro`, shown instead of
+  `ShotZoneSection.astro`). `capabilities.shot_location` corrected from
+  an unimplemented placeholder `true` to its honest `false` for PWHL.
+  Phase 2 (line effectiveness): `capabilities.line_effectiveness`
+  flipped to `true` for PWHL, reusing the NHL code path unchanged --
+  `metrics/line_effectiveness.py` gained a `zone_data_available`
+  param/`_line_attribution_reliable` exclusion so a PWHL trio's
+  `slot_for`/`slot_against` (now nullable in both schema and TS types)
+  are `null`, never a false `0`, and the site hides that row entirely
+  (`LineEffectivenessCard.astro`'s `showSlotRow`) rather than showing
+  an empty dash. With only 3 real games, PWHL's real computed line
+  effectiveness still landed one trio in `established` and one in
+  `settling` (not forced into `early_read`/below-floor the way the
+  original task guessed it might) -- sanity-checked, not re-tuned, the
+  dormant PWHL floor block from the prior task. Phase 3 (per-period
+  orientation derivation) was explicitly NOT attempted -- Phases 1+2
+  were already full-sized with real findings/fixes, not the "clean and
+  small" precondition the task set for attempting the stretch goal.
+  `CURRENT_SCHEMA_VERSION` bumped 16 -> 17 (pure bookkeeping for
+  `career_baseline.schema.json`, `migrate_any_role_baseline_v16_to_v17`);
+  real NHL `data/nhl/` and PWHL `data/pwhl/` both recomputed end-to-end
+  against already-on-disk games/shifts/shots/peers (career baselines
+  bridged in place first via `migrate-career-baselines`) at zero live
+  calls beyond the one schedule re-check mentioned above. `site/
+  sample-data/` and `site/tests/fixtures/all-live/` regenerated from
+  real pipeline runs/real recomputed data (never hand-built from
+  scratch; `wrong-schema-version/nhl/players/8481523.json` hand-patched
+  with a minimal valid `shot_summary` block, since that fixture is
+  deliberately shape-complete-but-wrong-version by design, not meant to
+  be regenerated end-to-end).

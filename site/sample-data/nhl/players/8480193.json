@@ -1,5 +1,5 @@
 {
-  "schema_version": 16,
+  "schema_version": 17,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8480193,
@@ -87,7 +87,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T01:54:03+00:00",
+  "generated_at": "2026-12-23T12:44:07+00:00",
   "stats": [
     {
       "key": "save_pct",
@@ -254,6 +254,24 @@
       "shots_faced": null,
       "team_other_goalies_rate": null
     }
+  },
+  "shot_summary": {
+    "status": "ok",
+    "total_shots_faced": 4,
+    "by_strength": [
+      {
+        "strength_state": "ev",
+        "shots_faced": 3,
+        "goals_against": 1,
+        "save_pct": 0.6667
+      },
+      {
+        "strength_state": "pk",
+        "shots_faced": 1,
+        "goals_against": 0,
+        "save_pct": 1.0
+      }
+    ]
   },
   "deployment": {
     "status": "not_applicable",

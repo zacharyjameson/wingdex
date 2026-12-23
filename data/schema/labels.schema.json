@@ -16,6 +16,7 @@
     "last10_table",
     "info",
     "shot_zones",
+    "shot_summary",
     "deployment",
     "line_effectiveness"
   ],
@@ -296,6 +297,11 @@
           "minLength": 1,
           "description": "Added 2026-12-22 (shot-location zones): the first-encounter explanation of what a shot zone is, that a zone's percentage is a plain count (not a rank), and that net placement isn't in the public data this site uses."
         },
+        "shot_summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Added 2026-12-23 (PWHL Phase 1 shot-event task): the first-encounter explanation of the by-strength shots table shown instead of shot_zones for a league with real shot events but no zone/orientation data -- what 'attempts' means (a Corsi-style proxy, since this feed has no missed-shot event type) and that the percentages are plain counts, not ranks."
+        },
         "deployment": {
           "type": "string",
           "minLength": 1,
@@ -425,6 +431,72 @@
         "insight_not_available_text": {
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "shot_summary": {
+      "type": "object",
+      "description": "Added 2026-12-23 (PWHL Phase 1+2 shot-event task, see metrics/shots.py's skater_shot_summary_by_strength/goalie_shot_summary_by_strength): display text for the orientation-free shots-by-strength section shown instead of shot_zones for a league with capabilities.shot_events but not capabilities.shot_location (PWHL this round).",
+      "required": [
+        "skater_heading",
+        "goalie_heading",
+        "not_available_text",
+        "no_shots_recorded_text",
+        "strength_state_labels",
+        "table_columns"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "skater_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goalie_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "not_available_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "no_shots_recorded_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "strength_state_labels": {
+          "type": "object",
+          "required": ["ev", "pp", "pk", "other"],
+          "additionalProperties": false,
+          "properties": {
+            "ev": { "type": "string", "minLength": 1 },
+            "pp": { "type": "string", "minLength": 1 },
+            "pk": { "type": "string", "minLength": 1 },
+            "other": { "type": "string", "minLength": 1 }
+          }
+        },
+        "table_columns": {
+          "type": "object",
+          "required": [
+            "strength_state",
+            "attempts",
+            "on_goal",
+            "goals",
+            "shooting_pct",
+            "shots_faced",
+            "goals_against",
+            "save_pct"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "strength_state": { "type": "string", "minLength": 1 },
+            "attempts": { "type": "string", "minLength": 1 },
+            "on_goal": { "type": "string", "minLength": 1 },
+            "goals": { "type": "string", "minLength": 1 },
+            "shooting_pct": { "type": "string", "minLength": 1 },
+            "shots_faced": { "type": "string", "minLength": 1 },
+            "goals_against": { "type": "string", "minLength": 1 },
+            "save_pct": { "type": "string", "minLength": 1 }
+          }
         }
       }
     },

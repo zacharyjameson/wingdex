@@ -165,8 +165,13 @@ export interface TrioEffectivenessEntry {
   missed_against: number;
   blocked_for: number;
   blocked_against: number;
-  slot_for: number;
-  slot_against: number;
+  // Null (never a false zero) for a league with no zone/orientation
+  // data at all (PWHL as of 2026-12-23 -- capabilities.shot_location
+  // is false there even though capabilities.line_effectiveness is
+  // now true) -- see LineEffectivenessCard.astro, which hides this
+  // row entirely rather than showing an empty "— / —".
+  slot_for: number | null;
+  slot_against: number | null;
   slot_for_per_60: number | null;
   slot_against_per_60: number | null;
   goals_for: number;

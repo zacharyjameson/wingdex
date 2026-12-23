@@ -19,6 +19,9 @@ from wingdex_pipeline.metrics.line_effectiveness import (
     STYLE_GETTING_OUTSHOT,
     STYLE_SUPPRESSES_CHANCES,
     STYLE_TWO_WAY,
+    TeamBaseline,
+    TrioAggregate,
+    build_trio_entry,
     candidate_forward_trios,
     classify_style,
     compute_line_effectiveness,
@@ -82,6 +85,7 @@ def _write_fixture(
     forward_ids: tuple[int, ...],
     shift_windows: list[tuple[tuple[int, ...], int, int]],
     shots: list[dict],
+    line_attribution_reliable: bool = True,
 ) -> None:
     """One game (id=1, 2026-12-01) with two tracked defensemen (10, 11)
     on the ice the whole time and 5 opponents on the ice the whole
@@ -121,7 +125,7 @@ def _write_fixture(
     shots_path = shots_file_path("nhl", "DET", 1)
     shots_path.parent.mkdir(parents=True, exist_ok=True)
     with shots_path.open("w", encoding="utf-8") as f:
-        json.dump({"shots": shots}, f)
+        json.dump({"shots": shots, "line_attribution_reliable": line_attribution_reliable}, f)
 
 
 class TestClassifyStyle:
@@ -310,8 +314,130 @@ class TestComputeLineEffectivenessRanking:
         assert result["since_date"] == "2026-12-01"
         assert result["through_date"] == "2026-12-01"
 
-    def test_not_available_for_league_short_circuits_without_reading_disk(self) -> None:
+    def test_unreliable_line_attribution_game_is_excluded_from_qualifying_set(
+        self, tmp_data_dir: Path
+    ) -> None:
+        # PWHL Phase 1 (2026-12-23): a game whose shots file has
+        # line_attribution_reliable=False (scorer-on-ice alignment
+        # below ingest.py's threshold) has real shots and shifts on
+        # disk but must never be used for trio attribution -- the only
+        # game on file here is unreliable, so the qualifying set is
+        # empty, same honest "insufficient" result as having no shot
+        # data at all.
+        shots = [_shot(elapsed=e, shooter_team="DET", outcome="save") for e in (10, 30, 50)] + [
+            _shot(elapsed=e, shooter_team="OPP", outcome="save") for e in (310, 330, 350)
+        ]
+        _write_fixture(
+            tmp_data_dir,
+            forward_ids=(1, 2, 3, 4, 5, 6),
+            shift_windows=[((1, 2, 3), 0, 300), ((4, 5, 6), 300, 600)],
+            shots=shots,
+            line_attribution_reliable=False,
+        )
+        result = compute_line_effectiveness(
+            "nhl", "DET", min_strength_segment_seconds=0, config_override=SMALL_CONFIG
+        )
+        assert result["status"] == STATUS_INSUFFICIENT_SHARED_ICE_TIME
+        assert result["games_with_shift_and_shot_data"] == 0
+
+    def test_both_leagues_now_supported(self) -> None:
+        # PWHL flipped true 2026-12-23 (Phase 1+2, real shot events now
+        # ingested) -- was the known-false example here before that.
         from wingdex_pipeline.league_config import line_effectiveness_supported
 
         assert line_effectiveness_supported("nhl") is True
-        assert line_effectiveness_supported("pwhl") is False
+        assert line_effectiveness_supported("pwhl") is True
+
+    def test_not_available_for_league_short_circuits_without_reading_disk(self) -> None:
+        # Simulate an unsupported league via a monkeypatched capability
+        # check (no real league has this false now) -- the team_summary
+        # short-circuit must never touch shifts_dir/shots_dir/game docs
+        # for a team that doesn't even exist on disk.
+        from unittest.mock import patch
+
+        from wingdex_pipeline.metrics.team_summary import _line_effectiveness_field
+
+        with patch(
+            "wingdex_pipeline.metrics.team_summary.line_effectiveness_supported",
+            return_value=False,
+        ):
+            result = _line_effectiveness_field("nhl", "DOES_NOT_EXIST_ON_DISK")
+        assert result["status"] == "not_available_for_league"
+
+
+class TestBuildTrioEntryZoneOmission:
+    """PWHL Phase 1 (2026-12-23): a league with real shot events but no
+    zone/orientation data (shot_location capability false) must get
+    null slot_for/slot_against/slot_for_per_60/slot_against_per_60 --
+    never a false zero, since `aggregate_trio_across_games` simply
+    never increments these for a shot whose zone is None.
+    """
+
+    def _agg(self) -> TrioAggregate:
+        return TrioAggregate(
+            shared_ev_seconds=600,
+            games_together=2,
+            attempts_for=10,
+            attempts_against=8,
+            on_goal_for=6,
+            on_goal_against=5,
+            missed_for=0,
+            missed_against=0,
+            blocked_for=4,
+            blocked_against=3,
+            slot_for=0,
+            slot_against=0,
+            goals_for=1,
+            goals_against=0,
+        )
+
+    def _baseline(self) -> TeamBaseline:
+        return TeamBaseline(
+            ev_seconds=3600,
+            attempts_for=100,
+            attempts_against=100,
+            attempts_for_per_60=10.0,
+            attempts_against_per_60=10.0,
+            attempt_share=0.5,
+        )
+
+    def test_zone_fields_are_null_when_unavailable(self) -> None:
+        entry = build_trio_entry(
+            (1, 2, 3),
+            self._agg(),
+            baseline=self._baseline(),
+            display_by_player={},
+            config=SMALL_CONFIG,
+            zone_data_available=False,
+        )
+        assert entry["slot_for"] is None
+        assert entry["slot_against"] is None
+        assert entry["slot_for_per_60"] is None
+        assert entry["slot_against_per_60"] is None
+
+    def test_zone_fields_are_real_numbers_when_available(self) -> None:
+        entry = build_trio_entry(
+            (1, 2, 3),
+            self._agg(),
+            baseline=self._baseline(),
+            display_by_player={},
+            config=SMALL_CONFIG,
+            zone_data_available=True,
+        )
+        assert entry["slot_for"] == 0
+        assert entry["slot_against"] == 0
+        assert entry["slot_for_per_60"] == 0.0
+        assert entry["slot_against_per_60"] == 0.0
+
+    def test_default_is_zone_available_true(self) -> None:
+        # NHL callers don't pass zone_data_available explicitly --
+        # confirm the default keeps NHL's existing behavior unchanged.
+        entry = build_trio_entry(
+            (1, 2, 3),
+            self._agg(),
+            baseline=self._baseline(),
+            display_by_player={},
+            config=SMALL_CONFIG,
+        )
+        assert entry["slot_for"] == 0
+        assert entry["slot_for_per_60"] == 0.0

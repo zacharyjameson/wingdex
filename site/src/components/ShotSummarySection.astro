@@ -1,0 +1,146 @@
+---
+// Orientation-free shot-by-strength section for a player page (PWHL
+// Phase 1+2 shot-event task, 2026-12-23) -- the simpler counterpart to
+// ShotZoneSection.astro, shown ONLY for a league with real shot events
+// (capabilities.shot_events) but no zone/orientation data
+// (capabilities.shot_location is false -- PWHL this round). NHL keeps
+// using ShotZoneSection's richer zone/rink view instead; this section
+// is never rendered there (see PlayerPage.astro's own gating), even
+// though the pipeline computes this field for NHL too.
+//
+// The confidence badge reuses the player's own season sample-size
+// tier (player.confidence.season) -- the same signal the rest of the
+// page already uses for percentiles/style, not a separate per-shot
+// confidence calculation, since both are ultimately about "how many
+// games has this player actually played."
+import type { PlayerDoc, SkaterShotSummary, GoalieShotSummary } from "../types/player.js";
+import type { LabelsDoc } from "../types/labels.js";
+import InfoIcon from "./InfoIcon.astro";
+import { confidenceBadgeText } from "../lib/format/confidenceTier.js";
+import { formatPercent } from "../lib/format/percent.js";
+
+export interface Props {
+  player: PlayerDoc;
+  labels: LabelsDoc;
+}
+const { player, labels } = Astro.props;
+const t = labels.shot_summary;
+const ss = player.shot_summary;
+const heading = player.role === "skater" ? t.skater_heading : t.goalie_heading;
+const badgeText = confidenceBadgeText(
+  player.confidence.season.tier,
+  player.confidence.season.games_played,
+  labels,
+);
+
+function strengthLabel(state: "ev" | "pp" | "pk" | "other"): string {
+  return t.strength_state_labels[state];
+}
+---
+<section class="shot-summary-section card" aria-labelledby="shot-summary-heading">
+  <h2 id="shot-summary-heading" class="card-title">
+    {heading}
+    {badgeText && <span class="confidence-badge">{badgeText}</span>}
+    <InfoIcon id="shot-summary" text={labels.info.shot_summary} label="What's a shot attempt here?" />
+  </h2>
+
+  {ss.status === "not_available_for_league" && <p class="muted">{t.not_available_text}</p>}
+  {ss.status === "no_shots_recorded" && <p class="muted">{t.no_shots_recorded_text}</p>}
+
+  {
+    ss.status === "ok" && player.role === "skater" && (
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" class="left">{t.table_columns.strength_state}</th>
+              <th scope="col">{t.table_columns.attempts}</th>
+              <th scope="col">{t.table_columns.on_goal}</th>
+              <th scope="col">{t.table_columns.goals}</th>
+              <th scope="col">{t.table_columns.shooting_pct}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(ss as SkaterShotSummary).by_strength.map((row) => (
+              <tr>
+                <td class="left">{strengthLabel(row.strength_state)}</td>
+                <td>{row.attempts}</td>
+                <td>{row.on_goal}</td>
+                <td>{row.goals}</td>
+                <td>{row.shooting_pct === null ? "—" : formatPercent(row.shooting_pct)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
+  {
+    ss.status === "ok" && player.role === "goalie" && (
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" class="left">{t.table_columns.strength_state}</th>
+              <th scope="col">{t.table_columns.shots_faced}</th>
+              <th scope="col">{t.table_columns.goals_against}</th>
+              <th scope="col">{t.table_columns.save_pct}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(ss as GoalieShotSummary).by_strength.map((row) => (
+              <tr>
+                <td class="left">{strengthLabel(row.strength_state)}</td>
+                <td>{row.shots_faced}</td>
+                <td>{row.goals_against}</td>
+                <td>{row.save_pct === null ? "—" : formatPercent(row.save_pct)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+</section>
+
+<style>
+  .shot-summary-section {
+    margin-top: var(--space-4);
+  }
+  .shot-summary-section h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .confidence-badge {
+    font-size: var(--font-size-xs);
+    font-weight: 400;
+    color: var(--color-text-muted);
+    background: var(--color-chip-bg);
+    border-radius: 999px;
+    padding: 0.1em 0.6em;
+  }
+  .muted {
+    color: var(--color-text-muted);
+  }
+  .table-scroll {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-sm);
+  }
+  th,
+  td {
+    padding: var(--space-1) var(--space-2);
+    text-align: right;
+    border-bottom: 1px solid var(--color-border);
+  }
+  th.left,
+  td.left {
+    text-align: left;
+  }
+</style>

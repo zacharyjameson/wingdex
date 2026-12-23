@@ -13,6 +13,13 @@ export interface LeagueCapabilities {
   skater_game_level_hits_blocks: boolean;
   goalie_game_level_toi: boolean;
   shot_location: boolean;
+  // New 2026-12-23 (PWHL Phase 1 shot-event task): real per-game shot
+  // events, independent of shot_location (zone/orientation
+  // derivation) -- true for both leagues now. The site uses this
+  // (alongside shot_location being false) to decide whether to render
+  // ShotSummarySection.astro, the simpler by-strength table, instead
+  // of ShotZoneSection.astro's richer zone/rink view.
+  shot_events: boolean;
   season_aggregate_toi: boolean;
   // Split from one combined `advanced_metrics` flag (Phase C, PWHL
   // gameshifts): rate_form/style depend only on per-60 (ice-time-

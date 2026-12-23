@@ -159,12 +159,14 @@ def line_effectiveness_supported(league: str) -> bool:
     """Whether forward-trio effectiveness ranking (most/least effective
     line of the season) is available for this league
     (`config/leagues.json`'s `capabilities.line_effectiveness`) -- True
-    for NHL; False for PWHL, which has no shot-event data on disk at
-    all (`data/pwhl/det/` has no `shots/` directory -- PWHL shot
-    ingestion was never built, see docs/METRICS.md's shot-location
-    section, and "PWHL shot charts" is explicitly out of scope for the
-    task this feature was built under). See
-    `metrics/line_effectiveness.py`.
+    for both NHL and PWHL as of 2026-12-23 (PWHL Phase 1+2 shot-event
+    task): PWHL now has real shot events ingested (`capabilities.
+    shot_events`), so its forward trios can be attributed shot
+    attempts the same way NHL's are. PWHL still has no zone/orientation
+    derivation though (`capabilities.shot_location` is false there),
+    so every PWHL trio's slot_for/slot_against metrics are omitted
+    (null, never zero) -- see `metrics/line_effectiveness.py`'s
+    `zone_data_available` param.
     """
     return bool(capabilities(league)["line_effectiveness"])
 

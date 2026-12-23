@@ -331,6 +331,24 @@ def _bridge_15_to_16(doc: dict[str, Any]) -> dict[str, Any]:
     return migrate_any_role_baseline_v15_to_v16(doc)
 
 
+def migrate_any_role_baseline_v16_to_v17(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 16 -> 17 (PWHL shot events, Phase 1+2, 2026-12-23):
+    `ShotEvent`/`GameShotsDocument` gained new fields (nullable
+    x_norm/y_norm/zone, `shot_quality`, scorer-on-ice provenance) and
+    `player_metrics.schema.json` gained a required top-level
+    `shot_summary` field -- see schema_version.py's own note on this
+    bump. Doesn't touch `career_baseline.schema.json` -- a career
+    baseline carries no shot-event or shot-summary data of any kind.
+    Pure bookkeeping, identical for both roles, same situation every
+    earlier pure-bookkeeping bump was in.
+    """
+    return {**doc, "schema_version": 17}
+
+
+def _bridge_16_to_17(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v16_to_v17(doc)
+
+
 # One entry per known, bridgeable (version N) -> (version N+1) step, each
 # independently tested -- see module docstring. Ordered oldest-first for
 # readability; `migrate_career_baseline_file` looks these up by key, not
@@ -348,6 +366,7 @@ BRIDGES: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     13: _bridge_13_to_14,
     14: _bridge_14_to_15,
     15: _bridge_15_to_16,
+    16: _bridge_16_to_17,
 }
 
 

@@ -35,9 +35,15 @@ import requests
 
 from wingdex_pipeline.completeness import check_game_toi_plausibility, check_schedule_completeness
 from wingdex_pipeline.io_paths import game_file_path, goalie_peers_path, shifts_file_path, shots_file_path
-from wingdex_pipeline.league_config import shot_zones_config
-from wingdex_pipeline.metrics.deployment import RECONCILIATION_TOLERANCE_SECONDS
-from wingdex_pipeline.models import GameShiftsDocument, GameShotsDocument
+from wingdex_pipeline.league_config import min_strength_segment_seconds, shot_zones_config
+from wingdex_pipeline.metrics.deployment import (
+    RECONCILIATION_TOLERANCE_SECONDS,
+    all_strength_segments,
+    smooth_strength_segments,
+    state_at,
+)
+from wingdex_pipeline.metrics.lines import shift_interval_from_dict
+from wingdex_pipeline.models import GameShiftsDocument, GameShotsDocument, ShiftInterval, ShotEvent
 from wingdex_pipeline.peers import now_iso
 from wingdex_pipeline.schema_validate import validate_document
 from wingdex_pipeline.sources.nhl import (
@@ -52,6 +58,7 @@ from wingdex_pipeline.sources.nhl import (
 )
 from wingdex_pipeline.sources.pwhl import (
     PWHLSource,
+    extract_goal_scorer_checks,
     list_finished_game_ids,
     merge_shifts_into_game_document,
     parse_game_shift_intervals,
@@ -61,6 +68,7 @@ from wingdex_pipeline.sources.pwhl import (
     team_code_by_id,
 )
 from wingdex_pipeline.sources.pwhl import latest_regular_season as pwhl_latest_regular_season
+from wingdex_pipeline.sources.pwhl import parse_play_by_play_shots as parse_pwhl_play_by_play_shots
 
 
 def known_goalie_ids_for_team(league: str, season: str, team_code: str) -> set[int]:
@@ -593,6 +601,244 @@ def enrich_pwhl_games_with_shifts(
         fetched_game_ids=fetched,
         unavailable_game_ids=unavailable,
         already_done_game_ids=already_done,
+    )
+
+
+# --- PWHL shot events (Phase 1, PWHL shot-event task, 2026-12-23) ---
+
+# Below this fraction of a game's real goals confirmed on-ice (per the
+# already-ingested shift intervals, at the goal's own elapsed second),
+# that game's shots are still written (goal/shot/block totals are
+# independently validated against the box score, see
+# `_print_pwhl_shot_validation` -- they don't depend on shift
+# alignment at all) but excluded from `metrics/line_effectiveness.py`'s
+# trio-attribution qualifying set (`GameShotsDocument.
+# line_attribution_reliable=False`) -- "unavailable for line stats,"
+# per this feature's own task. PROPOSED, not owner-locked against real
+# data: checked against the only 3 real finished Clutch games on file
+# this season (docs/DATA-SOURCES.md 2.13) -- 2 of 3 games hit 100%
+# (9/9, 5/5 real goals confirmed on-ice); the third hit 2/3 (67%,one
+# real goal landed in a genuine gap between two of that scorer's own
+# recorded shifts, root cause not pursued further -- a gameshifts feed
+# gap for that one player around that one moment, not a parsing bug,
+# confirmed by inspecting the raw shift list directly). 0.5 was chosen
+# to keep that one isolated, already-diagnosed gap from excluding an
+# entire game's trio attribution over a single anomalous event, while
+# still catching a genuinely broken/misaligned game (most goals
+# missing) -- revisit once more real PWHL games exist to check this
+# against.
+SCORER_ON_ICE_RELIABILITY_THRESHOLD = 0.5
+
+
+def _scorer_on_ice(
+    shifts: list[ShiftInterval], *, player_id: int, period: int, elapsed_seconds: int
+) -> bool:
+    """Was `player_id` on the ice (per already-ingested shift intervals)
+    at this exact (period, elapsed_seconds) moment? Inclusive of a
+    shift's own `end_seconds` -- confirmed necessary against real data
+    (docs/DATA-SOURCES.md 2.13): two of the three real scorer-on-ice
+    misses found during validation were a goal recorded at the EXACT
+    second a shift was recorded as ending (an independent-clock
+    rounding artifact between the two feeds' own timestamps, not a
+    real "she was already on the bench" case) -- an exclusive end bound
+    misses both; an inclusive one catches both correctly.
+    """
+    return any(
+        s.player_id == player_id
+        and s.period == period
+        and s.start_seconds <= elapsed_seconds <= s.end_seconds
+        for s in shifts
+    )
+
+
+def _print_pwhl_shot_validation(
+    *, game_id: int, game_doc: dict, shots: list[ShotEvent], hit_rate: tuple[int, int]
+) -> None:
+    """Prints the real reconciliation numbers this task asked for --
+    see docs/DATA-SOURCES.md 2.13 for the full derivation of WHY these
+    particular comparisons (not the box score's own `shots_on` field,
+    which turned out to be a quality-tier-gated subset, not real total
+    shots-on-goal -- confirmed against real per-player data) are the
+    correct ones. Soft/non-blocking (print only) -- same posture as
+    `completeness.py`'s other PWHL-specific checks, not a hard
+    fail-closed gate, since this is the first live rollout of a brand
+    new check.
+    """
+    team_code = game_doc["team"]
+    tracked_goals = sum(1 for s in shots if s.outcome == "goal" and s.shooter_team == team_code)
+    box_goals = sum(sk["goals"] for sk in game_doc["skaters"])
+    opponent_goals_from_shots = sum(1 for s in shots if s.outcome == "goal" and s.shooter_team != team_code)
+    opponent_on_net_from_shots = sum(
+        1 for s in shots if s.outcome in ("goal", "save") and s.shooter_team != team_code
+    )
+    box_goalie_rows = game_doc["goalies"]
+    box_goals_against = sum(g["goals_against"] for g in box_goalie_rows)
+    box_shots_against = sum(g["shots_against"] for g in box_goalie_rows)
+
+    block_mismatches = 0
+    blocks_by_blocker: dict[int, int] = {}
+    for s in shots:
+        if s.outcome == "block" and s.blocker_id is not None:
+            blocks_by_blocker[s.blocker_id] = blocks_by_blocker.get(s.blocker_id, 0) + 1
+    for sk in game_doc["skaters"]:
+        if blocks_by_blocker.get(sk["player_id"], 0) != sk["blocked_shots"]:
+            block_mismatches += 1
+
+    matched, checked = hit_rate
+    print(
+        f"  game {game_id}: goals {team_code}={tracked_goals} (box={box_goals}), "
+        f"opponent={opponent_goals_from_shots} (box goals_against={box_goals_against}); "
+        f"opponent shots-on-goal={opponent_on_net_from_shots} (box shots_against={box_shots_against}); "
+        f"blocked-shot-per-player mismatches={block_mismatches}/{len(game_doc['skaters'])}; "
+        f"scorer-on-ice hit rate={matched}/{checked}"
+    )
+    if tracked_goals != box_goals or opponent_goals_from_shots != box_goals_against:
+        print(
+            f"[wingdex-pipeline] WARNING: game {game_id} goal count mismatch vs box score -- "
+            "see numbers above."
+        )
+    if opponent_on_net_from_shots != box_shots_against:
+        print(
+            f"[wingdex-pipeline] WARNING: game {game_id} opponent shots-on-goal mismatch vs box "
+            "score goalie shots_against -- see numbers above."
+        )
+    if block_mismatches:
+        print(
+            f"[wingdex-pipeline] WARNING: game {game_id} has {block_mismatches} player(s) whose "
+            "blocked-shot count from play-by-play doesn't match their own box score total."
+        )
+
+
+@dataclass(frozen=True)
+class PWHLShotsIngestResult:
+    written_game_ids: list[int]
+    skipped_game_ids: list[int]
+    unreliable_line_attribution_game_ids: list[int]
+
+
+def ingest_pwhl_team_shots(
+    source: PWHLSource, *, league: str, team_code: str, team_id: str, finished_game_ids: list[int]
+) -> PWHLShotsIngestResult:
+    """One extra `pxpverbose` call per finished game not already written
+    to `data/<league>/<team>/shots/<id>.json` -- PWHL counterpart of
+    `ingest_team_shots` (NHL). `finished_game_ids` is passed in by the
+    caller (every id `ingest_pwhl_team_games` already knows about, new
+    or previously-ingested) rather than re-derived from a fresh
+    schedule/season/team-id lookup, so this costs exactly the nightly
+    budget docs/METRICS.md promises -- +1 call per NEW finished game,
+    never +3 more to re-resolve a season/team/schedule this run's own
+    `ingest_pwhl_team_games` call already resolved.
+
+    Strength state (ev/pp/pk/other) is derived from this game's own
+    already-ingested shift intervals (if any -- a game whose shifts
+    aren't on disk yet gets `strength_state="other"` for every shot,
+    never guessed) via the same `metrics.deployment` sweep/smoothing
+    `metrics/lines.py` and `metrics/deployment.py` already use
+    elsewhere -- see `sources.pwhl.parse_play_by_play_shots`'s
+    `state_lookup` callable.
+
+    See `_print_pwhl_shot_validation`/`SCORER_ON_ICE_RELIABILITY_THRESHOLD`
+    for the real validation this performs and reports for every new
+    game (goals, opponent shots-on-goal, per-player blocked-shot
+    reconciliation, and the scorer-on-ice alignment check).
+    """
+    written: list[int] = []
+    skipped: list[int] = []
+    unreliable: list[int] = []
+    segment_seconds = min_strength_segment_seconds(league)
+
+    for game_id in finished_game_ids:
+        path = shots_file_path(league, team_code, game_id)
+        if path.exists():
+            skipped.append(game_id)
+            continue
+
+        game_doc_path = game_file_path(league, team_code, game_id)
+        if not game_doc_path.exists():
+            # Base document not ingested yet this run -- nothing to
+            # validate/attribute against. Skip, retry on a later run.
+            continue
+        with game_doc_path.open("r", encoding="utf-8") as f:
+            game_doc = json.load(f)
+
+        shifts_path = shifts_file_path(league, team_code, game_id)
+        shifts: list[ShiftInterval] = []
+        segments = None
+        if shifts_path.exists():
+            with shifts_path.open("r", encoding="utf-8") as f:
+                shift_dicts = json.load(f)["shifts"]
+            shifts = [shift_interval_from_dict(s) for s in shift_dicts]
+            segments = smooth_strength_segments(
+                all_strength_segments(shifts), min_segment_seconds=segment_seconds
+            )
+
+        def _state_lookup(period: int, elapsed_seconds: int, _segments=segments) -> str | None:
+            if _segments is None:
+                return None
+            return state_at(_segments, period=period, elapsed_seconds=elapsed_seconds)
+
+        fetched = source.get_play_by_play(game_id)
+        shots = parse_pwhl_play_by_play_shots(
+            fetched,
+            game_id=game_id,
+            game_date=game_doc["game_date"],
+            tracked_team_id=team_id,
+            tracked_team_code=team_code,
+            opponent_team_code=game_doc["opponent"],
+            state_lookup=_state_lookup if segments is not None else None,
+        )
+
+        goal_checks = extract_goal_scorer_checks(fetched)
+        if shifts:
+            checked = len(goal_checks)
+            matched = sum(
+                1
+                for g in goal_checks
+                if _scorer_on_ice(
+                    shifts, player_id=g.scorer_id, period=g.period, elapsed_seconds=g.elapsed_seconds
+                )
+            )
+        else:
+            checked = 0
+            matched = 0
+        reliable = checked == 0 or (matched / checked) >= SCORER_ON_ICE_RELIABILITY_THRESHOLD
+        if not reliable:
+            unreliable.append(game_id)
+            print(
+                f"[wingdex-pipeline] WARNING: game {game_id} scorer-on-ice hit rate "
+                f"{matched}/{checked} is below the {SCORER_ON_ICE_RELIABILITY_THRESHOLD:.0%} "
+                "reliability threshold -- writing this game's shots (goal/shot/block totals "
+                "are independently validated against the box score) but excluding it from "
+                "line-effectiveness trio attribution."
+            )
+
+        _print_pwhl_shot_validation(
+            game_id=game_id, game_doc=game_doc, shots=shots, hit_rate=(matched, checked)
+        )
+
+        document = GameShotsDocument(
+            league=league,
+            game_id=game_id,
+            team=team_code,
+            source_endpoint=fetched.source_endpoint,
+            fetched_at=now_iso(),
+            raw_response_hash=hashlib.sha256(fetched.raw_bytes).hexdigest(),
+            scorer_on_ice_goals_checked=checked,
+            scorer_on_ice_goals_matched=matched,
+            line_attribution_reliable=reliable,
+            shots=shots,
+        )
+        document_dict = document.to_dict()
+        validate_document(document_dict, "shots.schema.json")
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8") as f:
+            json.dump(document_dict, f, indent=2)
+            f.write("\n")
+        written.append(game_id)
+
+    return PWHLShotsIngestResult(
+        written_game_ids=written, skipped_game_ids=skipped, unreliable_line_attribution_game_ids=unreliable
     )
 
 

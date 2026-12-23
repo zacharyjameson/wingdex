@@ -284,8 +284,51 @@ bump above), so no migration is needed for it; this is pure
 schema_version bookkeeping for `career_baseline.schema.json`, which
 carries none of these fields -- same situation every bump above was in
 (see `migrations.py`'s `migrate_any_role_baseline_v15_to_v16`).
+
+Bumped again (PWHL shot events, Phase 1+2, 2026-12-23 -- see
+`sources/pwhl.py`'s `parse_play_by_play_shots`/`get_play_by_play`,
+`ingest.py`'s `ingest_pwhl_team_shots`, `metrics/shots.py`'s new
+`skater_shot_summary_by_strength`/`goalie_shot_summary_by_strength`,
+and docs/DATA-SOURCES.md 2.13). PWHL now has real per-game shot events
+(play-by-play `shot`/`blocked_shot`, NOT `goal` -- every goal also
+appears as a `shot`, and counting both would double-count), so
+`ShotEvent.x_norm`/`y_norm`/`zone` widen from always-non-null to
+nullable (null for PWHL, since there is still no per-period attacking-
+direction derivation -- 2.12.3's finding stands), and `ShotEvent` gains
+a new optional `shot_quality` field (the feed's own "Quality on net"/
+"Non quality blocked"/etc. label, NHL's shots leave it null).
+`GameShotsDocument` gains three new required fields --
+`scorer_on_ice_goals_checked`/`scorer_on_ice_goals_matched` (the
+scorer-on-ice alignment check against this game's own shift data) and
+`line_attribution_reliable` (false when that check falls below
+`ingest.py`'s `SCORER_ON_ICE_RELIABILITY_THRESHOLD`, excluding the game
+from line-effectiveness trio attribution specifically -- its shots are
+still written and still back the simpler per-player shot_summary
+below) -- always `0`/`0`/`True` for NHL (whose strength tagging comes
+from `situationCode` independently, never needing this check).
+`player_metrics.schema.json` gains a new required top-level
+`shot_summary` field (shots-by-strength-state, no zone/orientation
+needed -- works for any league with `capabilities.shot_events`,
+rendered on the site only where `shot_location` is false). `config/
+leagues.json` gains `capabilities.shot_events` (true, both leagues),
+corrects PWHL's `capabilities.shot_location` from an unimplemented
+placeholder `true` to its honest `false`, and flips PWHL's
+`capabilities.line_effectiveness` to `true` (real shot events now
+exist to attribute to forward trios) -- `team_summary.schema.json`'s
+existing `line_effectiveness` trio entries gain nullable
+`slot_for`/`slot_against` (joining the already-nullable
+`slot_for_per_60`/`slot_against_per_60`) so a league without zone data
+gets `null` there, never a false `0` (see `metrics/line_effectiveness.
+py`'s `zone_data_available` param). Shots files are written once and
+never auto-rewritten (same precedent as shifts -- a bad one's fix is
+"delete and rerun," not a migration); every other touched document
+(`player_metrics`, `team_summary`) is fully rewritten every run, so no
+migration is needed for those. Pure schema_version bookkeeping for
+`career_baseline.schema.json`, which carries none of these fields --
+same situation every bump above was in (see `migrations.py`'s
+`migrate_any_role_baseline_v16_to_v17`).
 """
 
 from __future__ import annotations
 
-CURRENT_SCHEMA_VERSION = 16
+CURRENT_SCHEMA_VERSION = 17

@@ -28,6 +28,7 @@ export interface InfoText {
   streak: string;
   confidence_tier: string;
   shot_zones: string;
+  shot_summary: string;
   deployment: string;
   line_effectiveness: string;
 }
@@ -98,6 +99,35 @@ export interface ShotZonesLabels {
   insight_ok_template: string;
   insight_too_few_text: string;
   insight_not_available_text: string;
+}
+
+// Orientation-free shot-by-strength table (PWHL Phase 1, 2026-12-23) --
+// the simpler counterpart to ShotZonesLabels above, shown instead of
+// it for a league with capabilities.shot_events but not
+// capabilities.shot_location (PWHL this round). strength_state_labels
+// keys exactly match types/player.ts's StrengthState ("ev"/"pp"/"pk"/
+// "other").
+export interface ShotSummaryLabels {
+  skater_heading: string;
+  goalie_heading: string;
+  not_available_text: string;
+  no_shots_recorded_text: string;
+  strength_state_labels: {
+    ev: string;
+    pp: string;
+    pk: string;
+    other: string;
+  };
+  table_columns: {
+    strength_state: string;
+    attempts: string;
+    on_goal: string;
+    goals: string;
+    shooting_pct: string;
+    shots_faced: string;
+    goals_against: string;
+    save_pct: string;
+  };
 }
 
 // Phase 3 (linemates/lines, 2026-12-22). Shared by the player page's
@@ -174,6 +204,7 @@ export interface LabelsDoc {
   sample_data_banner: SampleDataBannerText;
   last10_table: Last10TableLabels;
   shot_zones: ShotZonesLabels;
+  shot_summary: ShotSummaryLabels;
   deployment: DeploymentLabels;
   line_effectiveness: LineEffectivenessLabels;
   headline: {

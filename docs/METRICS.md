@@ -1179,18 +1179,52 @@ a corner this project cut.
   isn't data this project has. Below any threshold, the honest read is
   "not enough shots yet to call a weak zone," never a guessed one.
 
-- **PWHL: not built yet.** `capabilities.shot_location` is `true` for
-  both leagues in config (a placeholder from an earlier phase), but
-  PWHL's play-by-play has its own coordinate-orientation problem --
-  no explicit per-period attacking-direction field exists the way
-  NHL's `homeTeamDefendingSide` does, and an empirical check across
-  every real finished Clutch game this season found the two periods
-  don't reliably alternate direction the way the standard hockey
-  convention would predict (`docs/DATA-SOURCES.md` 2.12.3). Until that
-  per-period orientation logic is built, a PWHL player's page honestly
-  shows "no shot-location data on file yet for this player this
-  season" rather than a silently empty section or (worse) a zone map
-  built on a wrong assumption about which way a team was shooting.
+- **PWHL: has real shot events now (2026-12-23), but still no zones.**
+  `capabilities.shot_location` is corrected to `false` for PWHL as of
+  this round (it was `true` as an unimplemented placeholder before --
+  PWHL had zero shot-event data on disk at all until this task).
+  PWHL's play-by-play has its own coordinate-orientation problem -- no
+  explicit per-period attacking-direction field exists the way NHL's
+  `homeTeamDefendingSide` does, and an empirical check across every
+  real finished Clutch game this season found the two periods don't
+  reliably alternate direction the way the standard hockey convention
+  would predict (`docs/DATA-SOURCES.md` 2.12.3). Until that per-period
+  orientation logic is built, a PWHL player's page shows the honest
+  "Shot-location data isn't available for this league yet" text in
+  this section -- but, new this round, a real **"Shot summary"**
+  section just below it (see next section) with real PWHL shot data,
+  broken out by strength state instead of by zone.
+
+## Shot summary (by strength state, PWHL Phase 1, 2026-12-23)
+
+The orientation-free counterpart to shot-location zones above, shown
+**instead of** that section's real content for a league with real shot
+events (`capabilities.shot_events`) but no zone/orientation data
+(`capabilities.shot_location` is `false` -- PWHL right now). Built from
+the same real per-game shot events (`metrics/shots.py`'s
+`skater_shot_summary_by_strength`/`goalie_shot_summary_by_strength`),
+just grouped by strength state (even strength / power play / penalty
+kill / other) instead of by ice location -- no coordinate normalization
+needed at all, so it works even though PWHL's orientation problem
+(above) isn't solved.
+
+- **Attempts are a Corsi-style proxy, not every shot actually taken.**
+  PWHL's play-by-play has no "missed the net" event type at all
+  (confirmed, `docs/DATA-SOURCES.md` 2.13.2) -- "attempts" here means
+  on-net (save or goal) plus blocked, same situation NHL's own feed is
+  already flagged for elsewhere on this site. "On goal" is attempts
+  minus blocks; shooting %/save % are plain counts, exactly the same
+  convention the zone-based view already uses (no rank, no shrinkage).
+- **PWHL's shot events are ingested once per finished game** (one extra
+  live call to `?feed=gc&tab=pxpverbose&game_id=<id>`, `ingest.py`'s
+  `ingest_pwhl_team_shots`) and validated against that game's own box
+  score (goals, opponent shots-on-goal, per-player blocked shots) --
+  see `docs/DATA-SOURCES.md` 2.13.3 for the real, surprising finding
+  that the box score's `shots` field, not `shots_on`, is the correct
+  thing to check attempts against.
+- **Also computed for NHL** (bookkeeping only) -- NHL's player pages
+  never render this section, since the richer zone-based view above
+  already covers everything it would show and more.
 
 ## Deployment / linemates (Phase 3, 2026-12-22)
 
@@ -1394,26 +1428,38 @@ roster, never penalized for a quiet box score
   way the style-archetype thresholds elsewhere on this site were.
 
 - **Coverage: only games with BOTH shift data and shot-event data on
-  file.** This feature needs more than the Lines card does -- a game
-  without shot events can't contribute an attempt count even if it has
-  full shift data. The home page always states the real cut: "based on
-  N of M games with both shift and shot data, `<since date>` to
+  file, AND (PWHL only, see below) a reliable scorer-on-ice check.**
+  This feature needs more than the Lines card does -- a game without
+  shot events can't contribute an attempt count even if it has full
+  shift data. The home page always states the real cut: "based on N
+  of M games with both shift and shot data, `<since date>` to
   `<through date>`." For the NHL, this is a *subset* of the games the
   Lines card itself can use (which only needs shift data), so this
   feature's own "N of M" can legitimately be smaller than the Lines
   card's.
 
-- **NHL only -- PWHL has no shot-event data on disk at all.** This is
-  not a "proxy" situation (the original plan for this feature assumed
-  PWHL might have partial shot data, missing only the "missed shot"
-  outcome) -- PWHL has **zero** shot-event ingestion built
-  (`data/pwhl/det/` has no `shots/` directory at any point in this
-  repo's history), and building it was explicitly out of scope for the
-  task this feature was built under. `capabilities.line_effectiveness`
-  is `false` for PWHL, and the home page shows the same honest "not
-  available for this league yet" card the career-comparison sections
-  already use for PWHL -- never a silent gap, and never a ranking
-  built from data that doesn't exist.
+- **Both leagues as of 2026-12-23 (PWHL Phase 1+2 shot-event task).**
+  PWHL now has real shot-event ingestion (`docs/DATA-SOURCES.md` 2.13)
+  -- `capabilities.line_effectiveness` is `true` for PWHL too, and its
+  forward trios get attributed shot attempts exactly the same way
+  NHL's are, same code path, same noise gates, not loosened for PWHL's
+  smaller sample. One PWHL-specific extra gate: a game whose
+  scorer-on-ice alignment check (did the pxp feed's goal scorers
+  actually match the gameshifts feed's on-ice players, at the real
+  elapsed second) falls below `ingest.py`'s
+  `SCORER_ON_ICE_RELIABILITY_THRESHOLD` has its shots written (its
+  simpler per-player shot-summary table still works -- that doesn't
+  need shift alignment at all) but is excluded from THIS feature's
+  qualifying set specifically, since a misaligned game would attribute
+  shots to the wrong trio. With only 3 real PWHL games on file as of
+  this writing, expect mostly `early_read`/`settling` confidence tiers
+  or a below-floor trio outright -- that's the honest, correct result
+  of a small sample, not a bug. **What PWHL's trio cards omit:** the
+  slot-zone metrics (`slot_for`/`slot_against`/their per-60 rates) are
+  `null` -- never a false `0` -- since PWHL still has no zone/
+  orientation data (`capabilities.shot_location` is `false`); the site
+  hides that row entirely for a PWHL trio rather than showing an empty
+  dash (`LineEffectivenessCard.astro`'s `showSlotRow`).
 
 - **What this does *not* adjust for.** No opponent strength, no zone
   starts, no quality of competition, and no deployment context at all.
@@ -1436,11 +1482,16 @@ roster, never penalized for a quiet box score
     `points_per_60`'s k=120 -- a trio's shot-attempt rate is noisier
     than an individual stat but not as slow-settling as a point rate),
     `style_threshold_attempts_per_60` 4.0.
-  - PWHL: a proportionally smaller, currently dormant block
-    (`min_shared_toi_minutes` 5, `established_shared_toi_minutes` 15,
-    `shrinkage_k_minutes` 10, same style threshold) -- explicitly marked
-    DORMANT in its own comment, since `capabilities.line_effectiveness`
-    being false means no code path reads it yet. Kept in config now so
-    turning the feature on later (once/if PWHL shot-event ingestion
-    gets built) is a capability-flag flip, not a design decision made
-    from scratch.
+  - PWHL: a proportionally smaller block (`min_shared_toi_minutes` 5,
+    `established_shared_toi_minutes` 15, `shrinkage_k_minutes` 10, same
+    style threshold) -- no longer dormant as of 2026-12-23
+    (`capabilities.line_effectiveness` is now `true`, and real computed
+    numbers against the only 3 real Clutch games on file sanity-check
+    cleanly: a real line with ~40 shared minutes across all 3 games
+    landed in the `established` tier at a plausible ~54% shrunk attempt
+    share, and a quiet depth trio with ~9 shared minutes landed in
+    `settling` at ~35% -- nothing that suggests the floor is badly
+    miscalibrated). Still **PROPOSED, not owner-locked** -- 3 games is
+    too small a sample to lock anything against, the same caveat every
+    other PWHL threshold on this site carries until a fuller season
+    exists to check it against.

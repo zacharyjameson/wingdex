@@ -104,9 +104,11 @@ from wingdex_pipeline.metrics.rates import (
 )
 from wingdex_pipeline.metrics.shots import (
     SHOT_ON_GOAL_OUTCOMES,
+    goalie_shot_summary_by_strength,
     goalie_zone_insight,
     goalie_zone_summary,
     shot_type_split,
+    skater_shot_summary_by_strength,
     skater_zone_summary,
 )
 from wingdex_pipeline.metrics.shrinkage import k_in_denominator_units, pool_mean, shrink_peer_row
@@ -356,6 +358,85 @@ def _goalie_shot_zones(
             "shots_faced": insight.shots_faced,
             "team_other_goalies_rate": insight.team_other_goalies_rate,
         },
+    }
+
+
+def _skater_shot_summary(
+    player_id: int, all_team_shots: list[ShotEvent], *, shot_events_ok: bool
+) -> dict[str, Any]:
+    """Orientation-free shot summary (PWHL Phase 1, 2026-12-23): attempts/
+    on-goal/goals/shooting% by strength state (ev/pp/pk/other), no
+    zone/location needed -- see metrics/shots.py's
+    `skater_shot_summary_by_strength`. Computed whenever
+    `capabilities.shot_events` is true (both leagues, once a team has
+    shots ingested); the site only RENDERS this for a league whose
+    `capabilities.shot_location` is false (PWHL this round) -- NHL
+    pages keep using the richer, already-shipped zone view instead, so
+    this field's presence here is pure bookkeeping for NHL, not a
+    behavior change.
+    """
+    not_available: dict[str, Any] = {
+        "status": "not_available_for_league",
+        "total_shots": 0,
+        "by_strength": [],
+    }
+    if not shot_events_ok:
+        return not_available
+
+    own_shots = [s for s in all_team_shots if s.shooter_id == player_id]
+    if not own_shots:
+        return {**not_available, "status": "no_shots_recorded"}
+
+    rows = skater_shot_summary_by_strength(own_shots)
+    return {
+        "status": "ok",
+        "total_shots": len(own_shots),
+        "by_strength": [
+            {
+                "strength_state": r.strength_state,
+                "attempts": r.attempts,
+                "on_goal": r.on_goal,
+                "goals": r.goals,
+                "shooting_pct": r.shooting_pct,
+            }
+            for r in rows
+        ],
+    }
+
+
+def _goalie_shot_summary(
+    player_id: int, all_team_shots: list[ShotEvent], *, shot_events_ok: bool
+) -> dict[str, Any]:
+    """Goalie counterpart of `_skater_shot_summary`: shots faced/goals
+    against/save % by strength state, no zone/location needed.
+    """
+    not_available: dict[str, Any] = {
+        "status": "not_available_for_league",
+        "total_shots_faced": 0,
+        "by_strength": [],
+    }
+    if not shot_events_ok:
+        return not_available
+
+    shots_faced = [
+        s for s in all_team_shots if s.goalie_id == player_id and s.outcome in SHOT_ON_GOAL_OUTCOMES
+    ]
+    if not shots_faced:
+        return {**not_available, "status": "no_shots_recorded"}
+
+    rows = goalie_shot_summary_by_strength(shots_faced)
+    return {
+        "status": "ok",
+        "total_shots_faced": len(shots_faced),
+        "by_strength": [
+            {
+                "strength_state": r.strength_state,
+                "shots_faced": r.shots_faced,
+                "goals_against": r.goals_against,
+                "save_pct": r.save_pct,
+            }
+            for r in rows
+        ],
     }
 
 
@@ -1295,9 +1376,16 @@ def build_player_document(
     # specific player genuinely has none on file -- never a silently
     # empty/missing section.
     shot_location_ok = capabilities(league).get("shot_location", False)
+    # Orientation-free shots-by-strength summary (PWHL Phase 1,
+    # 2026-12-23): a separate capability from shot_location, since a
+    # league can have real shot events without zone/orientation
+    # derivation (PWHL this round) -- see _skater_shot_summary's
+    # docstring.
+    shot_events_ok = capabilities(league).get("shot_events", False)
     team_shots = all_team_shots or []
     if role == "skater":
         shot_zones = _skater_shot_zones(player_id, team_shots, shot_location_ok=shot_location_ok)
+        shot_summary = _skater_shot_summary(player_id, team_shots, shot_events_ok=shot_events_ok)
     else:
         goalie_insight_config = (
             shot_zones_config(league)["goalie_insight"] if shot_location_ok else {}
@@ -1308,6 +1396,7 @@ def build_player_document(
             shot_location_ok=shot_location_ok,
             goalie_insight_config=goalie_insight_config,
         )
+        shot_summary = _goalie_shot_summary(player_id, team_shots, shot_events_ok=shot_events_ok)
 
     if role == "skater":
         # Point streaks (Phase A): computed over EVERY game with this
@@ -1490,6 +1579,7 @@ def build_player_document(
         "headline_form": headline_form,
         "streaks": streaks_result.to_dict(),
         "shot_zones": shot_zones,
+        "shot_summary": shot_summary,
         "deployment": _deployment_field(role=role, player_id=player_id, lines_result=lines_result),
     }
 

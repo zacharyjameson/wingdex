@@ -1,5 +1,5 @@
 {
-  "schema_version": 16,
+  "schema_version": 17,
   "league": "pwhl",
   "season": "11",
   "player_id": 13,
@@ -125,7 +125,7 @@
     }
   ],
   "data_source": "live",
-  "generated_at": "2026-12-23T01:50:35+00:00",
+  "generated_at": "2026-12-23T12:34:18+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -633,11 +633,38 @@
     }
   },
   "shot_zones": {
-    "status": "no_shots_recorded",
+    "status": "not_available_for_league",
     "total_shots": 0,
     "zones": [],
     "shot_type_split": [],
     "shots": []
+  },
+  "shot_summary": {
+    "status": "ok",
+    "total_shots": 12,
+    "by_strength": [
+      {
+        "strength_state": "ev",
+        "attempts": 7,
+        "on_goal": 6,
+        "goals": 1,
+        "shooting_pct": 0.1667
+      },
+      {
+        "strength_state": "pp",
+        "attempts": 2,
+        "on_goal": 1,
+        "goals": 0,
+        "shooting_pct": 0.0
+      },
+      {
+        "strength_state": "pk",
+        "attempts": 3,
+        "on_goal": 1,
+        "goals": 0,
+        "shooting_pct": 0.0
+      }
+    ]
   },
   "deployment": {
     "status": "ok",

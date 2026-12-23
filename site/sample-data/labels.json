@@ -24,6 +24,7 @@
     "streak": "A point streak is consecutive games a player APPEARED IN with at least one point -- a game he didn't play in neither extends nor breaks it. A plain count, same as the box score: no ranking, no percentile, no noise gating.",
     "confidence_tier": "A percentile or style read now appears from a player's very first game, not just once he has a full season's worth of data. Below a full sample, it's built from statistical shrinkage: blending his own small-sample number with his position's average, weighted toward the average when the sample is tiny and toward his own number as it grows -- the same idea as regression to the mean (a rookie's hot first week usually cools toward a believable level, not because he got worse, but because a few games were never enough to prove he's that good or that bad). The confidence badge says how much of the blend is really his own data yet: \"Early read\" and \"Settling\" mean shrinkage is doing real work and the number may move a lot with more games; \"Established\" means a full sample, computed exactly as it always was.",
     "shot_zones": "Built from real shot locations (goal/save/miss/block), normalized so every shot shows as if the shooter were attacking the same direction. A zone's shooting percentage or save percentage is a plain count, not a rank against position peers -- no percentile, no shrinkage, just what actually happened. Net placement (glove side, blocker side, high, low) isn't in the public data this site uses, so this only ever says WHERE ON THE ICE a shot came from, never where it was aimed in the net.",
+    "shot_summary": "Shot attempts, broken out by strength state (even strength, power play, penalty kill), without a shot-location breakdown -- this league's data doesn't yet say where on the ice a shot came from, only that it happened. \"Attempts\" counts shots that went on net or were blocked (this feed has no \"missed the net\" event at all, so it's a Corsi-style proxy, not every shot actually taken); \"on goal\" is attempts minus blocks; shooting %/save % are plain counts, not a rank against position peers.",
     "deployment": "Linemates and ice-time splits here are measured directly from real shift data -- who was actually on the ice at the same time -- not assumed from the hand-maintained projected lines on the home page. This is built only from games where shift data is on file, which for the NHL right now is well under every game played (the league's public shift data has real, scattered gaps) -- never read this as tonight's lineup or a full season's worth of games.",
     "line_effectiveness": "Ranks forward trios by shot-attempt share (shots + misses + blocks, both ways, while all three are on the ice at 5-on-5) relative to the team's own 5v5 average over the same games -- a trio that out-attempts the other team, by creating chances OR suppressing them, ranks above one that doesn't, regardless of how many goals it actually scored. Goals are shown for context but never used to rank: a checking line that allows nothing but hasn't scored is doing its job; a line that scored on a hot night while getting badly outshot usually won't keep winning that way. There's no adjustment for opponent strength, zone starts, or who a line is deployed against -- a trio that always faces the other team's best will look worse here than its real two-way value, and vice versa for a trio that gets easier matchups. Built only from games with BOTH shift data and shot-event data on file, which for the NHL right now is well under every game played."
   },
@@ -82,6 +83,28 @@
     "insight_ok_template": "Allows goals from the {zone} at a higher rate than the team's other goalies this season ({goals_against} on {shots_faced} shots faced there).",
     "insight_too_few_text": "Not enough shots yet to call a weak zone.",
     "insight_not_available_text": "Shot-location data isn't available for this league yet."
+  },
+  "shot_summary": {
+    "skater_heading": "Shots by strength",
+    "goalie_heading": "Shots faced by strength",
+    "not_available_text": "Shot-event data isn't available for this league yet.",
+    "no_shots_recorded_text": "No shot data on file yet for this player this season.",
+    "strength_state_labels": {
+      "ev": "Even strength",
+      "pp": "Power play",
+      "pk": "Penalty kill",
+      "other": "Other"
+    },
+    "table_columns": {
+      "strength_state": "Strength",
+      "attempts": "Attempts",
+      "on_goal": "On goal",
+      "goals": "Goals",
+      "shooting_pct": "SH%",
+      "shots_faced": "Shots",
+      "goals_against": "GA",
+      "save_pct": "SV%"
+    }
   },
   "headline": {
     "points_per_60": {

@@ -381,6 +381,11 @@
     "shot_type_split": [],
     "shots": []
   },
+  "shot_summary": {
+    "status": "not_available_for_league",
+    "total_shots": 0,
+    "by_strength": []
+  },
   "deployment": {
     "status": "not_available_for_league",
     "games_with_shift_data": null,

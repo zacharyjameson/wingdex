@@ -126,7 +126,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from wingdex_pipeline.io_paths import shifts_dir, shifts_file_path, shots_dir, shots_file_path
-from wingdex_pipeline.league_config import line_effectiveness_config
+from wingdex_pipeline.league_config import capabilities, line_effectiveness_config
 from wingdex_pipeline.metrics.confidence import classify_confidence_tier
 from wingdex_pipeline.metrics.deployment import (
     StrengthSegment,
@@ -195,6 +195,22 @@ class GameRecord:
     shifts: list[ShiftInterval]
     segments: list[StrengthSegment]
     shots: list[ShotEvent]
+
+
+def _line_attribution_reliable(league: str, team: str, game_id: int) -> bool:
+    """`GameShotsDocument.line_attribution_reliable` for this game --
+    always True for NHL (the field's own honest default; NHL's
+    strength tagging comes from `situationCode`, independent of shift
+    alignment, so this check was never needed there). For PWHL
+    (2026-12-23, docs/DATA-SOURCES.md 2.13), False means this game's
+    own scorer-on-ice alignment fell below `ingest.py`'s reliability
+    threshold -- excluded from this feature's qualifying set entirely
+    (see `compute_line_effectiveness`), even though its shots file
+    still exists and is used by the simpler, shift-independent
+    per-player shot table on that player's own page.
+    """
+    with shots_file_path(league, team, game_id).open("r", encoding="utf-8") as f:
+        return bool(json.load(f).get("line_attribution_reliable", True))
 
 
 def _load_game_record(
@@ -414,6 +430,7 @@ def build_trio_entry(
     baseline: TeamBaseline,
     display_by_player: dict[int, dict[str, str]],
     config: dict[str, Any],
+    zone_data_available: bool = True,
 ) -> dict[str, Any]:
     k_seconds = config["shrinkage_k_minutes"] * SECONDS_PER_MINUTE
     shrunk_for = shrink_rate(
@@ -476,10 +493,19 @@ def build_trio_entry(
         "missed_against": agg.missed_against,
         "blocked_for": agg.blocked_for,
         "blocked_against": agg.blocked_against,
-        "slot_for": agg.slot_for,
-        "slot_against": agg.slot_against,
-        "slot_for_per_60": _rate_per_60(agg.slot_for, agg.shared_ev_seconds),
-        "slot_against_per_60": _rate_per_60(agg.slot_against, agg.shared_ev_seconds),
+        # Omitted (null), never a real zero, when this league has no
+        # zone/orientation data at all (PWHL this round -- docs/
+        # DATA-SOURCES.md 2.13/2.12.3) -- `aggregate_trio_across_games`
+        # never increments these for a league whose shots all carry
+        # `zone=None`, but "never incremented" and "genuinely zero
+        # slot shots" are different claims; this flag keeps them from
+        # being presented as the latter.
+        "slot_for": agg.slot_for if zone_data_available else None,
+        "slot_against": agg.slot_against if zone_data_available else None,
+        "slot_for_per_60": _rate_per_60(agg.slot_for, agg.shared_ev_seconds) if zone_data_available else None,
+        "slot_against_per_60": (
+            _rate_per_60(agg.slot_against, agg.shared_ev_seconds) if zone_data_available else None
+        ),
         "goals_for": agg.goals_for,
         "goals_against": agg.goals_against,
     }
@@ -516,11 +542,22 @@ def compute_line_effectiveness(
     numbers without needing minutes of real-shaped fixture data.
     """
     config = config_override if config_override is not None else line_effectiveness_config(league)
+    zone_data_available = bool(capabilities(league).get("shot_location", False))
     game_docs = load_team_game_docs(league, team)
     games_played = len(game_docs)
     shift_ids = {int(p.stem) for p in shifts_dir(league, team).glob("*.json")}
     shot_ids = {int(p.stem) for p in shots_dir(league, team).glob("*.json")}
-    qualifying_ids = shift_ids & shot_ids
+    # "Unavailable for line stats" (docs/DATA-SOURCES.md 2.13): a PWHL
+    # game whose scorer-on-ice alignment fell below ingest.py's
+    # reliability threshold still has a real, written shots file (its
+    # simple per-player shot table doesn't need shift alignment at
+    # all), but is excluded from THIS feature's qualifying set, which
+    # depends on shot<->shift attribution being trustworthy. Always
+    # True for every NHL game (the field's own honest default).
+    reliable_ids = {
+        gid for gid in (shift_ids & shot_ids) if _line_attribution_reliable(league, team, gid)
+    }
+    qualifying_ids = shift_ids & shot_ids & reliable_ids
     qualifying_docs = [d for d in game_docs if d["game_id"] in qualifying_ids]
 
     base_result = {
@@ -565,7 +602,12 @@ def compute_line_effectiveness(
             continue
         entries.append(
             build_trio_entry(
-                trio, agg, baseline=baseline, display_by_player=display_by_player, config=config
+                trio,
+                agg,
+                baseline=baseline,
+                display_by_player=display_by_player,
+                config=config,
+                zone_data_available=zone_data_available,
             )
         )
 

@@ -160,6 +160,101 @@ def _shots_faced_by(shots: list[ShotEvent], goalie_id: int) -> list[ShotEvent]:
     return [s for s in shots if s.goalie_id == goalie_id and s.outcome in SHOT_ON_GOAL_OUTCOMES]
 
 
+# --- Orientation-free shot summary (PWHL Phase 1, 2026-12-23) ------
+#
+# `skater_zone_summary`/`goalie_zone_summary` above need a real zone
+# (and therefore real x_norm/y_norm orientation) on every shot --
+# never true for PWHL yet (docs/DATA-SOURCES.md 2.12.3/2.13). These two
+# functions need neither: they key purely on `strength_state`, which
+# IS available for any league with real shot events (`capabilities.
+# shot_events`), orientation or not. Also computed for NHL (which has
+# both this AND the zone view) -- the site only renders this one when
+# `capabilities.shot_location` is false, so NHL's own pages are
+# unaffected; see player_metrics.py's `_skater_shot_summary`/
+# `_goalie_shot_summary`.
+
+ALL_STRENGTH_STATES = ("ev", "pp", "pk", "other")
+
+
+def _strength_state_sort_key(row: Any) -> int:
+    try:
+        return ALL_STRENGTH_STATES.index(row.strength_state)
+    except ValueError:
+        return 99
+
+
+@dataclass(frozen=True)
+class StrengthStateCount:
+    strength_state: str
+    attempts: int  # goal + save + miss + block
+    on_goal: int  # goal + save
+    goals: int
+    shooting_pct: float | None  # goals / on_goal, None if on_goal == 0
+
+
+def skater_shot_summary_by_strength(shots: list[ShotEvent]) -> list[StrengthStateCount]:
+    """One row per strength state that has at least one shot ATTEMPT by
+    this skater -- a state with zero attempts is simply omitted, never
+    a false zero (same convention as `skater_zone_summary`).
+    """
+    by_state: dict[str, list[ShotEvent]] = {}
+    for s in shots:
+        by_state.setdefault(s.strength_state, []).append(s)
+
+    rows = []
+    for state, state_shots in by_state.items():
+        goals = sum(1 for s in state_shots if s.outcome == OUTCOME_GOAL)
+        on_goal = sum(1 for s in state_shots if s.outcome in SHOT_ON_GOAL_OUTCOMES)
+        shooting_pct = round(goals / on_goal, 4) if on_goal > 0 else None
+        rows.append(
+            StrengthStateCount(
+                strength_state=state,
+                attempts=len(state_shots),
+                on_goal=on_goal,
+                goals=goals,
+                shooting_pct=shooting_pct,
+            )
+        )
+    rows.sort(key=_strength_state_sort_key)
+    return rows
+
+
+@dataclass(frozen=True)
+class GoalieStrengthStateCount:
+    strength_state: str
+    shots_faced: int
+    goals_against: int
+    save_pct: float | None
+
+
+def goalie_shot_summary_by_strength(
+    shots_faced_by_this_goalie: list[ShotEvent],
+) -> list[GoalieStrengthStateCount]:
+    """Shots FACED (goal + save only, same convention as
+    `goalie_zone_summary`) by strength state, for one goalie. Caller
+    filters `shots` down to this goalie first (`_shots_faced_by`).
+    """
+    by_state: dict[str, list[ShotEvent]] = {}
+    for s in shots_faced_by_this_goalie:
+        by_state.setdefault(s.strength_state, []).append(s)
+
+    rows = []
+    for state, state_shots in by_state.items():
+        goals_against = sum(1 for s in state_shots if s.outcome == OUTCOME_GOAL)
+        shots_faced = len(state_shots)
+        save_pct = round(1 - goals_against / shots_faced, 4) if shots_faced > 0 else None
+        rows.append(
+            GoalieStrengthStateCount(
+                strength_state=state,
+                shots_faced=shots_faced,
+                goals_against=goals_against,
+                save_pct=save_pct,
+            )
+        )
+    rows.sort(key=_strength_state_sort_key)
+    return rows
+
+
 def _binomial_se(goals: int, shots: int) -> float | None:
     if shots <= 0:
         return None

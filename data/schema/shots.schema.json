@@ -2,9 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://wingdex/schema/shots.schema.json",
   "title": "Per-game shot events",
-  "description": "One file per finished game: every shot attempt (goal/save/miss/block) by EITHER team, normalized so each shooter's own team always attacks positive x -- see models.GameShotsDocument. Written by the pipeline at data/<league>/<team>/shots/<game_id>.json; read-only for the site. Shootout attempts are excluded entirely (see ShotEvent's docstring).",
+  "description": "One file per finished game: every shot attempt (goal/save/miss/block) by EITHER team, normalized so each shooter's own team always attacks positive x -- see models.GameShotsDocument. Written by the pipeline at data/<league>/<team>/shots/<game_id>.json; read-only for the site. Shootout attempts are excluded entirely (see ShotEvent's docstring). x_norm/y_norm/zone are null for a league/game with no attacking-direction derivation (PWHL Phase 1, docs/DATA-SOURCES.md 2.13) -- x/y still carry the real, unnormalized raw coordinates.",
   "type": "object",
-  "required": ["league", "game_id", "team", "source_endpoint", "fetched_at", "raw_response_hash", "shots"],
+  "required": [
+    "league", "game_id", "team", "source_endpoint", "fetched_at", "raw_response_hash",
+    "scorer_on_ice_goals_checked", "scorer_on_ice_goals_matched", "line_attribution_reliable",
+    "shots"
+  ],
   "additionalProperties": false,
   "properties": {
     "league": { "type": "string", "minLength": 1 },
@@ -13,6 +17,9 @@
     "source_endpoint": { "type": "string", "minLength": 1 },
     "fetched_at": { "type": "string", "format": "date-time" },
     "raw_response_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "scorer_on_ice_goals_checked": { "type": "integer", "minimum": 0 },
+    "scorer_on_ice_goals_matched": { "type": "integer", "minimum": 0 },
+    "line_attribution_reliable": { "type": "boolean" },
     "shots": {
       "type": "array",
       "items": { "$ref": "#/$defs/shot_event" }
@@ -24,7 +31,7 @@
       "required": [
         "game_id", "game_date", "period", "time_in_period", "shooter_id", "shooter_team",
         "goalie_id", "blocker_id", "x", "y", "x_norm", "y_norm", "zone", "shot_type",
-        "outcome", "strength_state"
+        "outcome", "strength_state", "shot_quality"
       ],
       "additionalProperties": false,
       "properties": {
@@ -38,12 +45,13 @@
         "blocker_id": { "type": ["integer", "null"] },
         "x": { "type": "number" },
         "y": { "type": "number" },
-        "x_norm": { "type": "number" },
-        "y_norm": { "type": "number" },
-        "zone": { "type": "string", "minLength": 1 },
+        "x_norm": { "type": ["number", "null"] },
+        "y_norm": { "type": ["number", "null"] },
+        "zone": { "type": ["string", "null"], "minLength": 1 },
         "shot_type": { "type": ["string", "null"] },
         "outcome": { "type": "string", "enum": ["goal", "save", "miss", "block"] },
-        "strength_state": { "type": "string", "enum": ["ev", "pp", "pk", "other"] }
+        "strength_state": { "type": "string", "enum": ["ev", "pp", "pk", "other"] },
+        "shot_quality": { "type": ["string", "null"] }
       }
     }
   }

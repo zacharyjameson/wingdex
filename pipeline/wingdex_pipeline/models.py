@@ -200,12 +200,34 @@ class ShotEvent:
     sources/nhl.py's `normalize_shot_coords`/sources/pwhl.py's
     equivalent for the per-league flip logic (docs/DATA-SOURCES.md
     1.10.4 for NHL's explicit-field flip, 2.12.3 for PWHL's empirical,
-    goal-anchored one). `x`/`y` are the RAW coordinates exactly as the
-    source returned them (kept for provenance/debugging); `x_norm`/
-    `y_norm` are what every zone lookup and rink-map render uses.
-    `zone` is looked up from `config/leagues.json`'s per-league
-    `shot_zones` against the normalized coordinates -- never hardcoded
-    here, so the zone map can be retuned without touching this model.
+    goal-anchored one -- not yet implemented, see 2.13). `x`/`y` are the
+    RAW coordinates exactly as the source returned them (kept for
+    provenance/debugging); `x_norm`/`y_norm` are what every zone lookup
+    and rink-map render uses. `zone` is looked up from
+    `config/leagues.json`'s per-league `shot_zones` against the
+    normalized coordinates -- never hardcoded here, so the zone map can
+    be retuned without touching this model.
+
+    **`x_norm`/`y_norm`/`zone` are nullable (PWHL Phase 1, 2026-12-23,
+    docs/DATA-SOURCES.md 2.13): PWHL has no per-period attacking-
+    direction field and no reliable empirical derivation built yet
+    (2.12.3), so its shots are stored UNNORMALIZED -- `x`/`y` carry the
+    real raw coordinates, and `x_norm`/`y_norm`/`zone` are `None` rather
+    than a guess.** `capabilities.shot_location` gates every zone-based
+    read (metrics/shots.py's zone functions are never called against a
+    shot with a `None` zone); `capabilities.shot_events` gates the
+    orientation-free `shot_summary` (metrics/shots.py's
+    `shots_by_strength_state`) that works for either shape. NHL always
+    provides real `x_norm`/`y_norm`/`zone` (non-null) -- this widening
+    is backward compatible, not a behavior change for NHL.
+
+    `shot_quality` is PWHL's own shot-danger label
+    (`shot_quality_description`, e.g. "Quality on net" -- docs/
+    DATA-SOURCES.md 2.12.1) when the source provides one; `None` for
+    NHL (which has no such field) and for any PWHL event where it's
+    absent. Not used for zone/location -- a shot-quality label, not a
+    net-relative coordinate (docs/DATA-SOURCES.md 1.10.3/2.12.2 already
+    confirmed neither league exposes where IN the net a shot was aimed).
 
     Shootout attempts are deliberately excluded upstream (not
     represented by this class at all) -- a shootout is a fundamentally
@@ -225,12 +247,13 @@ class ShotEvent:
     blocker_id: int | None  # set only for outcome == "block"
     x: float
     y: float
-    x_norm: float
-    y_norm: float
-    zone: str
+    x_norm: float | None  # None when orientation isn't derived (PWHL Phase 1)
+    y_norm: float | None
+    zone: str | None
     shot_type: str | None
     outcome: str  # "goal" | "save" | "miss" | "block"
     strength_state: str  # "ev" | "pp" | "pk" | "other"
+    shot_quality: str | None = None  # PWHL shot_quality_description; None for NHL
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -253,6 +276,32 @@ class GameShotsDocument:
     opponent's shooters/goalie are needed anyway to compute the "team
     average" a goalie's own zone read is compared against in
     metrics/shots.py.
+
+    `scorer_on_ice_goals_checked`/`scorer_on_ice_goals_matched`/
+    `line_attribution_reliable` (PWHL Phase 1, 2026-12-23, docs/
+    DATA-SOURCES.md 2.13): PWHL's shot events carry no independent
+    strength-state field (unlike NHL's authoritative `situationCode`),
+    so every PWHL shot's strength tag -- and every trio-attribution
+    window `metrics/line_effectiveness.py` builds from this game's
+    shots -- depends on this game's own shift data actually lining up
+    with its play-by-play clock. `ingest.py`'s PWHL shot ingestion
+    checks this directly: for every real goal in the game, is the
+    scorer actually on the ice (per the already-ingested shift
+    intervals) at that goal's own elapsed second? `_checked`/`_matched`
+    record the real counts (0/0 when there were no goals to check, or
+    no shift data at all for this game -- vacuously "reliable", never a
+    guessed failure); `line_attribution_reliable` is False when the hit
+    rate falls below `ingest.py`'s own threshold, in which case this
+    game's shots are still written (its goal/shot/block TOTALS are
+    independently validated against the box score and don't depend on
+    shift alignment at all) but `metrics/line_effectiveness.py` excludes
+    it from the trio-attribution qualifying set specifically -- "marked
+    unavailable for line stats," per the task this was built under, not
+    for the simpler per-player shot table. **Always `0`/`0`/`True` for
+    NHL** -- NHL's strength tagging comes from `situationCode`
+    independently of shift data (sources/nhl.py's `_strength_state`),
+    so this check was never needed there; the defaults mean "not
+    applicable," not "passed a check that ran."
     """
 
     league: str
@@ -262,6 +311,9 @@ class GameShotsDocument:
     fetched_at: str
     raw_response_hash: str
     shots: list[ShotEvent]
+    scorer_on_ice_goals_checked: int = 0
+    scorer_on_ice_goals_matched: int = 0
+    line_attribution_reliable: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -271,6 +323,9 @@ class GameShotsDocument:
             "source_endpoint": self.source_endpoint,
             "fetched_at": self.fetched_at,
             "raw_response_hash": self.raw_response_hash,
+            "scorer_on_ice_goals_checked": self.scorer_on_ice_goals_checked,
+            "scorer_on_ice_goals_matched": self.scorer_on_ice_goals_matched,
+            "line_attribution_reliable": self.line_attribution_reliable,
             "shots": [s.to_dict() for s in self.shots],
         }
 

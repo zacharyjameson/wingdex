@@ -156,4 +156,20 @@
 // data, Nov 12 to Dec 3") instead of a bare count, and the site can
 // flag staleness when that window is older than the team's latest
 // game.
-export const SUPPORTED_SCHEMA_VERSION = 16;
+//
+// Bumped to 17 (PWHL shot events, Phase 1+2, 2026-12-23): mirrors
+// pipeline/wingdex_pipeline/schema_version.py's 16 -> 17 bump --
+// player_metrics.schema.json gains a required top-level `shot_summary`
+// field (types/player.ts's ShotSummary: shots-by-strength-state, no
+// zone/orientation needed -- see ShotSummarySection.astro, rendered
+// instead of ShotZoneSection.astro for a league with
+// capabilities.shot_events but not capabilities.shot_location, PWHL
+// this round). team_summary.schema.json's existing `line_effectiveness`
+// trio entries (types/teamSummary.ts's TrioEffectivenessEntry) gain
+// nullable `slot_for`/`slot_against` (joining the already-nullable
+// slot_for_per_60/slot_against_per_60) -- LineEffectivenessCard.astro
+// now hides that row entirely when both are null, rather than showing
+// an empty "— / —", since a league without zone data has nothing to
+// show there at all. capabilities.line_effectiveness is also true for
+// PWHL now (real shot events exist to attribute to forward trios).
+export const SUPPORTED_SCHEMA_VERSION = 17;

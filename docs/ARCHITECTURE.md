@@ -184,10 +184,9 @@ play-by-play) instead of 1, on top of the existing per-run overhead
 (schedule, league-wide peer refresh, any new career-baseline fetches).
 Still well inside `RateLimitedSession`'s 300-call default budget for
 any realistic one-night gap between runs (even a multi-day gap with
-several missed games stays in the low dozens of calls). PWHL shot
-ingestion isn't wired up yet (see `docs/METRICS.md`'s "Shot-location
-zones" section), so this doubling applies to NHL only for now; wiring
-PWHL in later will add the same one-extra-call-per-game cost there too.
+several missed games stays in the low dozens of calls). PWHL has its
+own, separate shot-event ingestion now (see the next subsection) --
+this doubling describes NHL's `ingest_team_shots` specifically.
 
 A one-time backfill (fetching play-by-play for every already-ingested
 game that predates this feature) was run once, live, under an
@@ -196,6 +195,28 @@ naturally re-trigger a fetch (they never will -- `ingest_team_shots`
 is idempotent per game, same as every other per-game fetch in this
 pipeline, so a game missing a shots file only gets one on the next run
 that doesn't already skip it).
+
+### Nightly call-budget implication (PWHL shot events, 2026-12-23)
+
+`ingest_pwhl_team_shots` (`ingest.py`) adds **one extra live call per
+NEW finished PWHL game** -- a fetch of
+`?feed=gc&tab=pxpverbose&game_id=<id>` (`docs/DATA-SOURCES.md` 2.13),
+used to build both the orientation-free shot-summary table and (new
+this round) real shot-attempt data for forward-trio line
+effectiveness. `finished_game_ids` is passed in from the caller's
+already-resolved `ingest_pwhl_team_games` result rather than
+independently re-deriving a season/team/schedule lookup, so this costs
+exactly +1 call per new game, never +3 more to re-resolve what the
+same run's own game ingestion already resolved. Already-ingested games
+are skipped (idempotent, same contract as every other per-game fetch
+in this pipeline) -- a bad/missing shots file's fix is "delete and
+rerun," never an auto-migration, same precedent shift files already
+established. The one-time real rollout of this feature (3 real
+finished Clutch games on file this season) cost exactly 1 live call
+total -- a schedule re-check to confirm no 4th game had been played
+since a prior day's probe, after which the 3 games' actual shot data
+was populated by replaying already-cached raw bytes from that same
+probe, spending nothing further.
 
 ### Nightly call-budget implication (linemates/lines, 2026-12-22)
 

@@ -56,6 +56,21 @@ re-test that step on every fixture read.
   position=goalies` response: the Clutch's one goalie with a row
   (Andrea Brändli) plus 3 other league goalies.
 
+- `pxpverbose_373.json` -- trimmed `?feed=gc&tab=pxpverbose&game_id=373`
+  response (Phase 1, PWHL shot events, 2026-12-23): the real `shot`/
+  `blocked_shot` events for exactly the 6 skaters already kept in
+  `gamesummary_373.json`/`gameshifts_373.json` (Cayla Barnes, Mia
+  Biotti, Stephanie Markowski for DET; Elle Hartje, Grace Wolfe, Emma
+  Peschel for NY) -- 10 real events, captured from `.cache/pwhl-
+  game373-pxp.json` (the real, cached Phase D probe response), not
+  invented. None of these 6 players scored in the real game, so this
+  fixture intentionally has zero `goal` events -- the scorer-on-ice
+  alignment check (`ingest.py`'s `_scorer_on_ice`) is exercised against
+  real data with real goals in `test_pwhl_shots.py` instead, using
+  hand-built event dicts shaped exactly like the real envelope
+  observed here (clearly labeled synthetic in that test), not a second,
+  larger fixture file.
+
 No fixture here currently reproduces the one ambiguous bare `"F"`
 position code documented in `docs/DATA-SOURCES.md` 2.9.3 (it wasn't
 present in this particular skaters-season snapshot) -- that skip-with-

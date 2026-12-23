@@ -350,6 +350,50 @@ export interface GoalieShotZones {
 // (see metrics/player_metrics.py's _skater_shot_zones/_goalie_shot_zones).
 export type ShotZones = SkaterShotZones | GoalieShotZones;
 
+// Orientation-free shot summary by strength state (PWHL Phase 1,
+// 2026-12-23, see pipeline/wingdex_pipeline/metrics/shots.py's
+// skater_shot_summary_by_strength/goalie_shot_summary_by_strength).
+// Needs only capabilities.shot_events (real shot events), never
+// capabilities.shot_location (zone/orientation) -- the one shots view
+// that works for a league without zone data. "not_available_for_league"
+// when capabilities.shot_events is false; "no_shots_recorded" when
+// it's true but nothing is on file yet for this player; "ok" otherwise.
+// Computed for NHL too (bookkeeping only), but the site only renders
+// this section for a league whose shot_location is false -- see
+// ShotSummarySection.astro.
+export type ShotSummaryStatus = "ok" | "not_available_for_league" | "no_shots_recorded";
+
+export type StrengthState = "ev" | "pp" | "pk" | "other";
+
+export interface SkaterShotSummaryRow {
+  strength_state: StrengthState;
+  attempts: number;
+  on_goal: number;
+  goals: number;
+  shooting_pct: number | null;
+}
+
+export interface GoalieShotSummaryRow {
+  strength_state: StrengthState;
+  shots_faced: number;
+  goals_against: number;
+  save_pct: number | null;
+}
+
+export interface SkaterShotSummary {
+  status: ShotSummaryStatus;
+  total_shots: number;
+  by_strength: SkaterShotSummaryRow[];
+}
+
+export interface GoalieShotSummary {
+  status: ShotSummaryStatus;
+  total_shots_faced: number;
+  by_strength: GoalieShotSummaryRow[];
+}
+
+export type ShotSummary = SkaterShotSummary | GoalieShotSummary;
+
 // Phase 3 (linemates/lines, 2026-12-22, see metrics/lines.py/
 // metrics/deployment.py). "ok" is real data; "not_applicable" is a
 // goalie (shift data is skater-only by construction); "not_available_
@@ -443,5 +487,6 @@ export interface PlayerDoc {
   headline_form: HeadlineForm | null;
   streaks: Streaks;
   shot_zones: ShotZones;
+  shot_summary: ShotSummary;
   deployment: Deployment;
 }

@@ -221,7 +221,7 @@
       }
     },
     "line_effectiveness": {
-      "description": "Phase (line effectiveness, 2026-12-23, see metrics/line_effectiveness.py): the home page's 'most/least effective line of the season' cards -- forward-trio shot-attempt share relative to the team's own 5v5 baseline, NHL only (status is 'not_available_for_league' when capabilities.line_effectiveness is false -- PWHL has no shot-event data on disk at all). 'insufficient_shared_ice_time' when fewer than two trios clear min_shared_toi_minutes -- never a ranking built from noise, and never a one-trio pick. games_with_shift_and_shot_data/games_played/since_date/through_date describe the games that qualify for THIS feature specifically (shift AND shot data both present), which can differ from the Lines card's own games_with_shift_data (that one only requires shift data).",
+      "description": "Phase (line effectiveness, 2026-12-23, see metrics/line_effectiveness.py): the home page's 'most/least effective line of the season' cards -- forward-trio shot-attempt share relative to the team's own 5v5 baseline. status is 'not_available_for_league' when capabilities.line_effectiveness is false; 'insufficient_shared_ice_time' when fewer than two trios clear min_shared_toi_minutes -- never a ranking built from noise, and never a one-trio pick. games_with_shift_and_shot_data/games_played/since_date/through_date describe the games that qualify for THIS feature specifically (shift AND shot data both present, AND -- as of PWHL Phase 1, 2026-12-23, docs/DATA-SOURCES.md 2.13 -- the game's own scorer-on-ice alignment check clearing ingest.py's reliability threshold), which can differ from the Lines card's own games_with_shift_data (that one only requires shift data). PWHL (true as of 2026-12-23): has real shot-event data but no zone/orientation derivation yet, so every trio's slot_for/slot_against/slot_for_per_60/slot_against_per_60 are null (omitted, not zero) -- see a trio entry's own description.",
       "type": "object",
       "required": [
         "status",
@@ -665,7 +665,7 @@
     },
     "trio_effectiveness_entry": {
       "type": "object",
-      "description": "One forward trio's shot-attempt-share effectiveness, shrunk toward the team's own 5v5 baseline (metrics/line_effectiveness.py) -- goals are included for context but NEVER used to rank (shrunk_attempt_share is the ranking key). confidence_tier is the same early_read/settling/established vocabulary used elsewhere on this site, but tiered against THIS feature's own exposure unit (shared trio minutes), never against a per-player pool.",
+      "description": "One forward trio's shot-attempt-share effectiveness, shrunk toward the team's own 5v5 baseline (metrics/line_effectiveness.py) -- goals are included for context but NEVER used to rank (shrunk_attempt_share is the ranking key). confidence_tier is the same early_read/settling/established vocabulary used elsewhere on this site, but tiered against THIS feature's own exposure unit (shared trio minutes), never against a per-player pool. slot_for/slot_against/slot_for_per_60/slot_against_per_60 are null -- omitted, never a real zero -- for a league with no zone/orientation derivation (PWHL this round).",
       "required": [
         "players",
         "shared_ev_seconds",
@@ -811,11 +811,11 @@
           "minimum": 0
         },
         "slot_for": {
-          "type": "integer",
+          "type": ["integer", "null"],
           "minimum": 0
         },
         "slot_against": {
-          "type": "integer",
+          "type": ["integer", "null"],
           "minimum": 0
         },
         "slot_for_per_60": {

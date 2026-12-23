@@ -1,10 +1,10 @@
 {
-  "schema_version": 16,
+  "schema_version": 17,
   "league": "pwhl",
   "team": "DET",
   "season": "11",
   "data_source": "live",
-  "generated_at": "2026-12-23T01:50:38+00:00",
+  "generated_at": "2026-12-23T12:34:21+00:00",
   "min_games_played_for_leaders": 3,
   "team_games_played": 3,
   "leaders": {
@@ -406,16 +406,104 @@
     "latest_game_date": "2026-12-19"
   },
   "line_effectiveness": {
-    "status": "not_available_for_league",
-    "games_with_shift_and_shot_data": 0,
-    "games_played": 0,
-    "since_date": null,
-    "through_date": null,
-    "min_shared_toi_minutes": 0,
-    "baseline_attempts_for_per_60": null,
-    "baseline_attempts_against_per_60": null,
-    "baseline_attempt_share": null,
-    "most_effective": null,
-    "least_effective": null
+    "games_with_shift_and_shot_data": 3,
+    "games_played": 3,
+    "since_date": "2026-12-06",
+    "through_date": "2026-12-19",
+    "min_shared_toi_minutes": 5,
+    "baseline_attempts_for_per_60": 32.273,
+    "baseline_attempts_against_per_60": 40.231,
+    "baseline_attempt_share": 0.4451,
+    "most_effective": {
+      "players": [
+        {
+          "player_id": 13,
+          "name": "Hilary Knight",
+          "position": "RW"
+        },
+        {
+          "player_id": 63,
+          "name": "Daryl Watts",
+          "position": "LW"
+        },
+        {
+          "player_id": 65,
+          "name": "Jesse Compher",
+          "position": "C"
+        }
+      ],
+      "shared_ev_seconds": 2431,
+      "games_together": 3,
+      "confidence_tier": "established",
+      "style": "two_way",
+      "attempts_for": 30,
+      "attempts_against": 23,
+      "attempts_for_per_60": 44.426,
+      "attempts_against_per_60": 34.06,
+      "attempt_share": 0.566,
+      "shrunk_attempts_for_per_60": 42.02,
+      "shrunk_attempts_against_per_60": 35.282,
+      "shrunk_attempt_share": 0.5436,
+      "on_goal_for": 24,
+      "on_goal_against": 16,
+      "on_goal_for_per_60": 35.541,
+      "on_goal_against_per_60": 23.694,
+      "missed_for": 0,
+      "missed_against": 0,
+      "blocked_for": 6,
+      "blocked_against": 7,
+      "slot_for": null,
+      "slot_against": null,
+      "slot_for_per_60": null,
+      "slot_against_per_60": null,
+      "goals_for": 2,
+      "goals_against": 1
+    },
+    "least_effective": {
+      "players": [
+        {
+          "player_id": 4,
+          "name": "Shiann Darkangelo",
+          "position": "C"
+        },
+        {
+          "player_id": 141,
+          "name": "Akane Shiga",
+          "position": "RW"
+        },
+        {
+          "player_id": 359,
+          "name": "MK O'Brien",
+          "position": "LW"
+        }
+      ],
+      "shared_ev_seconds": 569,
+      "games_together": 1,
+      "confidence_tier": "settling",
+      "style": "suppresses_chances",
+      "attempts_for": 1,
+      "attempts_against": 5,
+      "attempts_for_per_60": 6.327,
+      "attempts_against_per_60": 31.634,
+      "attempt_share": 0.1667,
+      "shrunk_attempts_for_per_60": 19.644,
+      "shrunk_attempts_against_per_60": 36.047,
+      "shrunk_attempt_share": 0.3527,
+      "on_goal_for": 0,
+      "on_goal_against": 3,
+      "on_goal_for_per_60": 0.0,
+      "on_goal_against_per_60": 18.981,
+      "missed_for": 0,
+      "missed_against": 0,
+      "blocked_for": 1,
+      "blocked_against": 2,
+      "slot_for": null,
+      "slot_against": null,
+      "slot_for_per_60": null,
+      "slot_against_per_60": null,
+      "goals_for": 0,
+      "goals_against": 0
+    },
+    "status": "ok"
   }
 }

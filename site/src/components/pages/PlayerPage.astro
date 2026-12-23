@@ -27,6 +27,7 @@ import Last10Table from "../Last10Table.astro";
 import Last10GamesTable from "../Last10GamesTable.astro";
 import StreaksBlock from "../StreaksBlock.astro";
 import ShotZoneSection from "../ShotZoneSection.astro";
+import ShotSummarySection from "../ShotSummarySection.astro";
 import DeploymentSection from "../DeploymentSection.astro";
 import { loadLabels } from "../../lib/data/loadLabels.js";
 import { leagueEntry } from "../../lib/data/loadLeagueCapabilities.js";
@@ -51,6 +52,14 @@ const labels = loadLabels();
 const leagueConfig = leagueEntry(league);
 const { display_name: leagueDisplayName } = leagueConfig;
 const last10ScopeLabel = windowGamesScopeLabel(league);
+// ShotSummarySection (PWHL Phase 1+2, 2026-12-23) is the simpler,
+// orientation-free counterpart to ShotZoneSection -- shown ONLY for a
+// league with real shot events but no zone/orientation data (PWHL
+// this round). NHL keeps ShotZoneSection's richer zone/rink view and
+// never shows this section too, even though the pipeline computes
+// shot_summary for NHL as well (bookkeeping only).
+const showShotSummary =
+  leagueConfig.capabilities.shot_events && !leagueConfig.capabilities.shot_location;
 
 const currentStreakGames =
   player.streaks.status === "ok" ? player.streaks.current_point_streak!.games : null;
@@ -184,6 +193,7 @@ const heroStats: Array<{ label: string; value: string }> =
       {player.role === "skater" && <StreaksBlock streaks={player.streaks} />}
       <Last10GamesTable player={player} labels={labels} />
       <ShotZoneSection player={player} labels={labels} league={leagueConfig} />
+      {showShotSummary && <ShotSummarySection player={player} labels={labels} />}
       <DeploymentSection player={player} labels={labels} league={league} />
     </div>
     <div>
