@@ -1,18 +1,215 @@
 {
-  "schema_version": 14,
+  "schema_version": 16,
   "league": "pwhl",
   "team": "DET",
   "season": "11",
   "data_source": "live",
-  "generated_at": "2026-12-22T16:57:51+00:00",
-  "min_games_played_for_leaders": 4,
+  "generated_at": "2026-12-23T01:50:38+00:00",
+  "min_games_played_for_leaders": 3,
+  "team_games_played": 3,
   "leaders": {
-    "points": [],
-    "goals": [],
-    "assists": [],
-    "ice_time": [],
-    "hits": [],
-    "save_pct": []
+    "points": [
+      {
+        "player_id": 63,
+        "name": "Daryl Watts",
+        "position": "LW",
+        "value": 4,
+        "games_played": 3
+      },
+      {
+        "player_id": 65,
+        "name": "Jesse Compher",
+        "position": "C",
+        "value": 3,
+        "games_played": 3
+      },
+      {
+        "player_id": 13,
+        "name": "Hilary Knight",
+        "position": "RW",
+        "value": 3,
+        "games_played": 3
+      },
+      {
+        "player_id": 279,
+        "name": "Kira Juodikis",
+        "position": "RW",
+        "value": 2,
+        "games_played": 3
+      },
+      {
+        "player_id": 305,
+        "name": "Nina Jobst-Smith",
+        "position": "RD",
+        "value": 2,
+        "games_played": 3
+      }
+    ],
+    "goals": [
+      {
+        "player_id": 63,
+        "name": "Daryl Watts",
+        "position": "LW",
+        "value": 2,
+        "games_played": 3
+      },
+      {
+        "player_id": 65,
+        "name": "Jesse Compher",
+        "position": "C",
+        "value": 1,
+        "games_played": 3
+      },
+      {
+        "player_id": 13,
+        "name": "Hilary Knight",
+        "position": "RW",
+        "value": 1,
+        "games_played": 3
+      },
+      {
+        "player_id": 279,
+        "name": "Kira Juodikis",
+        "position": "RW",
+        "value": 1,
+        "games_played": 3
+      },
+      {
+        "player_id": 347,
+        "name": "Casey Borgiel",
+        "position": "RD",
+        "value": 1,
+        "games_played": 3
+      }
+    ],
+    "assists": [
+      {
+        "player_id": 63,
+        "name": "Daryl Watts",
+        "position": "LW",
+        "value": 2,
+        "games_played": 3
+      },
+      {
+        "player_id": 65,
+        "name": "Jesse Compher",
+        "position": "C",
+        "value": 2,
+        "games_played": 3
+      },
+      {
+        "player_id": 13,
+        "name": "Hilary Knight",
+        "position": "RW",
+        "value": 2,
+        "games_played": 3
+      },
+      {
+        "player_id": 305,
+        "name": "Nina Jobst-Smith",
+        "position": "RD",
+        "value": 2,
+        "games_played": 3
+      },
+      {
+        "player_id": 141,
+        "name": "Akane Shiga",
+        "position": "RW",
+        "value": 2,
+        "games_played": 3
+      }
+    ],
+    "ice_time": [
+      {
+        "player_id": 13,
+        "name": "Hilary Knight",
+        "position": "RW",
+        "value": 1450,
+        "games_played": 3
+      },
+      {
+        "player_id": 63,
+        "name": "Daryl Watts",
+        "position": "LW",
+        "value": 1355,
+        "games_played": 3
+      },
+      {
+        "player_id": 65,
+        "name": "Jesse Compher",
+        "position": "C",
+        "value": 1332,
+        "games_played": 3
+      },
+      {
+        "player_id": 196,
+        "name": "Cayla Barnes",
+        "position": "RD",
+        "value": 1309,
+        "games_played": 3
+      },
+      {
+        "player_id": 219,
+        "name": "Stephanie Markowski",
+        "position": "LD",
+        "value": 1217,
+        "games_played": 3
+      }
+    ],
+    "hits": [
+      {
+        "player_id": 141,
+        "name": "Akane Shiga",
+        "position": "RW",
+        "value": 4,
+        "games_played": 3,
+        "per_game": 1.33
+      },
+      {
+        "player_id": 129,
+        "name": "Mellissa Channell-Watkins",
+        "position": "LD",
+        "value": 4,
+        "games_played": 3,
+        "per_game": 1.33
+      },
+      {
+        "player_id": 359,
+        "name": "MK O'Brien",
+        "position": "LW",
+        "value": 3,
+        "games_played": 3,
+        "per_game": 1.0
+      },
+      {
+        "player_id": 180,
+        "name": "Sydney Bard",
+        "position": "RD",
+        "value": 3,
+        "games_played": 3,
+        "per_game": 1.0
+      },
+      {
+        "player_id": 347,
+        "name": "Casey Borgiel",
+        "position": "RD",
+        "value": 2,
+        "games_played": 3,
+        "per_game": 0.67
+      }
+    ],
+    "save_pct": [
+      {
+        "player_id": 408,
+        "name": "Andrea Br\u00e4ndli",
+        "position": "G",
+        "value": 0.901,
+        "games_played": 3,
+        "shots_against": 81,
+        "gaa": 2.61,
+        "confidence_tier": "early_read"
+      }
+    ]
   },
   "form": {
     "heating_up": [],
@@ -32,5 +229,193 @@
       "start_date": "2026-12-06"
     }
   ],
-  "team_games_played": 4
+  "lines": {
+    "status": "ok",
+    "season": {
+      "games_with_shift_data": 3,
+      "games_played": 3,
+      "since_date": "2026-12-06",
+      "through_date": "2026-12-19",
+      "forward_lines": [
+        [
+          {
+            "player_id": 13,
+            "name": "Hilary Knight",
+            "position": "RW"
+          },
+          {
+            "player_id": 63,
+            "name": "Daryl Watts",
+            "position": "LW"
+          },
+          {
+            "player_id": 65,
+            "name": "Jesse Compher",
+            "position": "C"
+          }
+        ],
+        [
+          {
+            "player_id": 4,
+            "name": "Shiann Darkangelo",
+            "position": "C"
+          },
+          {
+            "player_id": 141,
+            "name": "Akane Shiga",
+            "position": "RW"
+          },
+          {
+            "player_id": 181,
+            "name": "Hannah Bilka",
+            "position": "LW"
+          }
+        ],
+        [
+          {
+            "player_id": 359,
+            "name": "MK O'Brien",
+            "position": "LW"
+          },
+          {
+            "player_id": 279,
+            "name": "Kira Juodikis",
+            "position": "RW"
+          },
+          {
+            "player_id": 269,
+            "name": "Vanessa Upson",
+            "position": "C"
+          }
+        ],
+        [
+          {
+            "player_id": 404,
+            "name": "Gabby Jones",
+            "position": "C"
+          },
+          {
+            "player_id": 376,
+            "name": "Sena Catterall",
+            "position": "LW"
+          },
+          {
+            "player_id": 347,
+            "name": "Casey Borgiel",
+            "position": "RW"
+          }
+        ]
+      ],
+      "defense_pairs": [
+        [
+          {
+            "player_id": 196,
+            "name": "Cayla Barnes",
+            "position": "RD"
+          },
+          {
+            "player_id": 219,
+            "name": "Stephanie Markowski",
+            "position": "LD"
+          }
+        ],
+        [
+          {
+            "player_id": 129,
+            "name": "Mellissa Channell-Watkins",
+            "position": "LD"
+          },
+          {
+            "player_id": 180,
+            "name": "Sydney Bard",
+            "position": "RD"
+          }
+        ],
+        [
+          {
+            "player_id": 305,
+            "name": "Nina Jobst-Smith",
+            "position": "RD"
+          },
+          {
+            "player_id": 254,
+            "name": "Mia Biotti",
+            "position": "LD"
+          }
+        ]
+      ],
+      "pp_units": [
+        [
+          {
+            "player_id": 13,
+            "name": "Hilary Knight",
+            "position": "RW"
+          },
+          {
+            "player_id": 63,
+            "name": "Daryl Watts",
+            "position": "LW"
+          },
+          {
+            "player_id": 65,
+            "name": "Jesse Compher",
+            "position": "C"
+          },
+          {
+            "player_id": 305,
+            "name": "Nina Jobst-Smith",
+            "position": "RD"
+          },
+          {
+            "player_id": 181,
+            "name": "Hannah Bilka",
+            "position": "LW"
+          }
+        ],
+        [
+          {
+            "player_id": 196,
+            "name": "Cayla Barnes",
+            "position": "RD"
+          },
+          {
+            "player_id": 219,
+            "name": "Stephanie Markowski",
+            "position": "LD"
+          },
+          {
+            "player_id": 4,
+            "name": "Shiann Darkangelo",
+            "position": "C"
+          },
+          {
+            "player_id": 141,
+            "name": "Akane Shiga",
+            "position": "RW"
+          },
+          {
+            "player_id": 129,
+            "name": "Mellissa Channell-Watkins",
+            "position": "LD"
+          }
+        ]
+      ]
+    },
+    "last_n": null,
+    "window_games": 3,
+    "latest_game_date": "2026-12-19"
+  },
+  "line_effectiveness": {
+    "status": "not_available_for_league",
+    "games_with_shift_and_shot_data": 0,
+    "games_played": 0,
+    "since_date": null,
+    "through_date": null,
+    "min_shared_toi_minutes": 0,
+    "baseline_attempts_for_per_60": null,
+    "baseline_attempts_against_per_60": null,
+    "baseline_attempt_share": null,
+    "most_effective": null,
+    "least_effective": null
+  }
 }

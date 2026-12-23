@@ -34,27 +34,64 @@ from dataclasses import dataclass
 import requests
 
 from wingdex_pipeline.completeness import check_game_toi_plausibility, check_schedule_completeness
-from wingdex_pipeline.io_paths import game_file_path, shots_file_path
+from wingdex_pipeline.io_paths import game_file_path, goalie_peers_path, shifts_file_path, shots_file_path
 from wingdex_pipeline.league_config import shot_zones_config
-from wingdex_pipeline.models import GameShotsDocument
+from wingdex_pipeline.metrics.deployment import RECONCILIATION_TOLERANCE_SECONDS
+from wingdex_pipeline.models import GameShiftsDocument, GameShotsDocument
 from wingdex_pipeline.peers import now_iso
 from wingdex_pipeline.schema_validate import validate_document
 from wingdex_pipeline.sources.nhl import (
+    HtmlShiftReportParseError,
     NHLSource,
+    build_shift_intervals_from_html,
     list_finished_games,
     parse_boxscore,
+    parse_html_shift_report,
     parse_play_by_play_shots,
+    parse_shift_chart_rows,
 )
 from wingdex_pipeline.sources.pwhl import (
     PWHLSource,
     list_finished_game_ids,
     merge_shifts_into_game_document,
+    parse_game_shift_intervals,
     parse_game_shifts,
     parse_game_summary,
     resolve_team_id,
     team_code_by_id,
 )
 from wingdex_pipeline.sources.pwhl import latest_regular_season as pwhl_latest_regular_season
+
+
+def known_goalie_ids_for_team(league: str, season: str, team_code: str) -> set[int]:
+    """Every goalie id the league-wide goalie peer table currently
+    attributes to `team_code`, this season -- used to exclude goalies
+    from a shift-interval list for a team whose own roster we don't
+    otherwise have on hand (the OPPONENT, in every case; see
+    metrics/deployment.py's module docstring on why this never matters
+    for the tracked team, which always has its own already-ingested
+    roster to check against instead).
+
+    Reads whatever the peer table already has on disk -- this function
+    makes no live call of its own. If the peer table hasn't been
+    refreshed yet this run (or ever), it returns an empty set rather
+    than raising, same "mark unavailable, don't guess" posture as
+    everywhere else in this module; the caller's own HTML-report
+    shift-pattern heuristic (NHL) or this same emptiness (PWHL, where a
+    missed goalie would show up as an extra "skater" in the opponent's
+    on-ice count) is the fallback, not a hard failure. A goalie traded
+    mid-season is attributed to their CURRENT team in this table, not
+    whichever team they were on during a specific earlier game -- a
+    known, low-risk simplification (goalie trades are rare) consistent
+    with this pipeline's existing "two different seasons" handling
+    elsewhere (see docs/METRICS.md).
+    """
+    path = goalie_peers_path(league, season)
+    if not path.exists():
+        return set()
+    with path.open("r", encoding="utf-8") as f:
+        doc = json.load(f)
+    return {p["player_id"] for p in doc.get("players", []) if p.get("team") == team_code}
 
 
 @dataclass(frozen=True)
@@ -177,6 +214,195 @@ def ingest_team_shots(source: NHLSource, *, team: str, league: str = "nhl") -> S
 
 
 @dataclass(frozen=True)
+class NHLShiftsIngestResult:
+    written_game_ids: list[int]
+    skipped_game_ids: list[int]
+    unavailable_game_ids: list[int]
+    shiftchart_source_game_ids: list[int]
+    html_report_source_game_ids: list[int]
+
+
+def _toi_by_player_id(skaters: list[dict]) -> dict[int, int]:
+    return {s["player_id"]: s["toi_seconds"] for s in skaters if s.get("toi_seconds") is not None}
+
+
+def _max_reconciliation_diff(intervals: list, toi_by_player_id: dict[int, int]) -> int:
+    """Largest per-player discrepancy, in seconds, between summed
+    tracked-team shift duration and that player's own already-ingested
+    boxscore TOI -- 0 if there's nothing to check (no tracked players
+    with a known TOI at all, which should never really happen for a
+    finished game but is handled the same honest way as everywhere
+    else: no claim stronger than the data supports).
+    """
+    summed: dict[int, int] = {}
+    for interval in intervals:
+        if interval.is_tracked_team and interval.player_id is not None:
+            summed[interval.player_id] = summed.get(interval.player_id, 0) + interval.duration_seconds
+    max_diff = 0
+    for player_id, real_toi in toi_by_player_id.items():
+        diff = abs(summed.get(player_id, 0) - real_toi)
+        max_diff = max(max_diff, diff)
+    return max_diff
+
+
+def ingest_team_shifts(source: NHLSource, *, team: str, league: str = "nhl") -> NHLShiftsIngestResult:
+    """Linemates/deployment task (Phase 3): one real shift-level document
+    per finished game, `data/<league>/<team>/shifts/<id>.json` -- see
+    models.GameShiftsDocument. Depends on `ingest_team_games` already
+    having written that game's base document (needs its roster --
+    sweater_number -> player_id -- and real boxscore TOI for
+    reconciliation), unlike `ingest_team_shots`, which is independent.
+
+    **Source order, per game:** try the real-time `shiftcharts` API
+    first (1 call); if it has zero rows for this game (not yet
+    published -- confirmed live to lag ~3-4 weeks, docs/DATA-SOURCES.md
+    1.10.2), fall back to the legacy HTML Time-On-Ice reports (2 calls,
+    home + visitor). **Fail closed, never guessed:** a game whose
+    parsed shifts don't reconcile to the tracked team's own real
+    boxscore TOI within `RECONCILIATION_TOLERANCE_SECONDS`, whose HTML
+    report doesn't parse at all, or whose fetch raises an HTTP error
+    (confirmed live: a real 404 on one specific game's legacy HTML
+    report, likely never archived under this exact path) is left
+    unwritten -- it will be retried automatically on a LATER run
+    (there's no "tried and permanently gave up" marker, unlike
+    `ingest_team_shots`/`ingest_team_games`), since the whole reason a
+    game needs the HTML fallback in the first place is that the
+    primary source hasn't caught up YET, and a later run might succeed
+    where this one couldn't.
+    """
+    schedule = source.get_team_schedule_season(team)
+    season = determine_season(schedule)
+    finished_games = list_finished_games(schedule, team)
+
+    written: list[int] = []
+    skipped: list[int] = []
+    unavailable: list[int] = []
+    from_api: list[int] = []
+    from_html: list[int] = []
+
+    for game in finished_games:
+        game_id = game["id"]
+        path = shifts_file_path(league, team, game_id)
+        if path.exists():
+            skipped.append(game_id)
+            continue
+
+        game_doc_path = game_file_path(league, team, game_id)
+        if not game_doc_path.exists():
+            # No base document yet -- ingest_team_games hasn't run for
+            # this game. Nothing to reconcile against; skip this run,
+            # try again once the base document exists.
+            continue
+        with game_doc_path.open("r", encoding="utf-8") as f:
+            game_doc = json.load(f)
+        opponent = game_doc["opponent"]
+        home_away = game_doc["home_away"]
+        # Tracked team's own goalies: exact, from this already-ingested
+        # game document's own roster (parse_boxscore only ever lists
+        # the tracked team's own skaters/goalies) -- no peer-table
+        # dependency. The opponent's goalies aren't in this document,
+        # so that side falls back to the league-wide peer table (NHL
+        # shiftchart_api path) or the shift-pattern heuristic (HTML
+        # fallback path, see build_shift_intervals_from_html).
+        tracked_goalie_ids = {g["player_id"] for g in game_doc.get("goalies", [])}
+        exclude_ids = tracked_goalie_ids | known_goalie_ids_for_team(league, season, opponent)
+        toi_by_player_id = _toi_by_player_id(game_doc["skaters"])
+
+        # Both the shift-chart API call and the HTML-report fallback
+        # (fetch AND parse) are real live HTTP requests to an
+        # unofficial, undocumented endpoint -- a 404/403/5xx on any one
+        # of them for THIS one game (confirmed live: a real 404 on a
+        # legacy HTML report for a specific game id, likely never
+        # archived under this exact path/season) must mark only this
+        # game unavailable and move on, never crash the whole run.
+        # `CallBudgetExceededError`/`CircuitBreakerOpenError` are
+        # deliberately NOT caught here -- those are pipeline-level stop
+        # conditions, not a per-game data issue (same split PWHL's
+        # `enrich_pwhl_games_with_shifts` already makes).
+        try:
+            chart = source.get_shift_chart(game_id)
+            if chart.rows:
+                intervals = parse_shift_chart_rows(
+                    chart, tracked_team=team, exclude_player_ids=exclude_ids
+                )
+                source_name = "shiftchart_api"
+                source_endpoint = chart.source_endpoint
+                raw_bytes = chart.raw_bytes
+            else:
+                home_report = source.get_html_shift_report(game_id, season=season, side="home")
+                visitor_report = source.get_html_shift_report(game_id, season=season, side="visitor")
+                tracked_report = home_report if home_away == "home" else visitor_report
+                opponent_report = visitor_report if home_away == "home" else home_report
+                tracked_rows = parse_html_shift_report(tracked_report.html)
+                opponent_rows = parse_html_shift_report(opponent_report.html)
+                jersey_to_player_id = {
+                    s["sweater_number"]: s["player_id"]
+                    for s in game_doc["skaters"] + game_doc["goalies"]
+                    if s.get("sweater_number") is not None
+                }
+                intervals = build_shift_intervals_from_html(
+                    game_id=game_id,
+                    tracked_rows=tracked_rows,
+                    opponent_rows=opponent_rows,
+                    tracked_team=team,
+                    opponent_team=opponent,
+                    tracked_player_id_by_jersey=jersey_to_player_id,
+                    tracked_exclude_player_ids=exclude_ids,
+                )
+                source_name = "html_report"
+                source_endpoint = f"{tracked_report.source_endpoint} + {opponent_report.source_endpoint}"
+                raw_bytes = tracked_report.raw_bytes + opponent_report.raw_bytes
+        except (requests.RequestException, HtmlShiftReportParseError) as exc:
+            print(
+                f"[wingdex-pipeline] WARNING: shift data unavailable for game {game_id} "
+                f"({exc!r}) -- marking this game's shifts unavailable this run, will "
+                "retry on a later run."
+            )
+            unavailable.append(game_id)
+            continue
+
+        max_diff = _max_reconciliation_diff(intervals, toi_by_player_id)
+        if max_diff > RECONCILIATION_TOLERANCE_SECONDS:
+            print(
+                f"[wingdex-pipeline] WARNING: game {game_id} shifts ({source_name}) did not "
+                f"reconcile to boxscore TOI (max diff {max_diff}s > "
+                f"{RECONCILIATION_TOLERANCE_SECONDS}s tolerance) -- marking unavailable "
+                "rather than publishing an unreconciled shift list."
+            )
+            unavailable.append(game_id)
+            continue
+
+        document = GameShiftsDocument(
+            league=league,
+            game_id=game_id,
+            team=team,
+            source=source_name,
+            source_endpoint=source_endpoint,
+            fetched_at=now_iso(),
+            raw_response_hash=hashlib.sha256(raw_bytes).hexdigest(),
+            reconciliation_max_diff_seconds=max_diff,
+            shifts=intervals,
+        )
+        document_dict = document.to_dict()
+        validate_document(document_dict, "shifts.schema.json")
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8") as f:
+            json.dump(document_dict, f, indent=2)
+            f.write("\n")
+        written.append(game_id)
+        (from_api if source_name == "shiftchart_api" else from_html).append(game_id)
+
+    return NHLShiftsIngestResult(
+        written_game_ids=written,
+        skipped_game_ids=skipped,
+        unavailable_game_ids=unavailable,
+        shiftchart_source_game_ids=from_api,
+        html_report_source_game_ids=from_html,
+    )
+
+
+@dataclass(frozen=True)
 class ShiftsEnrichmentResult:
     """Outcome of `enrich_pwhl_games_with_shifts` -- disjoint, every
     finished game id this run knew about lands in exactly one list.
@@ -185,6 +411,79 @@ class ShiftsEnrichmentResult:
     fetched_game_ids: list[int]
     unavailable_game_ids: list[int]
     already_done_game_ids: list[int]
+
+
+def _write_pwhl_shift_intervals_if_missing(
+    fetched_shifts, *, merged_doc: dict, league: str, team_code: str, game_id: int
+) -> None:
+    """Parses the SAME already-fetched `gameshifts` response a second
+    way (individual intervals, not totals -- see
+    sources/pwhl.parse_game_shift_intervals) and writes
+    `data/<league>/<team>/shifts/<id>.json` if it doesn't already exist.
+    Reconciles against the tracked team's own real, just-merged boxscore
+    TOI (`merged_doc["skaters"]`) before writing -- a game that doesn't
+    reconcile within tolerance is left unwritten, same fail-closed
+    posture as the NHL side, and (per this function's caller) will only
+    be retried if its GAME document is ever deleted and re-ingested,
+    since `skater_toi_available` already marks the base merge as done
+    regardless of this separate write's outcome.
+    """
+    path = shifts_file_path(league, team_code, game_id)
+    if path.exists():
+        return
+
+    season = merged_doc["season"]
+    opponent = merged_doc["opponent"]
+    home_away = merged_doc["home_away"]
+    home_code = team_code if home_away == "home" else opponent
+    visitor_code = opponent if home_away == "home" else team_code
+    # Tracked team's own goalies: exact, from this already-ingested game
+    # document's own roster -- no peer-table dependency (avoids the
+    # ordering problem of needing this RUN's own freshly-refreshed peer
+    # table). The opponent's goalies aren't in this document at all
+    # (parse_game_summary only ever lists the tracked team's own
+    # skaters/goalies), so that side still falls back to the
+    # league-wide peer table, same limitation documented on
+    # `known_goalie_ids_for_team`.
+    tracked_goalie_ids = {g["player_id"] for g in merged_doc.get("goalies", [])}
+    exclude_ids = tracked_goalie_ids | known_goalie_ids_for_team(league, season, opponent)
+
+    intervals = parse_game_shift_intervals(
+        fetched_shifts,
+        game_id=game_id,
+        home_team_code=home_code,
+        visitor_team_code=visitor_code,
+        tracked_team_code=team_code,
+        exclude_player_ids=exclude_ids,
+    )
+    toi_by_player_id = _toi_by_player_id(merged_doc["skaters"])
+    max_diff = _max_reconciliation_diff(intervals, toi_by_player_id)
+    if max_diff > RECONCILIATION_TOLERANCE_SECONDS:
+        print(
+            f"[wingdex-pipeline] WARNING: PWHL game {game_id} shift intervals did not "
+            f"reconcile to boxscore TOI (max diff {max_diff}s > "
+            f"{RECONCILIATION_TOLERANCE_SECONDS}s tolerance) -- not publishing an "
+            "unreconciled shift list for this game."
+        )
+        return
+
+    document = GameShiftsDocument(
+        league=league,
+        game_id=game_id,
+        team=team_code,
+        source="gameshifts",
+        source_endpoint=fetched_shifts.source_endpoint,
+        fetched_at=now_iso(),
+        raw_response_hash=hashlib.sha256(fetched_shifts.raw_bytes).hexdigest(),
+        reconciliation_max_diff_seconds=max_diff,
+        shifts=intervals,
+    )
+    document_dict = document.to_dict()
+    validate_document(document_dict, "shifts.schema.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(document_dict, f, indent=2)
+        f.write("\n")
 
 
 def enrich_pwhl_games_with_shifts(
@@ -260,6 +559,18 @@ def enrich_pwhl_games_with_shifts(
                 raw_response_hash=hashlib.sha256(fetched_shifts.raw_bytes).hexdigest(),
             )
             fetched.append(game_id)
+            # Linemates/deployment task (Phase 3): the SAME gameshifts
+            # response this merge already fetched also carries real
+            # individual shift intervals (both teams) -- parsed a
+            # second time, into a separate per-game document, at ZERO
+            # extra live-call cost. Its own idempotency check (does the
+            # shifts/ file exist yet) is independent of
+            # `skater_toi_available` above, since the two documents
+            # serve different features and one can exist without the
+            # other (e.g. a game ingested before this feature existed).
+            _write_pwhl_shift_intervals_if_missing(
+                fetched_shifts, merged_doc=merged, league=league, team_code=team_code, game_id=game_id
+            )
         except (requests.RequestException, ValueError) as exc:
             print(
                 f"[wingdex-pipeline] WARNING: gameshifts unavailable for PWHL game "

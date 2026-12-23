@@ -1,0 +1,13 @@
+<!-- Fixture stand-in for the main test_cli.py fixture game (2026020521):
+     confirmed live (docs/DATA-SOURCES.md 1.10.2) that this exact game's
+     shift-chart API returns zero rows (the ~3-4 week publish lag), which
+     is why ingest_team_shifts falls back to the HTML report at all for
+     this game id in the test-cli integration tests. This stand-in
+     deliberately has NO player shift tables (unlike the real, trimmed
+     shiftreport_TH_2026020417.html fixture, which is kept for its own
+     dedicated parsing tests in test_nhl_parsing.py) -- parse_html_shift_report
+     is expected to raise HtmlShiftReportParseError on this page, which
+     ingest_team_shifts catches and marks this game's shifts
+     "unavailable this run" rather than crash, exercising that exact
+     fail-closed path end to end. -->
+<html><body><table><tr><td>No data available for this game.</td></tr></table></body></html>

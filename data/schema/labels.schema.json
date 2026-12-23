@@ -4,71 +4,192 @@
   "title": "Form/style tag display text",
   "description": "Hand-maintained display text for the form (on_fire/ice_cold) and style (archetype) overlay tags computed in pipeline/wingdex_pipeline/metrics/form.py and metrics/style.py. Kept as data, not code, so copy can be tuned without touching classification logic. The pipeline validates this against this schema and republishes it verbatim to data/labels.json (same pattern as config/leagues.json -> data/league_capabilities.json) so the site never hardcodes this English text.",
   "type": "object",
-  "required": ["headline", "form", "style", "confidence", "per60_detail", "home", "sample_data_banner", "positions", "last10_table", "info", "shot_zones"],
+  "required": [
+    "headline",
+    "form",
+    "style",
+    "confidence",
+    "per60_detail",
+    "home",
+    "sample_data_banner",
+    "positions",
+    "last10_table",
+    "info",
+    "shot_zones",
+    "deployment",
+    "line_effectiveness"
+  ],
   "additionalProperties": false,
   "properties": {
-    "$comment": { "type": "string" },
+    "$comment": {
+      "type": "string"
+    },
     "positions": {
       "type": "object",
       "description": "Display text for each raw stored position code (C/L/R/D/G, as written by the pipeline -- see player_metrics.schema.json's `position` field). The site shows this text everywhere a position appears; it never displays the raw code directly, and the raw code is never changed on disk. Added 2026-12-18 so wingers read as 'LW'/'RW' instead of the raw 'L'/'R' codes used internally and in percentile-pool grouping.",
-      "required": ["C", "L", "R", "D", "G"],
+      "required": [
+        "C",
+        "L",
+        "R",
+        "D",
+        "G"
+      ],
       "additionalProperties": false,
       "properties": {
-        "C": { "type": "string", "minLength": 1 },
-        "L": { "type": "string", "minLength": 1 },
-        "R": { "type": "string", "minLength": 1 },
-        "D": { "type": "string", "minLength": 1 },
-        "G": { "type": "string", "minLength": 1 }
+        "C": {
+          "type": "string",
+          "minLength": 1
+        },
+        "L": {
+          "type": "string",
+          "minLength": 1
+        },
+        "R": {
+          "type": "string",
+          "minLength": 1
+        },
+        "D": {
+          "type": "string",
+          "minLength": 1
+        },
+        "G": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "last10_table": {
       "type": "object",
       "description": "Added 2026-12-18 (last-10 box-score table): display text for the player-page section showing plain box-score totals (last10_totals/season_totals_with_team/last10_games in player_metrics.schema.json) -- column headers and the two comparison-row labels. One shared column set for both roles (a skater's goalie-only columns, and vice versa, are simply not rendered by the site, since the underlying data is null for those -- see player_metrics.schema.json's totals_entry/game_entry).",
-      "required": ["explainer", "row_labels", "columns", "game_table_columns"],
+      "required": [
+        "explainer",
+        "row_labels",
+        "columns",
+        "game_table_columns"
+      ],
       "additionalProperties": false,
       "properties": {
-        "explainer": { "type": "string", "minLength": 1 },
+        "explainer": {
+          "type": "string",
+          "minLength": 1
+        },
         "row_labels": {
           "type": "object",
-          "required": ["last10", "season"],
+          "required": [
+            "last10",
+            "season"
+          ],
           "additionalProperties": false,
           "properties": {
-            "last10": { "type": "string", "minLength": 1 },
-            "season": { "type": "string", "minLength": 1 }
+            "last10": {
+              "type": "string",
+              "minLength": 1
+            },
+            "season": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "columns": {
           "type": "object",
           "required": [
-            "games", "goals", "assists", "points", "shots", "hits", "blocked_shots", "plus_minus",
-            "pim", "avg_toi_seconds", "shots_against", "saves", "goals_against", "save_pct"
+            "games",
+            "goals",
+            "assists",
+            "points",
+            "shots",
+            "hits",
+            "blocked_shots",
+            "plus_minus",
+            "pim",
+            "avg_toi_seconds",
+            "shots_against",
+            "saves",
+            "goals_against",
+            "save_pct"
           ],
           "additionalProperties": false,
           "properties": {
-            "games": { "type": "string", "minLength": 1 },
-            "goals": { "type": "string", "minLength": 1 },
-            "assists": { "type": "string", "minLength": 1 },
-            "points": { "type": "string", "minLength": 1 },
-            "shots": { "type": "string", "minLength": 1 },
-            "hits": { "type": "string", "minLength": 1 },
-            "blocked_shots": { "type": "string", "minLength": 1 },
-            "plus_minus": { "type": "string", "minLength": 1 },
-            "pim": { "type": "string", "minLength": 1 },
-            "avg_toi_seconds": { "type": "string", "minLength": 1 },
-            "shots_against": { "type": "string", "minLength": 1 },
-            "saves": { "type": "string", "minLength": 1 },
-            "goals_against": { "type": "string", "minLength": 1 },
-            "save_pct": { "type": "string", "minLength": 1 }
+            "games": {
+              "type": "string",
+              "minLength": 1
+            },
+            "goals": {
+              "type": "string",
+              "minLength": 1
+            },
+            "assists": {
+              "type": "string",
+              "minLength": 1
+            },
+            "points": {
+              "type": "string",
+              "minLength": 1
+            },
+            "shots": {
+              "type": "string",
+              "minLength": 1
+            },
+            "hits": {
+              "type": "string",
+              "minLength": 1
+            },
+            "blocked_shots": {
+              "type": "string",
+              "minLength": 1
+            },
+            "plus_minus": {
+              "type": "string",
+              "minLength": 1
+            },
+            "pim": {
+              "type": "string",
+              "minLength": 1
+            },
+            "avg_toi_seconds": {
+              "type": "string",
+              "minLength": 1
+            },
+            "shots_against": {
+              "type": "string",
+              "minLength": 1
+            },
+            "saves": {
+              "type": "string",
+              "minLength": 1
+            },
+            "goals_against": {
+              "type": "string",
+              "minLength": 1
+            },
+            "save_pct": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "game_table_columns": {
           "type": "object",
-          "required": ["date", "opponent", "home_away"],
+          "required": [
+            "date",
+            "opponent",
+            "home_away"
+          ],
           "additionalProperties": false,
           "properties": {
-            "date": { "type": "string", "minLength": 1 },
-            "opponent": { "type": "string", "minLength": 1 },
-            "home_away": { "type": "string", "minLength": 1 }
+            "date": {
+              "type": "string",
+              "minLength": 1
+            },
+            "opponent": {
+              "type": "string",
+              "minLength": 1
+            },
+            "home_away": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         }
       }
@@ -76,44 +197,95 @@
     "sample_data_banner": {
       "type": "object",
       "description": "Added 2026-12-18 (first real --source live run): the visible 'SAMPLE DATA, not real stats' banner text shown on every page whenever that page's data (a player doc or the team summary) carries data_source='fixtures'. Driven by data, not by which directory the site happened to read -- see player_metrics.schema.json / team_summary.schema.json's data_source field and docs/ARCHITECTURE.md 'Site data directory: real vs. sample'.",
-      "required": ["text"],
+      "required": [
+        "text"
+      ],
       "additionalProperties": false,
       "properties": {
-        "text": { "type": "string", "minLength": 1 }
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "per60_detail": {
       "type": "object",
       "description": "Added 2026-12-17 (per-game-as-headline change): the generic, stat-agnostic text for the per-60 'adjusted for ice time' secondary line shown under each per-game headline stat row on a player page. One sentence reused across all four per-game stats rather than four near-duplicate strings -- the per-stat caveat text (power-play inclusion for points_per_60, scorer-dependency for hits/blocks) still lives in each stat_definition's own `caveat` field in config/leagues.json and is shown separately.",
-      "required": ["label_prefix", "explainer"],
+      "required": [
+        "label_prefix",
+        "explainer"
+      ],
       "additionalProperties": false,
       "properties": {
-        "label_prefix": { "type": "string", "minLength": 1 },
-        "explainer": { "type": "string", "minLength": 1 }
+        "label_prefix": {
+          "type": "string",
+          "minLength": 1
+        },
+        "explainer": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "home": {
       "type": "object",
       "description": "Added 2026-12-17 (home-page team-overview replacement): display copy for the home page's form lists, which must show an explicit empty state rather than silently rendering nothing when no player currently qualifies for a list.",
-      "required": ["no_flags_text"],
+      "required": [
+        "no_flags_text"
+      ],
       "additionalProperties": false,
       "properties": {
-        "no_flags_text": { "type": "string", "minLength": 1 }
+        "no_flags_text": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "info": {
       "type": "object",
       "description": "Added 2026-12-22 (D1, info icons): one short explanation per concept, shown via InfoIcon.astro's small '(i)' affordance next to the label it explains, instead of a permanent paragraph of prose in the page body. Each value is the full explanation text (a sentence or two); the visible label stays a single short line everywhere these are used. Per-stat caveats (hits scorer-dependent, blocks team-dependent, power-play note) are NOT here -- those already live with each stat_definition's own `caveat` field in config/leagues.json and flow through the data contract (player_metrics.schema.json's stat_entry.caveat), the one correct source for text that varies per stat and per league.",
-      "required": ["percentile", "trend", "career", "last_n_games", "data_limitations", "leader_minimums", "streak", "confidence_tier"],
+      "required": [
+        "percentile",
+        "trend",
+        "career",
+        "last_n_games",
+        "data_limitations",
+        "leader_minimums",
+        "streak",
+        "confidence_tier",
+        "deployment",
+        "line_effectiveness"
+      ],
       "additionalProperties": false,
       "properties": {
-        "percentile": { "type": "string", "minLength": 1 },
-        "trend": { "type": "string", "minLength": 1 },
-        "career": { "type": "string", "minLength": 1 },
-        "last_n_games": { "type": "string", "minLength": 1 },
-        "data_limitations": { "type": "string", "minLength": 1 },
-        "leader_minimums": { "type": "string", "minLength": 1 },
-        "streak": { "type": "string", "minLength": 1 },
+        "percentile": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trend": {
+          "type": "string",
+          "minLength": 1
+        },
+        "career": {
+          "type": "string",
+          "minLength": 1
+        },
+        "last_n_games": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data_limitations": {
+          "type": "string",
+          "minLength": 1
+        },
+        "leader_minimums": {
+          "type": "string",
+          "minLength": 1
+        },
+        "streak": {
+          "type": "string",
+          "minLength": 1
+        },
         "confidence_tier": {
           "type": "string",
           "minLength": 1,
@@ -123,6 +295,14 @@
           "type": "string",
           "minLength": 1,
           "description": "Added 2026-12-22 (shot-location zones): the first-encounter explanation of what a shot zone is, that a zone's percentage is a plain count (not a rank), and that net placement isn't in the public data this site uses."
+        },
+        "deployment": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Added 2026-12-22 (Phase 3, linemates/lines): the first-encounter explanation of how linemates/lines are derived (real shift-overlap, not the projected lines), and the honest caveat that this is scoped to games with shift data on file, never every game played or 'tonight's' lineup."
+        },
+        "line_effectiveness": {
+          "type": "string"
         }
       }
     },
@@ -130,65 +310,269 @@
       "type": "object",
       "description": "Added 2026-12-22 (shot-location zones, see metrics/shots.py): display text for the shot-zone section of a player page. insight_ok_template has two placeholders the site fills in -- {zone} (the zone's own display label, looked up from data/league_capabilities.json's shot_zones.zones, not from here) and {goals_against}/{shots_faced} (the numbers behind the insight).",
       "required": [
-        "skater_heading", "goalie_heading", "not_available_text", "no_shots_recorded_text",
-        "zone_table_columns", "shot_type_heading", "shot_type_table_columns",
-        "insight_ok_template", "insight_too_few_text", "insight_not_available_text"
+        "skater_heading",
+        "goalie_heading",
+        "not_available_text",
+        "no_shots_recorded_text",
+        "zone_table_columns",
+        "shot_type_heading",
+        "shot_type_table_columns",
+        "insight_ok_template",
+        "insight_too_few_text",
+        "insight_not_available_text"
       ],
       "additionalProperties": false,
       "properties": {
-        "skater_heading": { "type": "string", "minLength": 1 },
-        "goalie_heading": { "type": "string", "minLength": 1 },
-        "not_available_text": { "type": "string", "minLength": 1 },
-        "no_shots_recorded_text": { "type": "string", "minLength": 1 },
+        "skater_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goalie_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "not_available_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "no_shots_recorded_text": {
+          "type": "string",
+          "minLength": 1
+        },
         "zone_table_columns": {
           "type": "object",
-          "required": ["zone", "shots", "goals", "shooting_pct", "share_of_shots", "shots_faced", "goals_against", "save_pct"],
+          "required": [
+            "zone",
+            "shots",
+            "goals",
+            "shooting_pct",
+            "share_of_shots",
+            "shots_faced",
+            "goals_against",
+            "save_pct"
+          ],
           "additionalProperties": false,
           "properties": {
-            "zone": { "type": "string", "minLength": 1 },
-            "shots": { "type": "string", "minLength": 1 },
-            "goals": { "type": "string", "minLength": 1 },
-            "shooting_pct": { "type": "string", "minLength": 1 },
-            "share_of_shots": { "type": "string", "minLength": 1 },
-            "shots_faced": { "type": "string", "minLength": 1 },
-            "goals_against": { "type": "string", "minLength": 1 },
-            "save_pct": { "type": "string", "minLength": 1 }
+            "zone": {
+              "type": "string",
+              "minLength": 1
+            },
+            "shots": {
+              "type": "string",
+              "minLength": 1
+            },
+            "goals": {
+              "type": "string",
+              "minLength": 1
+            },
+            "shooting_pct": {
+              "type": "string",
+              "minLength": 1
+            },
+            "share_of_shots": {
+              "type": "string",
+              "minLength": 1
+            },
+            "shots_faced": {
+              "type": "string",
+              "minLength": 1
+            },
+            "goals_against": {
+              "type": "string",
+              "minLength": 1
+            },
+            "save_pct": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
-        "shot_type_heading": { "type": "string", "minLength": 1 },
+        "shot_type_heading": {
+          "type": "string",
+          "minLength": 1
+        },
         "shot_type_table_columns": {
           "type": "object",
-          "required": ["shot_type", "attempts", "share"],
+          "required": [
+            "shot_type",
+            "attempts",
+            "share"
+          ],
           "additionalProperties": false,
           "properties": {
-            "shot_type": { "type": "string", "minLength": 1 },
-            "attempts": { "type": "string", "minLength": 1 },
-            "share": { "type": "string", "minLength": 1 }
+            "shot_type": {
+              "type": "string",
+              "minLength": 1
+            },
+            "attempts": {
+              "type": "string",
+              "minLength": 1
+            },
+            "share": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
-        "insight_ok_template": { "type": "string", "minLength": 1 },
-        "insight_too_few_text": { "type": "string", "minLength": 1 },
-        "insight_not_available_text": { "type": "string", "minLength": 1 }
+        "insight_ok_template": {
+          "type": "string",
+          "minLength": 1
+        },
+        "insight_too_few_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "insight_not_available_text": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "deployment": {
+      "type": "object",
+      "description": "Added 2026-12-22 (Phase 3, linemates/lines, see metrics/lines.py): display text shared by the player page's Deployment section and the home page's Lines card. cut_template has three placeholders the site fills in -- {games_with_shift_data}, {games_played}, {through_date}. last_n_heading_template has one -- {window_games}.",
+      "required": [
+        "player_heading",
+        "team_heading",
+        "not_available_text",
+        "not_applicable_text",
+        "no_shift_data_player_text",
+        "no_games_team_text",
+        "cut_template",
+        "role_label",
+        "pp_unit_label",
+        "pk_partner_label",
+        "linemates_heading",
+        "toi_split_heading",
+        "toi_ev_label",
+        "toi_pp_label",
+        "toi_pk_label",
+        "forward_lines_heading",
+        "defense_pairs_heading",
+        "pp_units_heading",
+        "last_n_heading_template",
+        "season_heading",
+        "stale_window_text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "player_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "team_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "not_available_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "not_applicable_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "no_shift_data_player_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "no_games_team_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cut_template": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role_label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pp_unit_label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pk_partner_label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "linemates_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toi_split_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toi_ev_label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toi_pp_label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toi_pk_label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "forward_lines_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "defense_pairs_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pp_units_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "last_n_heading_template": {
+          "type": "string",
+          "minLength": 1
+        },
+        "season_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stale_window_text": {
+          "type": "string"
+        }
       }
     },
     "headline": {
       "type": "object",
       "description": "Tooltip-style display text for the top-level headline_form field, keyed by the stat_key of whichever stat_definition is flagged headline:true for a role (points_per_60 for skaters in both NHL and PWHL as of Phase C/gameshifts -- see config/leagues.json's capabilities.rate_form/style -- save_pct for goalies in either league).",
-      "required": ["points_per_60", "save_pct"],
+      "required": [
+        "points_per_60",
+        "save_pct"
+      ],
       "additionalProperties": false,
       "properties": {
-        "points_per_60": { "$ref": "#/$defs/tag_text" },
-        "save_pct": { "$ref": "#/$defs/tag_text" }
+        "points_per_60": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "save_pct": {
+          "$ref": "#/$defs/tag_text"
+        }
       }
     },
     "form": {
       "type": "object",
       "description": "Two independent scopes ('On fire'/'Ice cold' vs. 'Hot season'/'Cold season') -- see metrics/form.py's SCOPE_LAST10/SCOPE_SEASON. The last10 scope's bare label carries no window number (not '(last 10)'): the site appends the actual window size itself (10 games for the NHL, 3 for the PWHL, from config/leagues.json's window_games), since a label baked into this league-agnostic config can't know which league it's being shown for.",
-      "required": ["last10", "season"],
+      "required": [
+        "last10",
+        "season"
+      ],
       "additionalProperties": false,
       "properties": {
-        "last10": { "$ref": "#/$defs/form_scope" },
-        "season": { "$ref": "#/$defs/form_scope" }
+        "last10": {
+          "$ref": "#/$defs/form_scope"
+        },
+        "season": {
+          "$ref": "#/$defs/form_scope"
+        }
       }
     },
     "style": {
@@ -206,48 +590,169 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "offensive_menace": { "$ref": "#/$defs/tag_text" },
-        "defense_first": { "$ref": "#/$defs/tag_text" },
-        "just_punching_things": { "$ref": "#/$defs/tag_text" },
-        "offensive_black_hole": { "$ref": "#/$defs/tag_text" },
-        "offensive_minded": { "$ref": "#/$defs/tag_text" },
-        "cardio_merchant": { "$ref": "#/$defs/tag_text" },
-        "defensive_black_hole": { "$ref": "#/$defs/tag_text" },
-        "under_the_radar": { "$ref": "#/$defs/tag_text" },
-        "balanced_presence": { "$ref": "#/$defs/tag_text" }
+        "offensive_menace": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "defense_first": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "just_punching_things": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "offensive_black_hole": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "offensive_minded": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "cardio_merchant": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "defensive_black_hole": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "under_the_radar": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "balanced_presence": {
+          "$ref": "#/$defs/tag_text"
+        }
       }
     },
     "confidence": {
       "type": "object",
       "description": "Added 2026-12-22 (early-read shrinkage): display text for the four confidence_tier values a stat_entry/style_entry can now carry (metrics/confidence.py). Each value's full description, shown via the InfoIcon pattern; the visible badge is just the label. The site appends '(N GP)' itself for a non-established tier (from confidence.season.games_played / confidence.last10_style.games_played), the same 'config text stays league/count-agnostic, the site adds the number' convention form's last10 label already uses -- see labels.schema.json's own form description.",
-      "required": ["established", "settling", "early_read", "insufficient"],
+      "required": [
+        "established",
+        "settling",
+        "early_read",
+        "insufficient"
+      ],
       "additionalProperties": false,
       "properties": {
-        "$comment": { "type": "string" },
-        "established": { "$ref": "#/$defs/tag_text" },
-        "settling": { "$ref": "#/$defs/tag_text" },
-        "early_read": { "$ref": "#/$defs/tag_text" },
-        "insufficient": { "$ref": "#/$defs/tag_text" }
+        "$comment": {
+          "type": "string"
+        },
+        "established": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "settling": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "early_read": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "insufficient": {
+          "$ref": "#/$defs/tag_text"
+        }
+      }
+    },
+    "line_effectiveness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "team_heading",
+        "most_effective_heading",
+        "least_effective_heading",
+        "not_available_text",
+        "insufficient_text",
+        "cut_template",
+        "shared_toi_label",
+        "attempt_share_label",
+        "attempts_label",
+        "slot_label",
+        "goals_for_against_label",
+        "style_drives_offense",
+        "style_suppresses_chances",
+        "style_two_way",
+        "style_getting_outshot",
+        "style_balanced"
+      ],
+      "properties": {
+        "team_heading": {
+          "type": "string"
+        },
+        "most_effective_heading": {
+          "type": "string"
+        },
+        "least_effective_heading": {
+          "type": "string"
+        },
+        "not_available_text": {
+          "type": "string"
+        },
+        "insufficient_text": {
+          "type": "string"
+        },
+        "cut_template": {
+          "type": "string"
+        },
+        "shared_toi_label": {
+          "type": "string"
+        },
+        "attempt_share_label": {
+          "type": "string"
+        },
+        "attempts_label": {
+          "type": "string"
+        },
+        "slot_label": {
+          "type": "string"
+        },
+        "goals_for_against_label": {
+          "type": "string"
+        },
+        "style_drives_offense": {
+          "type": "string"
+        },
+        "style_suppresses_chances": {
+          "type": "string"
+        },
+        "style_two_way": {
+          "type": "string"
+        },
+        "style_getting_outshot": {
+          "type": "string"
+        },
+        "style_balanced": {
+          "type": "string"
+        }
       }
     }
   },
   "$defs": {
     "form_scope": {
       "type": "object",
-      "required": ["on_fire", "ice_cold"],
+      "required": [
+        "on_fire",
+        "ice_cold"
+      ],
       "additionalProperties": false,
       "properties": {
-        "on_fire": { "$ref": "#/$defs/tag_text" },
-        "ice_cold": { "$ref": "#/$defs/tag_text" }
+        "on_fire": {
+          "$ref": "#/$defs/tag_text"
+        },
+        "ice_cold": {
+          "$ref": "#/$defs/tag_text"
+        }
       }
     },
     "tag_text": {
       "type": "object",
-      "required": ["label", "description"],
+      "required": [
+        "label",
+        "description"
+      ],
       "additionalProperties": false,
       "properties": {
-        "label": { "type": "string", "minLength": 1 },
-        "description": { "type": "string", "minLength": 1 }
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     }
   }

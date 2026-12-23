@@ -73,6 +73,51 @@ API.
   clear the career minimum-sample bar (`status: "ok"`) once the current
   season is excluded.
 
+- `shiftchart_2026020367.json` -- trimmed `stats/rest/en/shiftcharts`
+  response (NYI @ DET, 2026-11-21, real final game -- chosen because
+  this is the specific game `docs/DATA-SOURCES.md` 1.10.1 already
+  documents as having shift data published, unlike later games
+  affected by the ~3-4 week lag): real rows for 4 DET skaters + DET's
+  goalie (John Gibson) + 3 NYI skaters + NYI's goalie, trimmed from the
+  real 38-player/797-row response, plus every real `typeCode` 505 goal
+  marker (kept specifically to exercise the "filter these out, they
+  have no duration" parsing rule). Andrew Copp's (playerId 8477429)
+  1211s total reconciles exactly to the real boxscore TOI already
+  documented in 1.10.1.
+
+- `shiftreport_TH_2026020417.html` / `shiftreport_TV_2026020417.html`
+  -- trimmed real `nhl.com/scores/htmlreports/20262027/{TH,TV}2026020417.HTM`
+  pages (the game 1.10.2 names as affected by the shiftcharts API's
+  publication lag, and the one the follow-up HTML-report probe fetched
+  live): TH keeps 9 real DET players (Chiarot, Dach, Copp, Compher,
+  A. Johansson, Seider, Kolesar, Finnie, and goalie John Gibson); TV
+  keeps 3 real NSH skaters (Wilsby, Struble, Forsberg) and goalie Justus
+  Annunen. Trimmed by truncating whole `<table>`-per-player blocks (the
+  report's own repeating unit), never by hand-editing cell values --
+  every number is real. Ben Chiarot's 28 shifts / 1478s total matches
+  the real reconciliation already recorded in 1.10.2 exactly.
+
+- `shiftchart_2026020521.json`, `shiftreport_TH_2026020521.html` /
+  `shiftreport_TV_2026020521.html` -- NOT real responses, unlike every
+  other fixture in this directory. These exist solely so
+  `test_cli.py`'s full-pipeline integration tests (which run the whole
+  `wingdex-pipeline run --source fixtures` path, including the new
+  `ingest_team_shifts` step, against the main fixture game
+  `boxscore_2026020521.json`) don't crash with a missing-file error.
+  `shiftchart_2026020521.json` is `{"data": [], "total": 0}` -- a
+  faithful stand-in for the real, confirmed-live shape of a
+  not-yet-published game (docs/DATA-SOURCES.md 1.10.2), which correctly
+  sends `ingest_team_shifts` down the HTML-report fallback path. The two
+  HTML files deliberately contain no player shift tables at all, so
+  `parse_html_shift_report` raises `HtmlShiftReportParseError` on them
+  (same as a genuine unexpected page shape would) and `ingest_team_shifts`
+  marks this one game's shifts "unavailable this run" rather than
+  crash -- exercising that exact fail-closed path end to end. The real
+  parsing logic itself is already tested against real responses via
+  `shiftchart_2026020367.json` and `shiftreport_{TH,TV}_2026020417.html`
+  above; these three exist only to keep the CLI integration tests
+  running, not to test parsing correctness.
+
 If the NHL changes a field name or response shape, re-probe (see
 `docs/DATA-SOURCES.md`) and regenerate these rather than hand-editing
 them -- they should always be traceable to a real response.

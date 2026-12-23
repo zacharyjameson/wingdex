@@ -1,5 +1,5 @@
 {
-  "schema_version": 14,
+  "schema_version": 16,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8482078,
@@ -9,91 +9,63 @@
   "position_group": "forward",
   "role": "skater",
   "multi_team_season": false,
-  "games_played_season_all_teams": 34,
-  "games_played_with_team": 34,
+  "games_played_season_all_teams": 36,
+  "games_played_with_team": 36,
   "meets_min_sample": true,
   "min_sample": {
     "metric": "skater_toi_seconds",
     "threshold": 9000,
-    "actual": 40314
+    "actual": 42494
+  },
+  "confidence": {
+    "season": {
+      "tier": "established",
+      "games_played": 36
+    },
+    "last10_style": {
+      "tier": "established",
+      "games_played": 10
+    }
   },
   "last10_window": {
     "games_count": 10,
-    "start_date": "2026-11-27",
-    "end_date": "2026-12-17",
+    "start_date": "2026-12-01",
+    "end_date": "2026-12-20",
     "is_full_window": true
   },
   "last10_totals": {
     "games": 10,
-    "goals": 3,
-    "assists": 8,
-    "points": 11,
-    "shots": 19,
-    "hits": 3,
-    "blocked_shots": 2,
-    "plus_minus": 3,
+    "goals": 2,
+    "assists": 7,
+    "points": 9,
+    "shots": 22,
+    "hits": 4,
+    "blocked_shots": 3,
+    "plus_minus": -1,
     "pim": 0,
-    "avg_toi_seconds": 1198.0,
+    "avg_toi_seconds": 1195.7,
     "shots_against": null,
     "saves": null,
     "goals_against": null,
     "save_pct": null
   },
   "season_totals_with_team": {
-    "games": 34,
+    "games": 36,
     "goals": 13,
-    "assists": 21,
-    "points": 34,
-    "shots": 85,
-    "hits": 14,
-    "blocked_shots": 9,
-    "plus_minus": 4,
+    "assists": 22,
+    "points": 35,
+    "shots": 91,
+    "hits": 15,
+    "blocked_shots": 10,
+    "plus_minus": 2,
     "pim": 10,
-    "avg_toi_seconds": 1185.7,
+    "avg_toi_seconds": 1180.4,
     "shots_against": null,
     "saves": null,
     "goals_against": null,
     "save_pct": null
   },
   "last10_games": [
-    {
-      "game_id": 2026020407,
-      "game_date": "2026-11-27",
-      "opponent": "CBJ",
-      "home_away": "away",
-      "goals": 0,
-      "assists": 1,
-      "points": 1,
-      "shots": 0,
-      "hits": 0,
-      "blocked_shots": 0,
-      "plus_minus": 1,
-      "pim": 0,
-      "toi_seconds": 1059,
-      "shots_against": null,
-      "saves": null,
-      "goals_against": null,
-      "save_pct": null
-    },
-    {
-      "game_id": 2026020417,
-      "game_date": "2026-11-28",
-      "opponent": "NSH",
-      "home_away": "home",
-      "goals": 1,
-      "assists": 1,
-      "points": 2,
-      "shots": 3,
-      "hits": 0,
-      "blocked_shots": 0,
-      "plus_minus": 1,
-      "pim": 0,
-      "toi_seconds": 1144,
-      "shots_against": null,
-      "saves": null,
-      "goals_against": null,
-      "save_pct": null
-    },
     {
       "game_id": 2026020436,
       "game_date": "2026-12-01",
@@ -245,10 +217,48 @@
       "saves": null,
       "goals_against": null,
       "save_pct": null
+    },
+    {
+      "game_id": 2026020562,
+      "game_date": "2026-12-18",
+      "opponent": "PHI",
+      "home_away": "away",
+      "goals": 0,
+      "assists": 0,
+      "points": 0,
+      "shots": 2,
+      "hits": 1,
+      "blocked_shots": 0,
+      "plus_minus": -2,
+      "pim": 0,
+      "toi_seconds": 1008,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    },
+    {
+      "game_id": 2026020578,
+      "game_date": "2026-12-20",
+      "opponent": "TBL",
+      "home_away": "home",
+      "goals": 0,
+      "assists": 1,
+      "points": 1,
+      "shots": 4,
+      "hits": 0,
+      "blocked_shots": 1,
+      "plus_minus": 0,
+      "pim": 0,
+      "toi_seconds": 1172,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
     }
   ],
   "data_source": "live",
-  "generated_at": "2026-12-22T17:07:13+00:00",
+  "generated_at": "2026-12-23T01:50:28+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -258,12 +268,13 @@
       "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 1.0,
+      "season_value": 0.972,
       "status": "ranked",
-      "percentile": 90.4,
+      "percentile": 90.0,
+      "confidence_tier": "established",
       "trend": {
-        "rolling_value": 1.1,
-        "season_with_team_value": 1.0,
+        "rolling_value": 0.9,
+        "season_with_team_value": 0.972,
         "rolling_games_count": 10,
         "status": "ok",
         "direction": "no_clear_change",
@@ -289,10 +300,9 @@
         "direction_label": "in line with his career norm",
         "reason": null,
         "career_value": 0.825,
-        "season_value_for_comparison": 1.0,
+        "season_value_for_comparison": 0.972,
         "prior_games": 400
-      },
-      "confidence_tier": "established"
+      }
     },
     {
       "key": "points_per_60",
@@ -302,12 +312,13 @@
       "caveat": "Includes power-play time. A player who gets heavy power-play minutes will look better on this stat than his 5-on-5 play alone would suggest -- it measures total offensive output per minute played, not 5v5 skill in isolation.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 3.036,
+      "season_value": 2.965,
       "status": "ranked",
-      "percentile": 86.4,
+      "percentile": 86.1,
+      "confidence_tier": "established",
       "trend": {
-        "rolling_value": 3.306,
-        "season_with_team_value": 3.036,
+        "rolling_value": 2.71,
+        "season_with_team_value": 2.965,
         "rolling_games_count": 10,
         "status": "ok",
         "direction": "no_clear_change",
@@ -333,10 +344,9 @@
         "direction_label": "in line with his career norm",
         "reason": null,
         "career_value": 2.722,
-        "season_value_for_comparison": 3.036,
+        "season_value_for_comparison": 2.965,
         "prior_games": 400
-      },
-      "confidence_tier": "established"
+      }
     },
     {
       "key": "shots_per_game",
@@ -346,12 +356,13 @@
       "caveat": "A raw per-game rate, not adjusted for ice time -- a player who plays fewer minutes per game will generally produce less per game than a similarly skilled player who plays more, regardless of skill. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 2.5,
+      "season_value": 2.528,
       "status": "ranked",
-      "percentile": 88.7,
+      "percentile": 89.1,
+      "confidence_tier": "established",
       "trend": {
-        "rolling_value": 1.9,
-        "season_with_team_value": 2.5,
+        "rolling_value": 2.2,
+        "season_with_team_value": 2.528,
         "rolling_games_count": 10,
         "status": "ok",
         "direction": "no_clear_change",
@@ -377,10 +388,9 @@
         "direction_label": "in line with his career norm",
         "reason": null,
         "career_value": 2.115,
-        "season_value_for_comparison": 2.5,
+        "season_value_for_comparison": 2.528,
         "prior_games": 400
-      },
-      "confidence_tier": "established"
+      }
     },
     {
       "key": "shots_per_60",
@@ -390,12 +400,13 @@
       "caveat": null,
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 7.59,
+      "season_value": 7.709,
       "status": "ranked",
-      "percentile": 76.4,
+      "percentile": 76.8,
+      "confidence_tier": "established",
       "trend": {
-        "rolling_value": 5.71,
-        "season_with_team_value": 7.59,
+        "rolling_value": 6.624,
+        "season_with_team_value": 7.709,
         "rolling_games_count": 10,
         "status": "ok",
         "direction": "no_clear_change",
@@ -421,10 +432,9 @@
         "direction_label": "in line with his career norm",
         "reason": null,
         "career_value": 6.978,
-        "season_value_for_comparison": 7.59,
+        "season_value_for_comparison": 7.709,
         "prior_games": 400
-      },
-      "confidence_tier": "established"
+      }
     },
     {
       "key": "hits_per_game",
@@ -434,12 +444,13 @@
       "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally rack up fewer hits per game regardless of physicality. Hit counts are also recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 0.412,
+      "season_value": 0.417,
       "status": "ranked",
-      "percentile": 13.6,
+      "percentile": 13.5,
+      "confidence_tier": "established",
       "trend": {
-        "rolling_value": 0.3,
-        "season_with_team_value": 0.412,
+        "rolling_value": 0.4,
+        "season_with_team_value": 0.417,
         "rolling_games_count": 10,
         "status": "insufficient_power",
         "direction": null,
@@ -465,10 +476,9 @@
         "direction_label": "in line with his career norm",
         "reason": null,
         "career_value": 0.647,
-        "season_value_for_comparison": 0.412,
+        "season_value_for_comparison": 0.417,
         "prior_games": 400
-      },
-      "confidence_tier": "established"
+      }
     },
     {
       "key": "hits_per_60",
@@ -478,12 +488,13 @@
       "caveat": "A style/activity indicator, not a quality ranking. Hit counts are recorded by an in-arena scorer, and scoring tendencies vary noticeably from building to building -- fine to track for one player over time, less reliable to compare precisely across players on different teams. A high rate reflects a physical, engaged role, not necessarily a more effective player.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 1.25,
+      "season_value": 1.271,
       "status": "ranked",
-      "percentile": 10.8,
+      "percentile": 11.6,
+      "confidence_tier": "established",
       "trend": {
-        "rolling_value": 0.902,
-        "season_with_team_value": 1.25,
+        "rolling_value": 1.204,
+        "season_with_team_value": 1.271,
         "rolling_games_count": 10,
         "status": "insufficient_power",
         "direction": null,
@@ -509,10 +520,9 @@
         "direction_label": "less active than his career norm",
         "reason": null,
         "career_value": 2.136,
-        "season_value_for_comparison": 1.25,
+        "season_value_for_comparison": 1.271,
         "prior_games": 400
-      },
-      "confidence_tier": "established"
+      }
     },
     {
       "key": "blocked_shots_per_game",
@@ -522,12 +532,13 @@
       "caveat": "A style/activity indicator, not a quality ranking, and not adjusted for ice time -- a player who plays fewer minutes per game will generally block fewer shots per game regardless of willingness to block pucks. Partly reflects how much a player's own team spends defending, too. See the per-60 figure shown with this stat for an ice-time-adjusted comparison.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 0.265,
+      "season_value": 0.278,
       "status": "ranked",
-      "percentile": 15.2,
+      "percentile": 18.2,
+      "confidence_tier": "established",
       "trend": {
-        "rolling_value": 0.2,
-        "season_with_team_value": 0.265,
+        "rolling_value": 0.3,
+        "season_with_team_value": 0.278,
         "rolling_games_count": 10,
         "status": "insufficient_power",
         "direction": null,
@@ -553,10 +564,9 @@
         "direction_label": "in line with his career norm",
         "reason": null,
         "career_value": 0.335,
-        "season_value_for_comparison": 0.265,
+        "season_value_for_comparison": 0.278,
         "prior_games": 400
-      },
-      "confidence_tier": "established"
+      }
     },
     {
       "key": "blocked_shots_per_60",
@@ -566,12 +576,13 @@
       "caveat": "A style/activity indicator, not a quality ranking. Partly reflects how much a player's own team spends defending (more pucks to block when your team is hemmed in) as well as his own willingness to get in front of shots, so it isn't purely an individual skill number -- a team effect, not just a player one. A high rate is not necessarily better defensive play on its own.",
       "comparability": null,
       "higher_is_better": true,
-      "season_value": 0.804,
+      "season_value": 0.847,
       "status": "ranked",
-      "percentile": 7.2,
+      "percentile": 9.3,
+      "confidence_tier": "established",
       "trend": {
-        "rolling_value": 0.601,
-        "season_with_team_value": 0.804,
+        "rolling_value": 0.903,
+        "season_with_team_value": 0.847,
         "rolling_games_count": 10,
         "status": "insufficient_power",
         "direction": null,
@@ -597,10 +608,9 @@
         "direction_label": "in line with his career norm",
         "reason": null,
         "career_value": 1.105,
-        "season_value_for_comparison": 0.804,
+        "season_value_for_comparison": 0.847,
         "prior_games": 400
-      },
-      "confidence_tier": "established"
+      }
     },
     {
       "key": "giveaway_takeaway_diff",
@@ -613,8 +623,9 @@
       "season_value": -31,
       "status": "unranked",
       "percentile": null,
+      "confidence_tier": "not_applicable",
       "trend": {
-        "rolling_value": -14,
+        "rolling_value": -11,
         "season_with_team_value": -31,
         "rolling_games_count": 10,
         "status": "not_applicable",
@@ -643,8 +654,7 @@
         "career_value": null,
         "season_value_for_comparison": -31,
         "prior_games": 400
-      },
-      "confidence_tier": "not_applicable"
+      }
     }
   ],
   "style": {
@@ -652,29 +662,29 @@
       "status": "ok",
       "archetype": "offensive_menace",
       "label": "Offensive menace",
+      "confidence_tier": "established",
       "axes": {
-        "offense": 86.4,
-        "shots": 76.4,
-        "hits": 10.8,
-        "blocks": 7.2
+        "offense": 86.1,
+        "shots": 76.8,
+        "hits": 11.6,
+        "blocks": 9.3
       },
-      "toi_percentile": 91.8,
-      "relative_plus_minus_per_60": null,
-      "confidence_tier": "established"
+      "toi_percentile": 90.5,
+      "relative_plus_minus_per_60": null
     },
     "last10": {
       "status": "ok",
       "archetype": "offensive_menace",
       "label": "Offensive menace",
+      "confidence_tier": "established",
       "axes": {
-        "offense": 91.4,
-        "shots": 38.4,
-        "hits": 5.9,
-        "blocks": 3.6
+        "offense": 81.4,
+        "shots": 56.7,
+        "hits": 10.5,
+        "blocks": 11.8
       },
-      "toi_percentile": 92.4,
-      "relative_plus_minus_per_60": 1.784,
-      "confidence_tier": "established"
+      "toi_percentile": 92.5,
+      "relative_plus_minus_per_60": 0.819
     }
   },
   "headline_form": {
@@ -696,11 +706,11 @@
   "streaks": {
     "status": "ok",
     "current_point_streak": {
-      "games": 2,
-      "goals": 1,
-      "assists": 3,
-      "points": 4,
-      "start_date": "2026-12-15"
+      "games": 1,
+      "goals": 0,
+      "assists": 1,
+      "points": 1,
+      "start_date": "2026-12-20"
     },
     "longest_point_streak": {
       "games": 5,
@@ -711,21 +721,1162 @@
       "games": 0
     }
   },
-  "confidence": {
-    "season": {
-      "tier": "established",
-      "games_played": 34
-    },
-    "last10_style": {
-      "tier": "established",
-      "games_played": 10
-    }
-  },
   "shot_zones": {
-    "status": "not_available_for_league",
-    "total_shots": 0,
-    "zones": [],
-    "shot_type_split": [],
-    "shots": []
+    "status": "ok",
+    "total_shots": 185,
+    "zones": [
+      {
+        "zone": "slot",
+        "shots": 75,
+        "goals": 6,
+        "shooting_pct": 0.1765,
+        "share_of_shots": 0.4054
+      },
+      {
+        "zone": "neutral_other",
+        "shots": 51,
+        "goals": 5,
+        "shooting_pct": 0.1613,
+        "share_of_shots": 0.2757
+      },
+      {
+        "zone": "high_slot",
+        "shots": 29,
+        "goals": 2,
+        "shooting_pct": 0.1667,
+        "share_of_shots": 0.1568
+      },
+      {
+        "zone": "right_point",
+        "shots": 10,
+        "goals": 0,
+        "shooting_pct": 0.0,
+        "share_of_shots": 0.0541
+      },
+      {
+        "zone": "right_circle",
+        "shots": 7,
+        "goals": 0,
+        "shooting_pct": 0.0,
+        "share_of_shots": 0.0378
+      },
+      {
+        "zone": "left_point",
+        "shots": 6,
+        "goals": 0,
+        "shooting_pct": 0.0,
+        "share_of_shots": 0.0324
+      },
+      {
+        "zone": "left_circle",
+        "shots": 5,
+        "goals": 0,
+        "shooting_pct": null,
+        "share_of_shots": 0.027
+      },
+      {
+        "zone": "behind_low_wide",
+        "shots": 2,
+        "goals": 0,
+        "shooting_pct": 0.0,
+        "share_of_shots": 0.0108
+      }
+    ],
+    "shot_type_split": [
+      {
+        "shot_type": "wrist",
+        "attempts": 56,
+        "share": 0.3027
+      },
+      {
+        "shot_type": "snap",
+        "attempts": 50,
+        "share": 0.2703
+      },
+      {
+        "shot_type": "unknown",
+        "attempts": 42,
+        "share": 0.227
+      },
+      {
+        "shot_type": "backhand",
+        "attempts": 14,
+        "share": 0.0757
+      },
+      {
+        "shot_type": "slap",
+        "attempts": 13,
+        "share": 0.0703
+      },
+      {
+        "shot_type": "tip-in",
+        "attempts": 7,
+        "share": 0.0378
+      },
+      {
+        "shot_type": "deflected",
+        "attempts": 2,
+        "share": 0.0108
+      },
+      {
+        "shot_type": "poke",
+        "attempts": 1,
+        "share": 0.0054
+      }
+    ],
+    "shots": [
+      {
+        "x_norm": 80.0,
+        "y_norm": -1.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 36.0,
+        "y_norm": 5.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 71.0,
+        "y_norm": 9.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 84.0,
+        "y_norm": 20.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 69.0,
+        "y_norm": 13.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 53.0,
+        "y_norm": -30.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 54.0,
+        "y_norm": -20.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": -2.0,
+        "y_norm": -10.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 82.0,
+        "y_norm": -21.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 73.0,
+        "y_norm": 16.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 83.0,
+        "y_norm": 1.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 42.0,
+        "y_norm": 37.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 83.0,
+        "y_norm": -7.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 63.0,
+        "y_norm": -16.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 54.0,
+        "y_norm": -8.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 56.0,
+        "y_norm": -7.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 63.0,
+        "y_norm": -18.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": -6.0,
+        "y_norm": -30.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 78.0,
+        "y_norm": 10.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 79.0,
+        "y_norm": -1.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 58.0,
+        "y_norm": 18.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 89.0,
+        "y_norm": 17.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 65.0,
+        "y_norm": -10.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 84.0,
+        "y_norm": -3.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 50.0,
+        "y_norm": 15.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 53.0,
+        "y_norm": 19.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 70.0,
+        "y_norm": -18.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 77.0,
+        "y_norm": -17.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 64.0,
+        "y_norm": -21.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 58.0,
+        "y_norm": -21.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 73.0,
+        "y_norm": -5.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 66.0,
+        "y_norm": -23.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 86.0,
+        "y_norm": 9.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 81.0,
+        "y_norm": -10.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 58.0,
+        "y_norm": -27.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 77.0,
+        "y_norm": -32.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 62.0,
+        "y_norm": -21.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 72.0,
+        "y_norm": 13.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 68.0,
+        "y_norm": -9.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 60.0,
+        "y_norm": -14.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 60.0,
+        "y_norm": -20.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 83.0,
+        "y_norm": 1.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 77.0,
+        "y_norm": -4.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 60.0,
+        "y_norm": 6.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 84.0,
+        "y_norm": -29.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 86.0,
+        "y_norm": -6.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 60.0,
+        "y_norm": -11.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 69.0,
+        "y_norm": -4.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 56.0,
+        "y_norm": -8.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 61.0,
+        "y_norm": 9.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 82.0,
+        "y_norm": -4.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 64.0,
+        "y_norm": 15.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 62.0,
+        "y_norm": -23.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 31.0,
+        "y_norm": -2.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 83.0,
+        "y_norm": -29.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 91.0,
+        "y_norm": -12.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 35.0,
+        "y_norm": 20.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 81.0,
+        "y_norm": 1.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 83.0,
+        "y_norm": 12.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 88.0,
+        "y_norm": 4.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 84.0,
+        "y_norm": -11.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 79.0,
+        "y_norm": 14.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 87.0,
+        "y_norm": 0.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 77.0,
+        "y_norm": -3.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": -77.0,
+        "y_norm": -2.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 62.0,
+        "y_norm": 38.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 77.0,
+        "y_norm": -6.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 72.0,
+        "y_norm": 6.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 68.0,
+        "y_norm": 8.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 30.0,
+        "y_norm": -19.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 61.0,
+        "y_norm": -2.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 66.0,
+        "y_norm": -6.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 84.0,
+        "y_norm": -11.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 58.0,
+        "y_norm": -22.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 51.0,
+        "y_norm": -36.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 68.0,
+        "y_norm": 22.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 80.0,
+        "y_norm": -22.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 46.0,
+        "y_norm": -37.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 57.0,
+        "y_norm": 5.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 31.0,
+        "y_norm": -10.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 49.0,
+        "y_norm": -6.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 51.0,
+        "y_norm": 5.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 80.0,
+        "y_norm": 1.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 41.0,
+        "y_norm": -40.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 67.0,
+        "y_norm": -16.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 76.0,
+        "y_norm": 24.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 76.0,
+        "y_norm": 36.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 62.0,
+        "y_norm": 17.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 86.0,
+        "y_norm": -17.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 75.0,
+        "y_norm": 0.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 79.0,
+        "y_norm": -7.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 57.0,
+        "y_norm": -19.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 64.0,
+        "y_norm": -19.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 49.0,
+        "y_norm": 9.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 55.0,
+        "y_norm": 15.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 57.0,
+        "y_norm": -15.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 48.0,
+        "y_norm": 12.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 83.0,
+        "y_norm": -26.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 52.0,
+        "y_norm": 22.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 54.0,
+        "y_norm": -31.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 81.0,
+        "y_norm": 0.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 71.0,
+        "y_norm": -17.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 77.0,
+        "y_norm": 20.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": -47.0,
+        "y_norm": -36.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 68.0,
+        "y_norm": 16.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 71.0,
+        "y_norm": -21.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 70.0,
+        "y_norm": -2.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 65.0,
+        "y_norm": -27.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 59.0,
+        "y_norm": 10.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 59.0,
+        "y_norm": 21.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 79.0,
+        "y_norm": -14.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 60.0,
+        "y_norm": 28.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 71.0,
+        "y_norm": -25.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 70.0,
+        "y_norm": -3.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 86.0,
+        "y_norm": -5.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 81.0,
+        "y_norm": 1.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 85.0,
+        "y_norm": -3.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 72.0,
+        "y_norm": -32.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 55.0,
+        "y_norm": -24.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 62.0,
+        "y_norm": -21.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 79.0,
+        "y_norm": -26.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 43.0,
+        "y_norm": -2.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 49.0,
+        "y_norm": 2.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 54.0,
+        "y_norm": -20.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 93.0,
+        "y_norm": -23.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 64.0,
+        "y_norm": 21.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 69.0,
+        "y_norm": -1.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 44.0,
+        "y_norm": 26.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 62.0,
+        "y_norm": -24.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 65.0,
+        "y_norm": 14.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 77.0,
+        "y_norm": -12.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 80.0,
+        "y_norm": 1.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 58.0,
+        "y_norm": -4.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 48.0,
+        "y_norm": -27.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 79.0,
+        "y_norm": 14.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 73.0,
+        "y_norm": -11.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 67.0,
+        "y_norm": -23.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 65.0,
+        "y_norm": 12.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 83.0,
+        "y_norm": 3.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 72.0,
+        "y_norm": 24.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 82.0,
+        "y_norm": 12.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 60.0,
+        "y_norm": 17.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 62.0,
+        "y_norm": -21.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 68.0,
+        "y_norm": -31.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 73.0,
+        "y_norm": -19.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 56.0,
+        "y_norm": -13.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 36.0,
+        "y_norm": -14.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 82.0,
+        "y_norm": -10.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 80.0,
+        "y_norm": -2.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 78.0,
+        "y_norm": -6.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 68.0,
+        "y_norm": 5.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 57.0,
+        "y_norm": 31.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 78.0,
+        "y_norm": 0.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 57.0,
+        "y_norm": -34.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 36.0,
+        "y_norm": 7.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 54.0,
+        "y_norm": 27.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 47.0,
+        "y_norm": -39.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 78.0,
+        "y_norm": 5.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 81.0,
+        "y_norm": -3.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 72.0,
+        "y_norm": -22.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 81.0,
+        "y_norm": -19.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 77.0,
+        "y_norm": 27.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 88.0,
+        "y_norm": -3.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 77.0,
+        "y_norm": 1.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 59.0,
+        "y_norm": 3.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": 89.0,
+        "y_norm": 16.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 67.0,
+        "y_norm": -5.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 76.0,
+        "y_norm": -8.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 45.0,
+        "y_norm": -2.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 64.0,
+        "y_norm": -18.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 64.0,
+        "y_norm": -18.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 61.0,
+        "y_norm": -20.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 57.0,
+        "y_norm": -5.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 63.0,
+        "y_norm": -26.0,
+        "outcome": "block"
+      },
+      {
+        "x_norm": -32.0,
+        "y_norm": -4.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 78.0,
+        "y_norm": 8.0,
+        "outcome": "goal"
+      },
+      {
+        "x_norm": 79.0,
+        "y_norm": -19.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 72.0,
+        "y_norm": 29.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 80.0,
+        "y_norm": 3.0,
+        "outcome": "miss"
+      },
+      {
+        "x_norm": 52.0,
+        "y_norm": 4.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 89.0,
+        "y_norm": 13.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 85.0,
+        "y_norm": 19.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 54.0,
+        "y_norm": 6.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 80.0,
+        "y_norm": -2.0,
+        "outcome": "save"
+      },
+      {
+        "x_norm": 75.0,
+        "y_norm": -13.0,
+        "outcome": "save"
+      }
+    ]
+  },
+  "deployment": {
+    "status": "ok",
+    "games_with_shift_data": 18,
+    "games_played": 36,
+    "through_date": "2026-12-20",
+    "latest_game_date": "2026-12-20",
+    "season": {
+      "role": "L1",
+      "pp_unit": 1,
+      "pk_partner": {
+        "player_id": 8477429,
+        "shared_seconds": 385,
+        "share_of_own_time": null,
+        "name": "A. Copp",
+        "position": "C"
+      },
+      "top_linemates_5v5": [
+        {
+          "player_id": 8477429,
+          "shared_seconds": 9992,
+          "share_of_own_time": 0.6094541018603232,
+          "name": "A. Copp",
+          "position": "C"
+        },
+        {
+          "player_id": 8481542,
+          "shared_seconds": 7100,
+          "share_of_own_time": 0.4330588594083562,
+          "name": "M. Seider",
+          "position": "D"
+        },
+        {
+          "player_id": 8478042,
+          "shared_seconds": 6745,
+          "share_of_own_time": 0.4114059164379384,
+          "name": "V. Arvidsson",
+          "position": "L"
+        }
+      ],
+      "toi_ev_seconds": 16395,
+      "toi_pp_seconds": 4635,
+      "toi_pk_seconds": 605,
+      "toi_total_seconds": 21635,
+      "shifts": 411,
+      "avg_shift_seconds": 52.639902676399025,
+      "shifts_per_game": 22.833333333333332,
+      "games_with_shift_data": 18,
+      "game_ids_with_shift_data": [
+        2026020017,
+        2026020035,
+        2026020046,
+        2026020075,
+        2026020090,
+        2026020110,
+        2026020127,
+        2026020149,
+        2026020218,
+        2026020233,
+        2026020238,
+        2026020252,
+        2026020274,
+        2026020290,
+        2026020367,
+        2026020555,
+        2026020562,
+        2026020578
+      ],
+      "since_date": "2026-10-02",
+      "through_date": "2026-12-20"
+    },
+    "last_n": {
+      "role": "L2",
+      "pp_unit": 1,
+      "pk_partner": {
+        "player_id": 8477429,
+        "shared_seconds": 344,
+        "share_of_own_time": null,
+        "name": "A. Copp",
+        "position": "C"
+      },
+      "top_linemates_5v5": [
+        {
+          "player_id": 8477429,
+          "shared_seconds": 7898,
+          "share_of_own_time": 0.8903167624845001,
+          "name": "A. Copp",
+          "position": "C"
+        },
+        {
+          "player_id": 8484794,
+          "shared_seconds": 4304,
+          "share_of_own_time": 0.48517641754029983,
+          "name": "M. Brandsegg-Nyg\u00e5rd",
+          "position": "R"
+        },
+        {
+          "player_id": 8475753,
+          "shared_seconds": 4092,
+          "share_of_own_time": 0.46127832262428137,
+          "name": "J. Faulk",
+          "position": "D"
+        }
+      ],
+      "toi_ev_seconds": 8871,
+      "toi_pp_seconds": 2130,
+      "toi_pk_seconds": 415,
+      "toi_total_seconds": 11416,
+      "shifts": 219,
+      "avg_shift_seconds": 52.12785388127854,
+      "shifts_per_game": 21.9,
+      "games_with_shift_data": 10,
+      "game_ids_with_shift_data": [
+        2026020218,
+        2026020233,
+        2026020238,
+        2026020252,
+        2026020274,
+        2026020290,
+        2026020367,
+        2026020555,
+        2026020562,
+        2026020578
+      ],
+      "since_date": "2026-10-31",
+      "through_date": "2026-12-20"
+    }
   }
 }

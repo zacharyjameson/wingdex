@@ -217,5 +217,25 @@
     "standout_season": [],
     "down_year": []
   },
-  "active_point_streaks": []
+  "active_point_streaks": [],
+  "lines": {
+    "status": "not_available_for_league",
+    "season": null,
+    "last_n": null,
+    "window_games": 0,
+    "latest_game_date": null
+  },
+  "line_effectiveness": {
+    "status": "not_available_for_league",
+    "games_with_shift_and_shot_data": 0,
+    "games_played": 0,
+    "since_date": null,
+    "through_date": null,
+    "min_shared_toi_minutes": 0,
+    "baseline_attempts_for_per_60": null,
+    "baseline_attempts_against_per_60": null,
+    "baseline_attempt_share": null,
+    "most_effective": null,
+    "least_effective": null
+  }
 }

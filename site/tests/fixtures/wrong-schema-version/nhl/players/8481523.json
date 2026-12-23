@@ -380,5 +380,14 @@
     "zones": [],
     "shot_type_split": [],
     "shots": []
+  },
+  "deployment": {
+    "status": "not_available_for_league",
+    "games_with_shift_data": null,
+    "games_played": null,
+    "through_date": null,
+    "season": null,
+    "last_n": null,
+    "latest_game_date": null
   }
 }

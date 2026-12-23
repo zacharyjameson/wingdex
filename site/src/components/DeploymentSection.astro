@@ -1,0 +1,142 @@
+---
+// Deployment section for a player page (Phase 3, linemates/lines,
+// 2026-12-22, see metrics/lines.py/metrics/deployment.py). Shows this
+// player's role (L1-L4/D1-D3), top 5v5 linemates, PP unit, PK
+// partner, and ice-time split by strength state -- measured directly
+// from real shift data, never assumed from the hand-maintained
+// projected lines on the home page.
+//
+// Honest "not available" states, never a silently empty section:
+// not_applicable (goalie -- shift tracking is skater-only),
+// not_available_for_league (capabilities.deployment is false),
+// no_shift_data_for_player (this league has shift data for some
+// games but none that include this player). When status is "ok" or
+// "no_shift_data_for_player", the games_with_shift_data/games_played/
+// through_date cut is ALWAYS shown -- "based on N of M games with
+// shift data, through <date>" -- since NHL coverage right now is well
+// under every game played (docs/DATA-SOURCES.md 1.10.5) and this must
+// never be read as tonight's deployment.
+import type { PlayerDoc, LinemateEntry } from "../types/player.js";
+import type { LabelsDoc } from "../types/labels.js";
+import type { League } from "../lib/paths.js";
+import InfoIcon from "./InfoIcon.astro";
+import DeploymentScopeBlock from "./DeploymentScopeBlock.astro";
+import { positionLabel } from "../lib/format/position.js";
+import { leagueEntry } from "../lib/data/loadLeagueCapabilities.js";
+
+export interface Props {
+  player: PlayerDoc;
+  labels: LabelsDoc;
+  league: League;
+}
+const { player, labels, league } = Astro.props;
+const t = labels.deployment;
+const dep = player.deployment;
+const windowGames = leagueEntry(league).window_games;
+
+function cutLine(
+  gamesWithShiftData: number,
+  gamesPlayed: number,
+  sinceDate: string | null,
+  throughDate: string | null,
+): string {
+  return t.cut_template
+    .replace("{games_with_shift_data}", String(gamesWithShiftData))
+    .replace("{games_played}", String(gamesPlayed))
+    .replace("{since_date}", sinceDate ?? "—")
+    .replace("{through_date}", throughDate ?? "—");
+}
+
+// "Last N games" means the last N games THAT HAVE shift data, which
+// can be well before the team's actual most recent game given NHL's
+// scattered shift-coverage gaps -- flag it explicitly rather than let
+// a reader assume this is current (schema_version 16 fix).
+function staleWindowNote(throughDate: string | null): string | null {
+  if (throughDate === null || dep.latest_game_date === null) return null;
+  if (throughDate >= dep.latest_game_date) return null;
+  return t.stale_window_text.replace("{through_date}", throughDate);
+}
+
+function linemateLabel(entry: LinemateEntry): string {
+  const pos = entry.position ? positionLabel(entry.position, labels) : "";
+  return entry.name ? `${entry.name}${pos ? ` (${pos})` : ""}` : `Player ${entry.player_id}`;
+}
+---
+<section class="deployment-section card" aria-labelledby="deployment-heading">
+  <h2 id="deployment-heading" class="card-title">
+    {t.player_heading}
+    <InfoIcon id="deployment" text={labels.info.deployment} label="How is deployment measured?" />
+  </h2>
+
+  {dep.status === "not_applicable" && <p class="muted">{t.not_applicable_text}</p>}
+  {dep.status === "not_available_for_league" && <p class="muted">{t.not_available_text}</p>}
+
+  {
+    dep.status === "no_shift_data_for_player" && (
+      <Fragment>
+        <p class="muted">{t.no_shift_data_player_text}</p>
+        {dep.games_with_shift_data !== null && dep.games_played !== null && (
+          <p class="cut-note">
+            {cutLine(dep.games_with_shift_data, dep.games_played, dep.season?.since_date ?? null, dep.through_date)}
+          </p>
+        )}
+      </Fragment>
+    )
+  }
+
+  {
+    dep.status === "ok" && dep.season && (
+      <Fragment>
+        <p class="cut-note">
+          {cutLine(dep.games_with_shift_data!, dep.games_played!, dep.season.since_date, dep.through_date)}
+        </p>
+        <DeploymentScopeBlock scope={dep.season} heading={t.season_heading} t={t} linemateLabel={linemateLabel} />
+        {dep.last_n && (
+          <Fragment>
+            <DeploymentScopeBlock
+              scope={dep.last_n}
+              heading={t.last_n_heading_template
+                .replace("{window_games}", String(windowGames))
+                .replace("{since_date}", dep.last_n.since_date ?? "—")
+                .replace("{through_date}", dep.last_n.through_date ?? "—")}
+              t={t}
+              linemateLabel={linemateLabel}
+            />
+            {staleWindowNote(dep.last_n.through_date) && (
+              <p class="cut-note stale-note">{staleWindowNote(dep.last_n.through_date)}</p>
+            )}
+          </Fragment>
+        )}
+      </Fragment>
+    )
+  }
+</section>
+
+<style>
+  .deployment-section {
+    margin-top: var(--space-4);
+  }
+  .deployment-section h2 {
+    margin-top: 0;
+  }
+  .cut-note {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    margin: 0 0 var(--space-3);
+  }
+  .muted {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+  /* "Last N games with shift data" can run well behind the team's
+     actual most recent game given NHL's scattered shift-coverage gaps
+     -- flagged with the same warning palette the sample-data banner
+     uses, never silently left to look current. */
+  .stale-note {
+    color: var(--color-warning-text);
+    background: var(--color-warning-bg);
+    border: 1px solid var(--color-warning-border);
+    border-radius: var(--radius-sm, 4px);
+    padding: var(--space-2);
+  }
+</style>

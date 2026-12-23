@@ -26,10 +26,24 @@
         "season_aggregate_toi": true,
         "rate_form": true,
         "style": true,
-        "career": true
+        "career": true,
+        "deployment": true,
+        "line_effectiveness": true
       },
       "window_games": 10,
       "window_games_note": "The rolling-window size used for every 'last N games' trend/form/style/game-log view (metrics/trend.py's ROLLING_WINDOW_GAMES default, now sourced from here so it is never hardcoded per league) -- about two weeks of a normal 82-game NHL schedule.",
+      "deployment": {
+        "min_strength_segment_seconds": 5,
+        "min_strength_segment_seconds_note": "metrics/deployment.py's smooth_strength_segments majority-vote window, in seconds, applied to the raw per-second EV/PP/PK read before any aggregate (TOI split, linemate overlap by state) is computed from it. Real shift data is recorded to the nearest second, and two teammates routinely end a shift in the same recorded second while their replacement starts a second later -- this creates a brief, spurious skater-count miscount around almost every line change and penalty call that a per-second read would otherwise take at face value. Checked against a real PWHL penalty-kill window (docs/METRICS.md): a few-second window meaningfully cuts the number of distinct segments without materially moving a whole game's EV/PP/PK totals; a much larger window (20-30s) can force a visually cleaner result but changes a window's own EV/PP/PK split by 30%+, which is why it is NOT used -- see deployment.py's own module docstring for the full, honest numbers this value is based on. This does not make a single instant trustworthy either way -- see that docstring's closing line. Same value for both leagues: this is a real-time-recording-granularity artifact, not something that should plausibly differ by league."
+      },
+      "line_effectiveness": {
+        "min_shared_toi_minutes": 20,
+        "established_shared_toi_minutes": 60,
+        "settling_exposure_fraction": 0.5,
+        "shrinkage_k_minutes": 30,
+        "style_threshold_attempts_per_60": 4.0,
+        "_comment": "PROPOSED, not owner-locked against real data (same status as several other not-yet-validated constants in this codebase -- see shrinkage.py/style.py's own PROVISIONAL notes). min_shared_toi_minutes (20): the floor of 5v5 ice time a forward trio must share TOGETHER (not each player's own individual TOI) across every game with both shift AND shot data before it is even enumerated as a candidate -- low enough that a real energy/checking line (which gets far less ice time than a top line) can still qualify, high enough to exclude a one-game, few-shift fluke grouping. established_shared_toi_minutes (60, 3x the floor): the confidence.classify_confidence_tier 'established' bar for THIS feature's own exposure unit (shared trio minutes, not a single player's TOI or a shot count) -- a real top line can reach this across a half-ish season of shift-covered games; most trios won't, and will honestly show the 'early read'/'settling' badge instead, same tier vocabulary as every other early-read feature on this site. shrinkage_k_minutes (30): the prior strength for shrink_rate (metrics/shrinkage.py), applied separately to a trio's attempts-for-per-60 and attempts-against-per-60 before computing a shrunk attempt share -- chosen between shots_per_60's own k=20 (an individual's shot rate, roughly comparable event frequency) and points_per_60's k=120 (a much rarer event); a trio's combined for+against attempt rate while together is in the same rough ballpark as one individual's own shot rate, so a similar k is used rather than inventing a new scale. style_threshold_attempts_per_60 (4.0): how far a trio's SHRUNK for/against rate must clear the team's own 5v5 baseline (either direction) before it earns a 'drives offense'/'suppresses chances'/'two-way'/'getting outshot' label instead of 'balanced' -- see metrics/line_effectiveness.py's module docstring for the exact rule. Every one of these needs a real-data check across more than one team before public launch, the same posture as defensive_black_hole's threshold."
+      },
       "min_sample": {
         "skater_toi_seconds": 9000,
         "skater_toi_seconds_note": "150 minutes total ice time. Chosen as an exposure floor, not a games-played floor: per-60 rate stats are noisy in proportion to TOI, not games dressed, so a flat GP cutoff over- or under-filters players depending on their role (a 4th-liner and a top-pair defenseman accumulate very different TOI in the same number of games). 150 minutes is roughly 7-10 games depending on role (about two weeks of a normal schedule) -- enough to smooth out single-game variance in a per-60 rate while still letting a newly-recalled or returning-from-injury regular appear on their own page fairly quickly. Below this, the player page shows 'limited sample' instead of a percentile rank.",
@@ -305,10 +319,24 @@
         "season_aggregate_toi": true,
         "rate_form": true,
         "style": true,
-        "career": false
+        "career": false,
+        "deployment": true,
+        "line_effectiveness": false
       },
       "window_games": 3,
       "window_games_note": "PWHL plays ~30 regular-season games over about 4.5 months (roughly 1.5/week) -- a 10-game NHL-style window would span closer to two months here, too long to read as 'recent form'. 3 games is roughly two weeks at this league's pace, the same 'about two weeks' intent as NHL's window_games=10, just recalibrated to this league's schedule density.",
+      "deployment": {
+        "min_strength_segment_seconds": 5,
+        "min_strength_segment_seconds_note": "Same value, and same reasoning, as NHL's -- see the nhl league entry's own note. This is a real-time-recording-granularity artifact (two teammates' shifts rounding to the same end-second while a replacement starts a second later), not something with any principled reason to differ by league; the real PWHL game checked against (game 373, a real Shiann Darkangelo hooking minor) is the one this value and deployment.py's module docstring are both based on."
+      },
+      "line_effectiveness": {
+        "min_shared_toi_minutes": 5,
+        "established_shared_toi_minutes": 15,
+        "settling_exposure_fraction": 0.5,
+        "shrinkage_k_minutes": 10,
+        "style_threshold_attempts_per_60": 4.0,
+        "_comment": "DORMANT -- capabilities.line_effectiveness is false for PWHL (no shot-event data on disk at all; data/pwhl/det/ has no shots/ directory, since PWHL shot ingestion was never built -- the period-3+ coordinate-orientation problem documented in docs/DATA-SOURCES.md 2.12.3, and 'PWHL shot charts' is explicitly out of scope for the task this feature was built under). No code path reads this block today; it exists only so the capability can be flipped on later by editing data, not restructuring code, the same convention every other per-league config block in this file follows regardless of current capability truth value. Values are a rough, proportional scale-down of NHL's own (same ratio PP-unit eligibility already uses for a scarcer exposure type) -- NOT validated against any real PWHL line, since none has ever been computed."
+      },
       "min_sample": {
         "skater_toi_seconds": 9000,
         "skater_toi_seconds_note": "Phase C: now usable, and now the ONE qualification floor for EVERY PWHL skater stat_definition below (per-game AND per-60 alike), replacing the old skater_games_played floor -- same 'one qualification bar per player, not two' reasoning as NHL's own _min_sample_reuse_note (a player qualifying for a stat's per-game flavor but not its per-60 counterpart, or vice versa, would be a confusing, arbitrary split). Confirmed live (docs/DATA-SOURCES.md 2.11.1) that per-game skater TOI exists on a separate view (gameshifts) the gamesummary box score doesn't carry -- Phase 0/0-followup probing only ever looked at gamesummary and the league-wide stats view, missing it. Reuses NHL's EXACT number (150 minutes/9000s), not a new PWHL-specific one: this is an ice-time EXPOSURE floor (see NHL's own note), and ice time is measured in the same units regardless of league -- there's no principled reason a PWHL skater's rate should need less real playing time to trust than an NHL skater's. The practical effect early in a short (~30-game) PWHL season is that most skaters will show 'limited sample' for a while, even players who've dressed for every game so far -- that's the honest state of a small sample, not a bug, and this is deliberately NOT loosened for it.",

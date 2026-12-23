@@ -223,8 +223,69 @@ items), or `"ok"`. `player_metrics.py` is fully rewritten every run
 (same reasoning as every bump above), so no migration is needed; this
 is pure schema_version bookkeeping for `career_baseline.schema.json`,
 which carries neither field -- same situation every bump above was in.
+Bumped again (Phase 3, linemates/lines, 2026-12-22 -- see metrics/
+lines.py/metrics/deployment.py and docs/DATA-SOURCES.md 1.9/1.10/
+2.11/2.12): `player_metrics.schema.json` gains a new required
+top-level `deployment` field (role, top-3 5v5 linemates, PP unit, best
+PK partner, TOI split by strength state, season + conditional last_n
+scopes) and `team_summary.schema.json` gains a new required top-level
+`lines` field (forward trios/defense pairs/PP units, same season +
+conditional last_n shape). Both share one honesty contract that
+differs from every earlier bump: NHL's real shift-chart API has
+scattered coverage gaps and its legacy HTML-report fallback is
+confirmed dead (docs/DATA-SOURCES.md 1.10.5, 2026-12-22 live rollout),
+so these two fields are explicitly scoped to "games with shift data on
+disk," carrying `games_with_shift_data`/`games_played`/`through_date`
+so the site can render "based on N of M games" rather than imply
+full-season or "tonight's" coverage -- a real Red Wings season can
+have shift data for well under half its games right now. `config/
+leagues.json` gains `capabilities.deployment` (true for both NHL and
+PWHL) and a per-league `deployment.min_strength_segment_seconds`
+(smoothing threshold for the strength-state sweep's own second-by-
+second noise -- see deployment.py's module docstring on why smoothing
+is a real mitigation, not a cure, and why a single instant's strength
+state must never be read or displayed regardless of threshold). Both
+documents are fully rewritten every run (same reasoning as every bump
+above), so no migration is needed for either; this is pure
+schema_version bookkeeping for `career_baseline.schema.json`, which
+carries neither field -- same situation every bump above was in (see
+`migrations.py`'s most recent bridge function for the pattern, though
+no new one is needed here since nothing about THIS bump touches a
+career baseline's own shape).
+
+Bumped again (forward-trio effectiveness, 2026-12-23 -- see metrics/
+line_effectiveness.py): `team_summary.schema.json` gains a new
+required top-level `line_effectiveness` field (status, the qualifying-
+game cut, the team's own 5v5 baseline, and `most_effective`/
+`least_effective` trio entries) -- the home page's "most/least
+effective line of the season" cards, ranked by shot-attempt share
+relative to the team baseline, never by goals. NHL only this round:
+PWHL has no shot-event data on disk at all (`data/pwhl/det/` has no
+`shots/` directory -- building it was out of scope for the task this
+feature was built under), so `capabilities.line_effectiveness` is
+false for PWHL and the field's status is always
+`"not_available_for_league"` there. Same bump also fixes a real bug in
+`metrics/lines.py`'s `compute_team_lines_and_deployment`: "last N
+games" previously required the team's actual last N games BY FULL
+SCHEDULE to all have shift data (almost never true given NHL's
+scattered coverage gaps); it now means the last N games THAT HAVE
+shift data. `player_metrics.schema.json`'s `deployment` field and
+`team_summary.schema.json`'s `lines` field both gain `latest_game_date`
+(the team's most recently PLAYED game regardless of shift coverage),
+and each scope (`deployment_scope`/`lines_scope`) gains its own
+`since_date` alongside the existing `through_date`, so a last-N window
+can be labelled with its real dates ("last 5 games with shift data,
+Nov 12 to Dec 3") instead of a bare count. `config/leagues.json` gains
+`capabilities.line_effectiveness` and a per-league `line_effectiveness`
+block (shared-minutes floor/established tier, shrinkage prior
+strength, style-label threshold -- all PROPOSED, not owner-locked).
+`team_summary.py` is fully rewritten every run (same reasoning as every
+bump above), so no migration is needed for it; this is pure
+schema_version bookkeeping for `career_baseline.schema.json`, which
+carries none of these fields -- same situation every bump above was in
+(see `migrations.py`'s `migrate_any_role_baseline_v15_to_v16`).
 """
 
 from __future__ import annotations
 
-CURRENT_SCHEMA_VERSION = 14
+CURRENT_SCHEMA_VERSION = 16

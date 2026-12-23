@@ -21,7 +21,12 @@ from pathlib import Path
 from wingdex_pipeline import inspect as inspect_module
 from wingdex_pipeline.contract_canary import run_live_canary, run_live_pwhl_canary
 from wingdex_pipeline.http import RateLimitedSession
-from wingdex_pipeline.ingest import ingest_pwhl_team_games, ingest_team_games, ingest_team_shots
+from wingdex_pipeline.ingest import (
+    ingest_pwhl_team_games,
+    ingest_team_games,
+    ingest_team_shifts,
+    ingest_team_shots,
+)
 from wingdex_pipeline.labels_config import publish_labels
 from wingdex_pipeline.league_config import publish_league_capabilities
 from wingdex_pipeline.metrics.player_metrics import compute_and_write_player_metrics
@@ -89,6 +94,32 @@ def run(*, team: str, source_name: str, max_calls: int | None = None) -> int:
         f"  season {peers_result.season}: {peers_result.skater_count} skaters, "
         f"{peers_result.goalie_count} goalies"
     )
+
+    # Linemates/deployment task (Phase 3): shift-level data for every
+    # finished game, API-first with an HTML-report fallback (see
+    # ingest_team_shifts's own docstring). Deliberately runs AFTER the
+    # peer refresh above -- the opponent's goalie exclusion reads the
+    # just-refreshed league-wide goalie peer table
+    # (known_goalie_ids_for_team), so this run's own fresh data is
+    # available rather than whatever a prior run last wrote (or
+    # nothing, on a first-ever run).
+    print(f"[wingdex-pipeline] ingesting shift data for finished {team} games...")
+    shifts_result = ingest_team_shifts(source, team=team)
+    print(
+        f"  wrote shifts for {len(shifts_result.written_game_ids)} game(s) "
+        f"({len(shifts_result.shiftchart_source_game_ids)} via shiftchart_api, "
+        f"{len(shifts_result.html_report_source_game_ids)} via html_report), "
+        f"skipped {len(shifts_result.skipped_game_ids)} already-ingested, "
+        f"{len(shifts_result.unavailable_game_ids)} unavailable this run"
+    )
+    if shifts_result.unavailable_game_ids:
+        print(
+            "[wingdex-pipeline] WARNING: shifts unavailable this run for game id(s) "
+            f"{shifts_result.unavailable_game_ids} (see warnings above) -- those games' "
+            "deployment/linemate data is incomplete this run and will be retried "
+            "automatically on a later run. This does NOT fail the run.",
+            file=sys.stderr,
+        )
 
     print("[wingdex-pipeline] computing per-player metrics (+ fetching any new career baselines)...")
     # check_completeness: only meaningful (and only ever satisfiable) for

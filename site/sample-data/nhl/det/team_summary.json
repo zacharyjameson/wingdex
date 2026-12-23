@@ -1,10 +1,10 @@
 {
-  "schema_version": 14,
+  "schema_version": 16,
   "league": "nhl",
   "team": "DET",
   "season": "20262027",
   "data_source": "fixtures",
-  "generated_at": "2026-12-22T22:53:47+00:00",
+  "generated_at": "2026-12-23T01:54:04+00:00",
   "min_games_played_for_leaders": 1,
   "team_games_played": 1,
   "leaders": {
@@ -227,5 +227,33 @@
     "standout_season": [],
     "down_year": []
   },
-  "active_point_streaks": []
+  "active_point_streaks": [],
+  "lines": {
+    "status": "no_games_with_shift_data",
+    "season": {
+      "games_with_shift_data": 0,
+      "games_played": 1,
+      "since_date": null,
+      "through_date": null,
+      "forward_lines": [],
+      "defense_pairs": [],
+      "pp_units": []
+    },
+    "last_n": null,
+    "window_games": 10,
+    "latest_game_date": "2026-12-12"
+  },
+  "line_effectiveness": {
+    "games_with_shift_and_shot_data": 0,
+    "games_played": 1,
+    "since_date": null,
+    "through_date": null,
+    "min_shared_toi_minutes": 20,
+    "baseline_attempts_for_per_60": null,
+    "baseline_attempts_against_per_60": null,
+    "baseline_attempt_share": null,
+    "most_effective": null,
+    "least_effective": null,
+    "status": "insufficient_shared_ice_time"
+  }
 }

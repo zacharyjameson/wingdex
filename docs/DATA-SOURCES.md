@@ -721,6 +721,57 @@ inference needed: home's attacking side is the opposite of
 about center ice, not a left/right mirror) for whichever team is
 attacking the "left" end that period.
 
+**1.10.5 The legacy HTML shift-report fallback is DEAD as of the Phase 3
+live rollout, 2026-12-22.** The follow-up probe logged above (section
+4's "Phase D follow-up probe" entry) confirmed `nhl.com/scores/
+htmlreports/<season>/{TH,TV}<gameId>.HTM` working live for game
+2026020417 (Nov 28): both TH and TV returned 200 OK and reconciled
+exactly. During the Phase 3 live rollout, the SAME URL pattern, for the
+SAME game id, now 404s — confirmed with a raw, unauthenticated GET
+(same honest `USER_AGENT`, no browser headers): clean Apache-style
+`404 Not Found` body (196 bytes, `Content-Type: text/html;
+charset=iso-8859-1`), no redirect (`response.history` empty), not a
+bot-detection/captcha page. Every one of 17 real games that needed the
+fallback this rollout 404'd the same way — a total, not partial,
+failure.
+
+**Zero-call diagnosis performed before spending anything further**
+(owner-directed): compared the exact URL string the pipeline builds now
+against every independent record of what worked before --
+`sources/nhl.py`'s `HTML_REPORTS_BASE` (`https://www.nhl.com/scores/
+htmlreports`), this doc's own prose above, `tests/fixtures/nhl/
+README.md`'s fixture-provenance note, and -- most tellingly -- the
+cached real working response itself (`.cache/nhl-shiftreport-
+TH-2026020417.html`), whose own embedded asset references
+(`https://www.nhl.com/scores/htmlreports/scripts/toiTop.js`, `http://
+www.nhl.com/scores/htmlreports/images/logocdet.gif`) confirm the
+working page really was served from `www.nhl.com`, the same domain the
+pipeline requests today. Season segment (`20262027`), `TH`/`TV` prefix,
+and `.HTM` casing all match exactly what the doc above and the fixture
+README describe, and match the literal attempted URL in the real 404
+(`https://www.nhl.com/scores/htmlreports/20262027/TH2026020165.HTM`).
+**No difference was found.** Per the owner's own decision rule for this
+exact case ("if there is no difference ... STOP spending calls, treat
+the fallback as dead"), no corrected-URL live test was run -- there was
+no concrete correction to test.
+
+**Conclusion: this fallback is dead, not salvageable without further
+investigation this round.** Most likely explanation (unconfirmed): the
+NHL retired or relocated this legacy reporting tool sometime between
+the original probe and this rollout, both dated 2026-12-22 in this
+doc's own log but separated by real wall-clock time across sessions.
+The shift-chart API (1.10.1) remains the only working shift-data
+source. Its own coverage has real, scattered gaps throughout the season
+(confirmed live: 7 of Detroit's games from October-November, plus the
+expected ~3-4 week trailing lag window, currently return zero rows) --
+those games' shift/linemate data is simply unavailable for now, and the
+site must say so plainly (count of games with shift data out of games
+played, "through <date>"), never guess or silently drop them from a
+denominator. Revisit the HTML-report path only if a future session has
+a specific reason to -- e.g. trying the exact same URL again after
+enough time has passed that a transient outage becomes less likely, or
+discovering a replacement reporting tool at a different path.
+
 **Calls used this probe: 12 of the 12 NHL budget** (6 to the shiftcharts
 endpoint across different games to find the lag boundary, 1 historical
 sanity check, 1 to re-derive game 2026020250's date, 1 to fetch+save the
@@ -1439,7 +1490,32 @@ periods.
   games the primary `shiftcharts` API hasn't published yet, **not yet
   wired into the pipeline** (Phase 3, linemates/deployment, is not
   built this round — see docs/METRICS.md's "Shot-location zones"
-  section for what WAS built, Phase 2 only).
+  section for what WAS built, Phase 2 only). **UPDATE, Phase 3 live
+  rollout, 2026-12-22: this same endpoint now 404s for every game
+  tried, including this exact game id** — see 1.10.5 for the full
+  zero-call diagnosis and conclusion (dead, not salvageable this round).
+- **Phase 3 live rollout (NHL shift ingestion), 2026-12-22,
+  owner-authorized, 60-call cap for the whole task (counting failed and
+  diagnostic calls, per owner direction after an overage — see below):**
+  62 calls total, 2 over the authorized cap (owner-accepted after the
+  fact; the cap is now tracked as a running tally across the whole
+  task going forward, not reset per invocation). Breakdown: 6 (first
+  batch, found the game-066 reconciliation miss), 1 (diagnosed that
+  miss to one isolated player, Ben Chiarot, 84s — cause not pinned down
+  further, not retried), 8 (a batch attempt that crashed on an
+  unhandled 404 from the HTML fallback — this exposed and got a real
+  code fix, `ingest_team_shifts` now catches `requests.RequestException`
+  per-game instead of crashing the whole run), 1 (a raw, out-of-pipeline
+  GET confirming the 404's exact shape for 1.10.5's diagnosis), 46 (the
+  corrected re-run, which wrote 14 more real games via `shiftchart_api`
+  and surfaced the other 16 of 17 total HTML-fallback 404s — the batch
+  had already found 1 of them before the crash). **Result: 18 of 36
+  real Detroit games this season now have real shift data** (all via
+  `shiftchart_api`, 0-second reconciliation on every one); 1 game
+  (2026020066) is a reconciliation miss, correctly withheld; 17 games
+  are unavailable because the only fallback for the shift-chart API's
+  real coverage gaps is now dead (1.10.5). No 429s/5xx/blocks — every
+  failure was either a clean reconciliation mismatch or a clean 404.
 - Also 2 of the original 6-call PWHL budget (games 370/386's
   `pxpverbose`), used for the goal-anchored/shot-median coordinate-
   orientation re-analysis (2.12.3) requested as a specific follow-up —

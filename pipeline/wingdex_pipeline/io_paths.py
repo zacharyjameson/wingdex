@@ -43,6 +43,14 @@ def shots_file_path(league: str, team: str, game_id: int) -> Path:
     return shots_dir(league, team) / f"{game_id}.json"
 
 
+def shifts_dir(league: str, team: str) -> Path:
+    return DATA_DIR / league / team.lower() / "shifts"
+
+
+def shifts_file_path(league: str, team: str, game_id: int) -> Path:
+    return shifts_dir(league, team) / f"{game_id}.json"
+
+
 def peers_dir(league: str) -> Path:
     return DATA_DIR / league / "peers"
 

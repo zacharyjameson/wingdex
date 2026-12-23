@@ -12,6 +12,8 @@ from wingdex_pipeline.migrations import (
     migrate_any_role_baseline_v11_to_v12,
     migrate_any_role_baseline_v12_to_v13,
     migrate_any_role_baseline_v13_to_v14,
+    migrate_any_role_baseline_v14_to_v15,
+    migrate_any_role_baseline_v15_to_v16,
     migrate_career_baseline_file,
     migrate_career_baselines_on_disk,
     migrate_goalie_baseline_v4_to_v5,
@@ -292,6 +294,46 @@ class TestMigrateAnyRoleBaselineV13ToV14:
         assert doc == original
 
 
+class TestMigrateAnyRoleBaselineV14ToV15:
+    def test_bumps_schema_version_only_for_a_skater_doc(self) -> None:
+        doc = _v4_skater_doc(schema_version=14)
+        migrated = migrate_any_role_baseline_v14_to_v15(doc)
+        assert migrated["schema_version"] == 15
+        assert migrated["baselines"] == doc["baselines"]
+
+    def test_bumps_schema_version_only_for_a_goalie_doc(self) -> None:
+        doc = _v4_goalie_doc(schema_version=14)
+        migrated = migrate_any_role_baseline_v14_to_v15(doc)
+        assert migrated["schema_version"] == 15
+        assert migrated["baselines"] == doc["baselines"]
+
+    def test_does_not_mutate_the_input(self) -> None:
+        doc = _v4_skater_doc(schema_version=14)
+        original = json.loads(json.dumps(doc))
+        migrate_any_role_baseline_v14_to_v15(doc)
+        assert doc == original
+
+
+class TestMigrateAnyRoleBaselineV15ToV16:
+    def test_bumps_schema_version_only_for_a_skater_doc(self) -> None:
+        doc = _v4_skater_doc(schema_version=15)
+        migrated = migrate_any_role_baseline_v15_to_v16(doc)
+        assert migrated["schema_version"] == 16
+        assert migrated["baselines"] == doc["baselines"]
+
+    def test_bumps_schema_version_only_for_a_goalie_doc(self) -> None:
+        doc = _v4_goalie_doc(schema_version=15)
+        migrated = migrate_any_role_baseline_v15_to_v16(doc)
+        assert migrated["schema_version"] == 16
+        assert migrated["baselines"] == doc["baselines"]
+
+    def test_does_not_mutate_the_input(self) -> None:
+        doc = _v4_skater_doc(schema_version=15)
+        original = json.loads(json.dumps(doc))
+        migrate_any_role_baseline_v15_to_v16(doc)
+        assert doc == original
+
+
 class TestMigrateCareerBaselineFile:
     def test_already_current_is_a_no_op(self) -> None:
         doc = _v4_skater_doc(schema_version=CURRENT_SCHEMA_VERSION)
@@ -338,19 +380,19 @@ class TestMigrateCareerBaselineFile:
         assert result is None
 
     def test_a_v11_doc_now_bridges_straight_to_current(self) -> None:
-        # CURRENT_SCHEMA_VERSION is 14 (shot-location zones); the
-        # 11 -> 12, 12 -> 13, and 13 -> 14 bridges are all pure
-        # bookkeeping (see migrations.py's
-        # migrate_any_role_baseline_v11_to_v12/_v12_to_v13/_v13_to_v14),
-        # so a real v11 career file -- the normal case for every file
-        # written before any of the three bumps -- lands at exactly
-        # CURRENT_SCHEMA_VERSION via three chained bridges, not
-        # needs_refetch.
+        # CURRENT_SCHEMA_VERSION is 16 (forward-trio effectiveness); the
+        # 11 -> 12, 12 -> 13, 13 -> 14, 14 -> 15, and 15 -> 16 bridges
+        # are all pure bookkeeping (see migrations.py's
+        # migrate_any_role_baseline_v11_to_v12/_v12_to_v13/_v13_to_v14/
+        # _v14_to_v15/_v15_to_v16), so a real v11 career file -- the
+        # normal case for every file written before any of the five
+        # bumps -- lands at exactly CURRENT_SCHEMA_VERSION via five
+        # chained bridges, not needs_refetch.
         doc = _v4_skater_doc(schema_version=11)
         result, action = migrate_career_baseline_file(doc)
         assert action == "migrated"
         assert result is not None
-        assert result["schema_version"] == CURRENT_SCHEMA_VERSION == 14
+        assert result["schema_version"] == CURRENT_SCHEMA_VERSION == 16
 
     def test_migrating_up_to_v6_still_validates_against_the_v6_shape(self) -> None:
         # The bridges THEMSELVES (4->5->6) are still correct and still

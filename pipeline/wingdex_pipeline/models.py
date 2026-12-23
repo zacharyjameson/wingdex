@@ -273,3 +273,93 @@ class GameShotsDocument:
             "raw_response_hash": self.raw_response_hash,
             "shots": [s.to_dict() for s in self.shots],
         }
+
+
+@dataclass(frozen=True)
+class ShiftInterval:
+    """One continuous on-ice shift for one skater, in one period.
+    Goalies are deliberately excluded upstream (see sources/nhl.py's
+    `exclude_goalie_ids`/sources/pwhl.py's equivalent) -- deployment
+    analysis only ever concerns skater-to-skater ice-time overlap.
+
+    `start_seconds`/`end_seconds` are elapsed-in-period seconds (0 at
+    that period's opening faceoff), never an absolute cross-period
+    clock -- see metrics/deployment.py's module docstring for why
+    period-local math sidesteps needing to know any period's exact
+    length (OT length varies by league/season/rule and is never
+    guessed here; every computation that spans periods sums
+    already-computed per-period results instead of building one
+    whole-game timeline).
+
+    `player_id` is the REAL numeric id for the team this pipeline
+    tracks (DET), always -- that's what every join against
+    player-metrics docs needs. For the OPPONENT, it's the real id
+    when the source naturally provides one (NHL's shiftcharts API,
+    every PWHL source), or None when it doesn't (NHL's HTML-report
+    fallback has no numeric id for the side it can't cross-reference
+    against an already-known roster -- see 1.10.2/the new HTML-report
+    notes in docs/DATA-SOURCES.md). This is never a problem for
+    correctness: opponent shifts are only ever used in aggregate (a
+    per-second skater COUNT, for the strength-state sweep), never
+    individually -- this pipeline never computes an opponent's own
+    linemates.
+    """
+
+    game_id: int
+    period: int
+    team: str  # team code, e.g. "DET" or the opponent's own code
+    is_tracked_team: bool
+    player_id: int | None
+    jersey_number: int | None
+    start_seconds: int
+    end_seconds: int
+    duration_seconds: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class GameShiftsDocument:
+    """One finished game's skater shift intervals, BOTH teams -- same
+    "fetch once, both sides included" shape as `GameShotsDocument`
+    (see its docstring) and stored the same way, separately from the
+    base game document: `data/<league>/<team>/shifts/<gameId>.json`.
+
+    `source` records which real endpoint actually produced this
+    game's shifts: NHL is `shiftchart_api` when the primary endpoint
+    has published rows for this game yet, `html_report` when it
+    hasn't (see docs/DATA-SOURCES.md 1.10.2's ~3-4 week lag finding);
+    PWHL is always `gameshifts`. `reconciliation_max_diff_seconds` is
+    the largest per-player discrepancy found, this game, between
+    summed shift duration and that player's own already-ingested
+    boxscore TOI, for the TRACKED team's own skaters only (the only
+    players we have an independent TOI figure to check against) -- a
+    game whose worst mismatch exceeds
+    metrics/deployment.py's RECONCILIATION_TOLERANCE_SECONDS is never
+    written at all; the caller marks that game's shifts unavailable
+    rather than persist an unreconciled document.
+    """
+
+    league: str
+    game_id: int
+    team: str
+    source: str
+    source_endpoint: str
+    fetched_at: str
+    raw_response_hash: str
+    reconciliation_max_diff_seconds: int
+    shifts: list[ShiftInterval]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "league": self.league,
+            "game_id": self.game_id,
+            "team": self.team,
+            "source": self.source,
+            "source_endpoint": self.source_endpoint,
+            "fetched_at": self.fetched_at,
+            "raw_response_hash": self.raw_response_hash,
+            "reconciliation_max_diff_seconds": self.reconciliation_max_diff_seconds,
+            "shifts": [s.to_dict() for s in self.shifts],
+        }

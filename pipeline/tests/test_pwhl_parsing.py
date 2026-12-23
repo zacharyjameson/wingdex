@@ -7,9 +7,11 @@ import pytest
 from wingdex_pipeline.peers import merge_pwhl_skater_peers, parse_pwhl_goalie_peers
 from wingdex_pipeline.schema_validate import validate_document
 from wingdex_pipeline.sources.pwhl import (
+    FetchedGameShifts,
     PWHLFixtureSource,
     latest_regular_season,
     list_finished_game_ids,
+    parse_game_shift_intervals,
     parse_game_summary,
     resolve_team_id,
     strip_jsonp,
@@ -17,6 +19,12 @@ from wingdex_pipeline.sources.pwhl import (
 )
 
 FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "pwhl"
+
+# Real values from tests/fixtures/pwhl/gameshifts_373.json (same fixture
+# test_pwhl_ingest.py reconciles against) -- not invented.
+BARNES_TOI_SECONDS = 375
+BIOTTI_TOI_SECONDS = 259
+MARKOWSKI_TOI_SECONDS = 381
 
 
 def _real_source() -> PWHLFixtureSource:
@@ -262,3 +270,82 @@ class TestParsePwhlGoaliePeers:
         assert brandli.saves == 45
         assert brandli.save_pct == 0.865
         assert brandli.toi_seconds == 123 * 60 + 41
+
+
+class TestParseGameShiftIntervals:
+    def _fetched_shifts(self) -> FetchedGameShifts:
+        source = _real_source()
+        return source.get_game_shifts(373)
+
+    def test_real_fixture_reconciles_to_known_toi(self) -> None:
+        fetched = self._fetched_shifts()
+        intervals = parse_game_shift_intervals(
+            fetched,
+            game_id=373,
+            home_team_code="DET",
+            visitor_team_code="NY",
+            tracked_team_code="DET",
+            exclude_player_ids=set(),
+        )
+        totals: dict[int, int] = {}
+        for i in intervals:
+            totals[i.player_id] = totals.get(i.player_id, 0) + i.duration_seconds
+        # Real values from tests/fixtures/pwhl/gameshifts_373.json,
+        # same fixture test_pwhl_ingest.py already reconciles against.
+        assert totals[196] == BARNES_TOI_SECONDS
+        assert totals[254] == BIOTTI_TOI_SECONDS
+        assert totals[219] == MARKOWSKI_TOI_SECONDS
+
+    def test_regulation_periods_resolve_to_1200_second_length(self) -> None:
+        fetched = self._fetched_shifts()
+        intervals = parse_game_shift_intervals(
+            fetched,
+            game_id=373,
+            home_team_code="DET",
+            visitor_team_code="NY",
+            tracked_team_code="DET",
+            exclude_player_ids=set(),
+        )
+        for interval in intervals:
+            assert interval.period in (1, 2, 3)
+            assert 0 <= interval.start_seconds < interval.end_seconds <= 1200
+
+    def test_tracked_vs_opponent_team_flag(self) -> None:
+        fetched = self._fetched_shifts()
+        intervals = parse_game_shift_intervals(
+            fetched,
+            game_id=373,
+            home_team_code="DET",
+            visitor_team_code="NY",
+            tracked_team_code="DET",
+            exclude_player_ids=set(),
+        )
+        det_intervals = [i for i in intervals if i.team == "DET"]
+        ny_intervals = [i for i in intervals if i.team == "NY"]
+        assert det_intervals and ny_intervals
+        assert all(i.is_tracked_team for i in det_intervals)
+        assert all(not i.is_tracked_team for i in ny_intervals)
+
+    def test_excluded_player_ids_dropped(self) -> None:
+        fetched = self._fetched_shifts()
+        intervals = parse_game_shift_intervals(
+            fetched,
+            game_id=373,
+            home_team_code="DET",
+            visitor_team_code="NY",
+            tracked_team_code="DET",
+            exclude_player_ids={408},
+        )
+        assert all(i.player_id != 408 for i in intervals)
+
+    def test_malformed_envelope_raises(self) -> None:
+        bad = FetchedGameShifts(data={"nope": True}, raw_bytes=b"{}", source_endpoint="x")
+        with pytest.raises(ValueError, match="Unexpected gameshifts envelope"):
+            parse_game_shift_intervals(
+                bad,
+                game_id=1,
+                home_team_code="DET",
+                visitor_team_code="NY",
+                tracked_team_code="DET",
+                exclude_player_ids=set(),
+            )

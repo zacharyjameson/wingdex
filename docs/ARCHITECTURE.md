@@ -197,6 +197,41 @@ is idempotent per game, same as every other per-game fetch in this
 pipeline, so a game missing a shots file only gets one on the next run
 that doesn't already skip it).
 
+### Nightly call-budget implication (linemates/lines, 2026-12-22)
+
+`ingest_team_shifts` (`ingest.py`) adds, per new finished NHL game,
+**one call to the shift-chart API** (`shiftchart_api`, the primary
+path) **or, when that endpoint hasn't published yet, two calls to the
+legacy HTML report** (one per team side) -- but the HTML fallback is
+now confirmed **dead** (every attempt 404s, `docs/DATA-SOURCES.md`
+1.10.5), so in practice a game inside the shift-chart API's lag window
+costs 1 failed call and is marked unavailable, retried automatically
+on a later run once the primary endpoint catches up, rather than 2
+calls against a working fallback. For PWHL, `enrich_pwhl_games_with_
+shifts` already made a second fetch per game for skater TOI
+(`gameshifts`) before this phase -- this phase adds no NEW PWHL call,
+it only adds a local parse of a response already being fetched (real
+per-interval shift reconstruction, not just the TOI totals this call
+already existed for). Deployment/line computation itself
+(`metrics/lines.py`) makes **zero live calls** -- it only aggregates
+shift documents already written to disk, the same "compute from
+what's already ingested" pattern `team_summary.py`/`player_metrics.py`
+already use.
+
+The one-time real rollout of this feature (62 live calls total against
+an owner-authorized 60-call cap, overage accepted after the fact -- see
+`docs/DATA-SOURCES.md`'s Phase 3 log entry for the full breakdown) is
+the only large batch this feature has needed or will routinely need
+again: going forward, a normal night adds at most 1-2 shift calls per
+newly-finished NHL game (PWHL: 0 new calls), well inside the existing
+300-call default budget. The real, lasting cost of this phase isn't a
+call-budget risk -- it's that a meaningful fraction of NHL games will
+likely **never** get real shift data under current real-world API
+behavior (the dead fallback has no known replacement), a permanent
+data-coverage gap this project can't engineer its way around, only
+report honestly (see `docs/METRICS.md`'s "Deployment / linemates"
+section).
+
 ## On-demand contract canary
 
 ```sh

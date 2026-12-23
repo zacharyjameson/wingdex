@@ -1192,3 +1192,255 @@ a corner this project cut.
   season" rather than a silently empty section or (worse) a zone map
   built on a wrong assumption about which way a team was shooting.
 
+## Deployment / linemates (Phase 3, 2026-12-22)
+
+A skater's page shows his real **line/pairing** (L1-L4 forward or
+D1-D3 defense), his **top-3 linemates at 5-on-5** (by shared ice time,
+as a share of his own), his **power-play unit** (PP1/PP2, if he's a
+regular on one), his most common **penalty-kill partner**, and his
+**ice-time split** across even strength / power play / penalty kill.
+The home page's **Lines** card shows the same forward trios, defense
+pairs, and PP units for the whole team. None of this is assumed from
+the hand-maintained "projected lines" that still appear elsewhere on
+the home page -- it's measured directly from real shift data: who was
+actually on the ice, at the same time, for how long
+(`metrics/deployment.py`, `metrics/lines.py`).
+
+- **How a line/pairing is built.** Every pair of teammates' shared
+  5-on-5 ice time (in seconds, summed across every included game) is
+  fed into a simple, fully deterministic greedy-clustering algorithm
+  (`cluster_into_units`): start every eligible player as his own
+  group, then repeatedly merge whichever two groups (up to line size)
+  have the highest *average* shared ice time between their members,
+  until no further merge is possible without exceeding a trio/pair.
+  This is why two players with identical total ice time can still land
+  on different lines -- what matters is whether they were actually on
+  the ice together, not how much each played in isolation. PP units
+  are clustered the same way, but from power-play overlap instead, and
+  pool forwards and defensemen together (a real PP unit is usually a
+  mix, e.g. 4 forwards + 1 defenseman) rather than being split by
+  position the way 5-on-5 lines are. Penalty kill is reported per
+  player as a single best partner, not a clustered unit -- teams roll
+  PK pairs far less rigidly than a real 5-on-5 line or PP unit, so
+  forcing one into a "line" would overstate how fixed it actually is.
+
+- **Strength state is derived, not reported.** Neither league's public
+  feed says outright "this stretch of the game was a power play" --
+  it's derived by counting how many of each team's own skaters were on
+  the ice at every second (a sweep over real shift start/end times)
+  and comparing the two counts. Real shift data is recorded to the
+  nearest second, and two teammates on the same team routinely end a
+  shift in the exact same recorded second while the replacement
+  doesn't start until a second later -- this creates a brief, spurious
+  "we're a skater short" reading around almost every line change and
+  penalty call. A smoothing pass (`smooth_strength_segments`, a
+  majority-vote filter over a short window -- 5 seconds by default,
+  `config/leagues.json`'s `deployment.min_strength_segment_seconds`)
+  meaningfully reduces this noise without changing a game's own overall
+  even-strength/power-play/penalty-kill totals by any real amount, but
+  it is a real mitigation, **not a cure** -- a genuinely real penalty
+  kill, checked against a real PWHL game, still didn't collapse to one
+  perfectly clean block at any smoothing width that also kept the
+  window's own totals stable. **This site never shows or implies a
+  single instant's strength state** -- only ice-time sums over a whole
+  game or longer, which is exactly what a few seconds of occasional
+  miscounting can't meaningfully distort.
+
+- **Scoped to games with real shift data on file -- never every game
+  played, and never assumed current.** The NHL's primary shift-chart
+  API has a real, confirmed lag (`docs/DATA-SOURCES.md` 1.10.2) and its
+  legacy HTML-report fallback for games still in that lag window is
+  now confirmed **dead** -- every attempt to fetch it 404s
+  (`docs/DATA-SOURCES.md` 1.10.5). In practice, that means a real NHL
+  team's shift coverage right now is **well under half its games
+  played**, in a scattered (not simply "the most recent N") pattern.
+  Both the player Deployment section and the home page's Lines card
+  always say so explicitly -- "based on N of M games with shift data,
+  through `<date>`" -- rather than imply these are tonight's lines or
+  a full season's worth. The one game that failed its own internal
+  reconciliation check (a derived ice-time total that didn't match the
+  real box score within a few seconds -- see `docs/DATA-SOURCES.md`'s
+  Phase 3 log entry) is permanently excluded, by design: a looser
+  tolerance would risk quietly contaminating every real linemate share
+  computed from it. PWHL's coverage is complete for every game ingested
+  so far (its shift feed has no equivalent lag or dead fallback), so
+  its Lines/Deployment sections read "ok" with full coverage -- the
+  gap described above is an NHL-specific, real data-availability
+  problem, not a limitation of this feature's own design.
+
+- **"Last N games" means the last N games THAT HAVE shift data, not
+  the team's literal last N games on the schedule.** An earlier version
+  of this feature required the team's actual last `window_games` games,
+  BY FULL SCHEDULE, to **all** have shift data before showing a last-N
+  scope at all -- given NHL's scattered coverage gaps, that was almost
+  never true, so the NHL's last-N view was essentially always missing.
+  Fixed (schema_version 16): `last_n` is now built from the most recent
+  `window_games` games that actually have shift data (a strict subset
+  of `season`, never shown when it would just duplicate it), and it's
+  always labelled with its own real dates -- "last 5 games with shift
+  data, Nov 12 to Dec 3" -- rather than a bare count. A separate
+  `latest_game_date` (the team's actual most recently *played* game,
+  regardless of shift coverage) lets the site flag it honestly when
+  that window is older than the team's latest game: "the team's played
+  more recently than this -- shift data only covers games through
+  `<date>`." This is a real, expected state for the NHL right now, not
+  a bug -- PWHL's complete coverage means its last-N view is reliably
+  current.
+
+- **Unavailable games never bias a share.** Every sum and share in a
+  Deployment/Lines scope is computed only over the games that actually
+  have shift data for that team -- a missing game is simply absent
+  from the sum for *everyone*, never treated as zero ice time for one
+  player while a teammate's games all happen to be covered. This keeps
+  "33% of his own 5v5 time with X" an honest statement about the games
+  actually measured, not an artifact of which games happened to survive
+  the coverage gap.
+
+## Line effectiveness (forward-trio shot-attempt share, 2026-12-23)
+
+The home page shows the season's **most effective** and **least
+effective** forward line, where "effective" deliberately does **not**
+mean "scored a lot" -- a checking line that suppresses the other
+team's chances without racking up points is doing exactly its job, and
+this feature is built so it can show up as the *best* line on the
+roster, never penalized for a quiet box score
+(`metrics/line_effectiveness.py`).
+
+- **What counts as a "line" here.** Every forward trio that shared any
+  5-on-5 ice time at all -- not just the clustered L1-L4 lines above --
+  is a candidate: two centers who happened to share a few shifts
+  together with a rotating third winger are just as eligible as an
+  established top line, as long as the trio clears a minimum shared-TOI
+  floor (below). This is a different, wider pool than the Lines card's
+  clustered L1-L4 -- a trio can appear here even if `cluster_into_units`
+  never grouped those three players as one of its four lines.
+
+- **The metric: shot-attempt share, not goals.** For every stretch of a
+  game where all three members of a trio were on the ice together at
+  5-on-5 (derived from real shift data, the same per-second sweep
+  `metrics/deployment.py` already uses elsewhere), every shot attempt in
+  that window -- goal, shot-on-goal save, miss, or blocked shot, both
+  for and against -- is counted. A shot's own `strength_state` (derived
+  upstream from the league's own situation code, independent of the
+  shift-based skater count) decides whether it counts as 5-on-5, not a
+  second shift-based classification -- using two independently noisy
+  5-on-5 classifiers against each other would double the noise at
+  exactly the moments (line changes, penalty calls) that are already
+  the hardest to classify cleanly. **Shot-attempt share** is
+  `attempts_for / (attempts_for + attempts_against)` -- the fraction of
+  all 5-on-5 shot attempts, with that trio on the ice, that went the
+  Red Wings'/Clutch's way. A trio is ranked by this share, **never by
+  goals**. Goals are still shown, for context, because a reader will
+  reasonably want to know -- but a checking line that allows nothing
+  and hasn't scored outranks a line that scored on a hot night while
+  getting badly outshot, and the reverse is just as true: a line that's
+  both scoring AND winning the shot battle outranks one that's merely
+  riding good luck on the scoreboard. This is the same reasoning behind
+  not using a single game's results as a verdict -- a few bounces one
+  way or the other decide a small sample's goal total far more than
+  they decide who actually controlled the run of play.
+
+- **The baseline: the team's own 5-on-5 average, same games.** A raw
+  share means nothing on its own without something to compare it to.
+  The baseline here is this team's own total 5-on-5 attempts-for and
+  attempts-against, summed across every game that qualifies for this
+  feature (below), divided back into a rate and a share -- i.e., "how
+  this team does on average at 5-on-5," not a league-wide number (there
+  is no cross-team pool to compare against, the same situation
+  `shots.py`'s zone insight is already in). This intentionally
+  includes the trio's own ice time in that average rather than
+  excluding it: a "baseline excluding this trio" would need a different
+  baseline per trio, and would be noisiest for exactly the line with
+  the most ice time to subtract -- usually the team's own top line,
+  the one readers care about most. One shared, simpler baseline, a
+  real judgment call, documented here rather than hidden in the code.
+
+- **Noise handling: shrinkage toward the baseline, plus a confidence
+  tier.** A trio's raw for/against rates are blended toward the team
+  baseline using the same statistical-shrinkage tool already used for
+  early-season player percentiles (`metrics/shrinkage.py`'s
+  `shrink_rate` -- see `info.confidence_tier`'s plain-language
+  explanation for what shrinkage means and why). The blend weight is a
+  prior strength in shared minutes (`shrinkage_k_minutes`, below) --
+  the less shared ice time a trio has actually played, the harder its
+  numbers get pulled toward the team's own average rather than taken at
+  face value. `shrunk_attempt_share` (not the raw share) is the actual
+  ranking key. A trio's `confidence_tier` (the same
+  established/settling/early_read/insufficient vocabulary used
+  everywhere else on this site, but tiered against shared trio minutes
+  as its own exposure unit, never a per-player pool) shows on its card
+  as an early-read-style badge whenever it isn't "established."
+
+- **The floor: never ranking a trio with too little shared ice time.**
+  A trio below `min_shared_toi_minutes` (below) is never enumerated as
+  a candidate at all -- not ranked, not shown, not counted toward "not
+  enough trios." If fewer than two trios clear the floor across the
+  qualifying games, the whole feature shows an honest "not enough
+  shared ice time yet to rank lines this way" state instead of forcing
+  a ranking out of noise (there is no such thing as a meaningful "most
+  effective line" from one trio, or zero).
+
+- **The style label: read off the shrunk numbers, not invented.** Each
+  ranked trio gets one style tag, computed purely from how its shrunk
+  for/against rates compare to the team baseline, both sides checked
+  against a configured threshold (`style_threshold_attempts_per_60`,
+  below): clearly better than baseline on BOTH sides is `two_way`;
+  better on offense only is `drives_offense`; better on defense only
+  (allows clearly fewer attempts, while its own offense is merely
+  average or better) is `suppresses_chances`; worse on both sides is
+  `getting_outshot`; anything inside the threshold band on both sides
+  is `balanced`. Thresholds are in `config/leagues.json`, marked
+  PROPOSED -- not yet checked against more than one real season the
+  way the style-archetype thresholds elsewhere on this site were.
+
+- **Coverage: only games with BOTH shift data and shot-event data on
+  file.** This feature needs more than the Lines card does -- a game
+  without shot events can't contribute an attempt count even if it has
+  full shift data. The home page always states the real cut: "based on
+  N of M games with both shift and shot data, `<since date>` to
+  `<through date>`." For the NHL, this is a *subset* of the games the
+  Lines card itself can use (which only needs shift data), so this
+  feature's own "N of M" can legitimately be smaller than the Lines
+  card's.
+
+- **NHL only -- PWHL has no shot-event data on disk at all.** This is
+  not a "proxy" situation (the original plan for this feature assumed
+  PWHL might have partial shot data, missing only the "missed shot"
+  outcome) -- PWHL has **zero** shot-event ingestion built
+  (`data/pwhl/det/` has no `shots/` directory at any point in this
+  repo's history), and building it was explicitly out of scope for the
+  task this feature was built under. `capabilities.line_effectiveness`
+  is `false` for PWHL, and the home page shows the same honest "not
+  available for this league yet" card the career-comparison sections
+  already use for PWHL -- never a silent gap, and never a ranking
+  built from data that doesn't exist.
+
+- **What this does *not* adjust for.** No opponent strength, no zone
+  starts, no quality of competition, and no deployment context at all.
+  A line that's always sent out against the other team's best players,
+  or starts most of its shifts deep in its own zone, will look worse
+  here than its real two-way value -- and a line that gets consistently
+  easier matchups or more offensive-zone starts will look correspondingly
+  better. This is the same limitation `docs/METRICS.md`'s existing
+  "Data and limitations" section already names for the rest of this
+  site, carried through here explicitly rather than left for a reader
+  to assume away. Shown on the card itself via the `(i)` info icon, not
+  buried only in this doc.
+
+- **Chosen floors and prior strengths (PROPOSED, `config/leagues.json`'s
+  `line_effectiveness` block, not yet owner-locked against real data the
+  way the style/form thresholds elsewhere on this site were):**
+  - NHL: `min_shared_toi_minutes` 20, `established_shared_toi_minutes`
+    60 (3x the floor), `settling_exposure_fraction` 0.5,
+    `shrinkage_k_minutes` 30 (between `shots_per_60`'s k=20 and
+    `points_per_60`'s k=120 -- a trio's shot-attempt rate is noisier
+    than an individual stat but not as slow-settling as a point rate),
+    `style_threshold_attempts_per_60` 4.0.
+  - PWHL: a proportionally smaller, currently dormant block
+    (`min_shared_toi_minutes` 5, `established_shared_toi_minutes` 15,
+    `shrinkage_k_minutes` 10, same style threshold) -- explicitly marked
+    DORMANT in its own comment, since `capabilities.line_effectiveness`
+    being false means no code path reads it yet. Kept in config now so
+    turning the feature on later (once/if PWHL shot-event ingestion
+    gets built) is a capability-flag flip, not a design decision made
+    from scratch.

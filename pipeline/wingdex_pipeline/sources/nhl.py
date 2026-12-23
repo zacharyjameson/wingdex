@@ -25,18 +25,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import quote
 
 from wingdex_pipeline.http import RateLimitedSession
 from wingdex_pipeline.league_config import position_group_for
+from wingdex_pipeline.metrics.deployment import is_likely_goalie_by_shift_pattern
 from wingdex_pipeline.metrics.shots import zone_for
 from wingdex_pipeline.models import (
     GamePlayerStatsDocument,
     GoalieGameStat,
+    ShiftInterval,
     ShotEvent,
     SkaterGameStat,
     parse_mmss_to_seconds,
@@ -44,6 +48,8 @@ from wingdex_pipeline.models import (
 
 API_WEB_BASE = "https://api-web.nhle.com/v1"
 STATS_BASE = "https://api.nhle.com/stats/rest/en"
+SHIFTCHART_BASE = f"{STATS_BASE}/shiftcharts"
+HTML_REPORTS_BASE = "https://www.nhl.com/scores/htmlreports"
 LEAGUE = "nhl"
 REGULAR_SEASON_GAME_TYPE = 2
 FINISHED_GAME_STATE = "OFF"
@@ -174,6 +180,36 @@ class FetchedPlayByPlay:
 
 
 @dataclass(frozen=True)
+class FetchedShiftChart:
+    """`api.nhle.com/stats/rest/en/shiftcharts?cayenneExp=gameId=<id>`
+    -- real, public, no key/auth, but published on a ~3-4 week lag (see
+    docs/DATA-SOURCES.md 1.10.2). `rows` is the raw, unfiltered list
+    (includes `typeCode` 505 goal markers alongside the real 517 shift
+    rows -- see `parse_shift_chart_rows`). An empty list means this
+    game's shifts have not been published yet, not that the game had
+    zero shifts -- the caller falls back to the HTML report.
+    """
+
+    rows: list[dict[str, Any]]
+    raw_bytes: bytes
+    source_endpoint: str
+
+
+@dataclass(frozen=True)
+class FetchedHtmlShiftReport:
+    """One side (home OR visitor) of the real, public, no-auth legacy
+    `nhl.com/scores/htmlreports` Time-On-Ice report -- the confirmed
+    fallback for a game the shiftcharts API hasn't published yet (see
+    docs/DATA-SOURCES.md 1.10.2's follow-up probe). Two calls per game
+    (TH + TV) are needed to cover both teams.
+    """
+
+    html: str
+    raw_bytes: bytes
+    source_endpoint: str
+
+
+@dataclass(frozen=True)
 class FetchedStatsRows:
     """A single stats/rest call's rows (already unwrapped from the
     `{"data": [...], "total": N}` envelope) plus the same provenance
@@ -296,6 +332,10 @@ class NHLSource(Protocol):
     def get_team_schedule_season(self, team: str) -> dict[str, Any]: ...
     def get_boxscore(self, game_id: int) -> FetchedBoxscore: ...
     def get_play_by_play(self, game_id: int) -> FetchedPlayByPlay: ...
+    def get_shift_chart(self, game_id: int) -> FetchedShiftChart: ...
+    def get_html_shift_report(
+        self, game_id: int, *, season: str, side: str
+    ) -> FetchedHtmlShiftReport: ...
     def get_skater_summary_rows(self, season: str) -> list[dict[str, Any]]: ...
     def get_skater_realtime_rows(self, season: str) -> list[dict[str, Any]]: ...
     def get_goalie_summary_rows(self, season: str) -> list[dict[str, Any]]: ...
@@ -331,6 +371,19 @@ class NHLLiveSource:
         url = f"{API_WEB_BASE}/gamecenter/{game_id}/play-by-play"
         data, raw_bytes = self._http.get_json_with_raw(url)
         return FetchedPlayByPlay(data=data, raw_bytes=raw_bytes, source_endpoint=url)
+
+    def get_shift_chart(self, game_id: int) -> FetchedShiftChart:
+        url = f"{SHIFTCHART_BASE}?cayenneExp=gameId={game_id}"
+        data, raw_bytes = self._http.get_json_with_raw(url)
+        return FetchedShiftChart(rows=data["data"], raw_bytes=raw_bytes, source_endpoint=url)
+
+    def get_html_shift_report(
+        self, game_id: int, *, season: str, side: str
+    ) -> FetchedHtmlShiftReport:
+        prefix = "TH" if side == "home" else "TV"
+        url = f"{HTML_REPORTS_BASE}/{season}/{prefix}{game_id}.HTM"
+        html, raw_bytes = self._http.get_text_with_raw(url)
+        return FetchedHtmlShiftReport(html=html, raw_bytes=raw_bytes, source_endpoint=url)
 
     def get_skater_summary_rows(self, season: str) -> list[dict[str, Any]]:
         return paginate(lambda start: self._fetch_stats_page("skater/summary", season, start))
@@ -456,6 +509,23 @@ class NHLFixtureSource:
         data = json.loads(raw_bytes)
         source_endpoint = f"{API_WEB_BASE}/gamecenter/{game_id}/play-by-play"
         return FetchedPlayByPlay(data=data, raw_bytes=raw_bytes, source_endpoint=source_endpoint)
+
+    def get_shift_chart(self, game_id: int) -> FetchedShiftChart:
+        path = self._dir / f"shiftchart_{game_id}.json"
+        raw_bytes = path.read_bytes()
+        data = json.loads(raw_bytes)
+        source_endpoint = f"{SHIFTCHART_BASE}?cayenneExp=gameId={game_id}"
+        return FetchedShiftChart(rows=data["data"], raw_bytes=raw_bytes, source_endpoint=source_endpoint)
+
+    def get_html_shift_report(
+        self, game_id: int, *, season: str, side: str
+    ) -> FetchedHtmlShiftReport:
+        prefix = "TH" if side == "home" else "TV"
+        path = self._dir / f"shiftreport_{prefix}_{game_id}.html"
+        raw_bytes = path.read_bytes()
+        html = raw_bytes.decode("utf-8")
+        source_endpoint = f"{HTML_REPORTS_BASE}/{season}/{prefix}{game_id}.HTM"
+        return FetchedHtmlShiftReport(html=html, raw_bytes=raw_bytes, source_endpoint=source_endpoint)
 
     def get_skater_summary_rows(self, season: str) -> list[dict[str, Any]]:
         return self._load("skater_summary.json")["data"]
@@ -825,3 +895,234 @@ def parse_play_by_play_shots(
             )
         )
     return shots
+
+
+# --- Shifts (Phase 3, linemates/deployment task) --------------------
+
+# Only a `typeCode` 517 row is a real shift -- 505 rows are goal
+# markers interleaved into the same feed (confirmed live, docs/
+# DATA-SOURCES.md 1.10.1), with no duration at all.
+SHIFT_CHART_ROW_TYPE = 517
+
+
+def parse_shift_chart_rows(
+    fetched: FetchedShiftChart, *, tracked_team: str, exclude_player_ids: set[int]
+) -> list[ShiftInterval]:
+    """Real shifts (both teams) from the shiftcharts API -- empty input
+    (`fetched.rows == []`) means this game isn't published there yet;
+    the caller is responsible for falling back to the HTML report in
+    that case, not this function (it has no opinion on sourcing, only
+    parsing). `exclude_player_ids` is every known goalie id for both
+    teams in this game (see ingest.py's `known_goalie_ids_for_team`) --
+    filtered out entirely, never represented as a `ShiftInterval` at
+    all.
+    """
+    intervals: list[ShiftInterval] = []
+    for row in fetched.rows:
+        if row.get("typeCode") != SHIFT_CHART_ROW_TYPE:
+            continue
+        player_id = row["playerId"]
+        if player_id in exclude_player_ids:
+            continue
+        start = parse_mmss_to_seconds(row["startTime"])
+        end = parse_mmss_to_seconds(row["endTime"])
+        team_code = row["teamAbbrev"]
+        intervals.append(
+            ShiftInterval(
+                game_id=row["gameId"],
+                period=row["period"],
+                team=team_code,
+                is_tracked_team=(team_code == tracked_team),
+                player_id=player_id,
+                jersey_number=None,
+                start_seconds=start,
+                end_seconds=end,
+                duration_seconds=end - start,
+            )
+        )
+    return intervals
+
+
+# --- HTML shift report fallback (NHL only; see docs/DATA-SOURCES.md
+# 1.10.2 for why this exists: the shiftcharts API publishes on a
+# ~3-4 week lag, these legacy reports do not). Real, public, no auth,
+# confirmed live. A player is identified only by jersey number + name
+# in this format -- never a numeric id -- so the TRACKED team's shifts
+# are resolved to a real player_id via that team's own already-known
+# roster (sweater_number -> player_id, from the already-ingested game
+# document); the OPPONENT's shifts keep `player_id=None` throughout,
+# which is never a problem since opponent identity is never used, only
+# presence (see metrics/deployment.py's module docstring).
+
+
+class _ShiftReportCellExtractor(HTMLParser):
+    """Flattens every `<td>...</td>` in document order into plain
+    text. Deliberately ignores table/row nesting entirely -- the report
+    is a fixed, well-known legacy format (unchanged for many seasons;
+    the same one public shift-scraping tools like `nhlscrapi` and
+    `hockey-scraper` already rely on), and a flat cell sequence is far
+    simpler and just as reliable to pattern-match against than tracking
+    nested `<table>` structure.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.cells: list[str] = []
+        self._in_td = False
+        self._buf: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "td":
+            self._in_td = True
+            self._buf = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "td":
+            text = "".join(self._buf).replace("\xa0", " ").strip()
+            self.cells.append(text)
+            self._in_td = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_td:
+            self._buf.append(data)
+
+
+_PLAYER_HEADER_RE = re.compile(r"^(\d+)\s+([^,]+),\s*(.+)$")
+
+
+class HtmlShiftReportParseError(ValueError):
+    """Raised when the report's structure doesn't match the expected,
+    long-stable legacy format -- a real page change, not guessed around.
+    The caller treats this the same as a failed reconciliation: that
+    game's shifts are marked unavailable, never faked.
+    """
+
+
+def parse_html_shift_report(html_text: str) -> list[dict[str, Any]]:
+    """Every shift row in one TH/TV report, as plain dicts:
+    `{jersey_number, last_name, first_name, period, start_seconds,
+    end_seconds, duration_seconds}` (seconds elapsed in that period --
+    the report's own "Elapsed / Game" pair, we keep only Elapsed, same
+    convention as every other period-local time in this pipeline).
+    Raises `HtmlShiftReportParseError` if not one single player header
+    is found at all (an error page, an unexpected redirect, or a real
+    format change) -- never returns an empty list silently in that case.
+    """
+    extractor = _ShiftReportCellExtractor()
+    extractor.feed(html_text)
+    cells = extractor.cells
+
+    rows: list[dict[str, Any]] = []
+    i = 0
+    n = len(cells)
+    players_found = 0
+    while i < n:
+        m = _PLAYER_HEADER_RE.match(cells[i])
+        if not m:
+            i += 1
+            continue
+        players_found += 1
+        jersey_number = int(m.group(1))
+        last_name = m.group(2).strip()
+        first_name = m.group(3).strip()
+        i += 1
+        if i < n and cells[i].startswith("Shift"):
+            i += 6  # the 6-cell column header row for this player's shift table
+        while i + 5 < n:
+            row = cells[i : i + 6]
+            if not row[0].isdigit() or " / " not in row[2] or " / " not in row[3]:
+                break
+            try:
+                period = int(row[1])
+                start_seconds = parse_mmss_to_seconds(row[2].split(" / ")[0])
+                end_seconds = parse_mmss_to_seconds(row[3].split(" / ")[0])
+                duration_seconds = parse_mmss_to_seconds(row[4])
+            except ValueError as exc:
+                raise HtmlShiftReportParseError(
+                    f"Shift row did not match the expected M:SS shape: {row!r}"
+                ) from exc
+            rows.append(
+                {
+                    "jersey_number": jersey_number,
+                    "last_name": last_name,
+                    "first_name": first_name,
+                    "period": period,
+                    "start_seconds": start_seconds,
+                    "end_seconds": end_seconds,
+                    "duration_seconds": duration_seconds,
+                }
+            )
+            i += 6
+    if players_found == 0:
+        raise HtmlShiftReportParseError(
+            "No player shift tables found at all -- unexpected page shape"
+        )
+    return rows
+
+
+def build_shift_intervals_from_html(
+    *,
+    game_id: int,
+    tracked_rows: list[dict[str, Any]],
+    opponent_rows: list[dict[str, Any]],
+    tracked_team: str,
+    opponent_team: str,
+    tracked_player_id_by_jersey: dict[int, int],
+    tracked_exclude_player_ids: set[int],
+) -> list[ShiftInterval]:
+    """Combine the tracked team's and the opponent's parsed HTML rows
+    into one game's `ShiftInterval` list. The tracked side is resolved
+    to real player_id via `tracked_player_id_by_jersey` (built from the
+    already-ingested game document's own skaters+goalies, see
+    ingest.py) and has its own goalie(s) excluded by id, same as the
+    API path. The opponent side never gets a real player_id (see module
+    docstring) and has its goalie(s) excluded by the shift-PATTERN
+    heuristic instead (metrics/deployment.py's
+    `is_likely_goalie_by_shift_pattern`), since no roster cross-
+    reference is available for them without an extra live call.
+    """
+    intervals: list[ShiftInterval] = []
+    for row in tracked_rows:
+        player_id = tracked_player_id_by_jersey.get(row["jersey_number"])
+        if player_id is None or player_id in tracked_exclude_player_ids:
+            continue
+        intervals.append(
+            ShiftInterval(
+                game_id=game_id,
+                period=row["period"],
+                team=tracked_team,
+                is_tracked_team=True,
+                player_id=player_id,
+                jersey_number=row["jersey_number"],
+                start_seconds=row["start_seconds"],
+                end_seconds=row["end_seconds"],
+                duration_seconds=row["duration_seconds"],
+            )
+        )
+
+    totals_by_jersey: dict[int, tuple[int, int]] = {}
+    for row in opponent_rows:
+        shifts, total = totals_by_jersey.get(row["jersey_number"], (0, 0))
+        totals_by_jersey[row["jersey_number"]] = (shifts + 1, total + row["duration_seconds"])
+    opponent_goalie_jerseys = {
+        jersey
+        for jersey, (shift_count, total_seconds) in totals_by_jersey.items()
+        if is_likely_goalie_by_shift_pattern(total_seconds=total_seconds, shift_count=shift_count)
+    }
+    for row in opponent_rows:
+        if row["jersey_number"] in opponent_goalie_jerseys:
+            continue
+        intervals.append(
+            ShiftInterval(
+                game_id=game_id,
+                period=row["period"],
+                team=opponent_team,
+                is_tracked_team=False,
+                player_id=None,
+                jersey_number=row["jersey_number"],
+                start_seconds=row["start_seconds"],
+                end_seconds=row["end_seconds"],
+                duration_seconds=row["duration_seconds"],
+            )
+        )
+    return intervals

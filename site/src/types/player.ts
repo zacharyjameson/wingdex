@@ -350,6 +350,72 @@ export interface GoalieShotZones {
 // (see metrics/player_metrics.py's _skater_shot_zones/_goalie_shot_zones).
 export type ShotZones = SkaterShotZones | GoalieShotZones;
 
+// Phase 3 (linemates/lines, 2026-12-22, see metrics/lines.py/
+// metrics/deployment.py). "ok" is real data; "not_applicable" is a
+// goalie (shift data is skater-only by construction); "not_available_
+// for_league" is a league whose capabilities.deployment is false;
+// "no_shift_data_for_player" is a league that has SOME games with
+// shift data but none of them include this specific player (most
+// likely a very recent call-up). ALWAYS render games_with_shift_data/
+// games_played/through_date when status is "ok" or
+// "no_shift_data_for_player" -- "based on N of M games with shift
+// data, through <date>" -- never imply full-season or tonight's
+// coverage. A real NHL team can have shift data for well under half
+// its games right now (docs/DATA-SOURCES.md 1.10.5).
+export type DeploymentStatus =
+  | "ok"
+  | "not_applicable"
+  | "not_available_for_league"
+  | "no_shift_data_for_player";
+
+export interface LinemateEntry {
+  player_id: number;
+  shared_seconds: number;
+  share_of_own_time: number | null;
+  name: string | null;
+  position: string | null;
+}
+
+export interface DeploymentScope {
+  role: string | null;
+  pp_unit: 1 | 2 | null;
+  pk_partner: LinemateEntry | null;
+  top_linemates_5v5: LinemateEntry[];
+  toi_ev_seconds: number;
+  toi_pp_seconds: number;
+  toi_pk_seconds: number;
+  toi_total_seconds: number;
+  shifts: number;
+  avg_shift_seconds: number | null;
+  shifts_per_game: number | null;
+  games_with_shift_data: number;
+  game_ids_with_shift_data: number[];
+  // The first/last game DATE actually covered by this scope's games --
+  // since_date added alongside the pre-existing through_date in the
+  // forward-trio-effectiveness bump (schema_version 16) so a last_n
+  // window can be labelled with real dates ("last 5 games with shift
+  // data, Nov 12 to Dec 3") instead of a bare count.
+  since_date: string | null;
+  through_date: string | null;
+}
+
+export interface Deployment {
+  status: DeploymentStatus;
+  games_with_shift_data: number | null;
+  games_played: number | null;
+  through_date: string | null;
+  // The team's actual most recently PLAYED game, regardless of shift
+  // coverage (added schema_version 16) -- compare against
+  // (season ?? last_n)?.through_date to flag "even though the team's
+  // played more recently, the most recent window with shift data runs
+  // only through <date>." ISO YYYY-MM-DD strings compare
+  // lexicographically the same as chronologically, so a plain `<`
+  // works, no date parsing needed.
+  latest_game_date: string | null;
+  season: DeploymentScope | null;
+  last_n: DeploymentScope | null;
+}
+
 export interface PlayerDoc {
   schema_version: number;
   league: string;
@@ -377,4 +443,5 @@ export interface PlayerDoc {
   headline_form: HeadlineForm | null;
   streaks: Streaks;
   shot_zones: ShotZones;
+  deployment: Deployment;
 }

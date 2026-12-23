@@ -5,101 +5,253 @@
   "description": "One file per player who has appeared in at least one of this team's ingested games this season: season value and percentile rank (or an honest non-rank status) per stat, plus a rolling-last-10-games-vs-season trend. Written by the pipeline at data/<league>/players/<player_id>.json; read-only for the site. Ranking uses full-season all-team totals (matches the league-wide peer table); the rolling trend and its season baseline are scoped to this team only (see multi_team_season).",
   "type": "object",
   "required": [
-    "schema_version", "league", "season", "player_id", "name", "team", "position", "position_group",
-    "role", "multi_team_season", "games_played_season_all_teams", "games_played_with_team",
-    "meets_min_sample", "min_sample", "confidence", "last10_window", "last10_totals", "season_totals_with_team",
-    "last10_games", "data_source", "generated_at", "stats", "style", "headline_form", "streaks", "shot_zones"
+    "schema_version",
+    "league",
+    "season",
+    "player_id",
+    "name",
+    "team",
+    "position",
+    "position_group",
+    "role",
+    "multi_team_season",
+    "games_played_season_all_teams",
+    "games_played_with_team",
+    "meets_min_sample",
+    "min_sample",
+    "confidence",
+    "last10_window",
+    "last10_totals",
+    "season_totals_with_team",
+    "last10_games",
+    "data_source",
+    "generated_at",
+    "stats",
+    "style",
+    "headline_form",
+    "streaks",
+    "shot_zones",
+    "deployment"
   ],
   "additionalProperties": false,
   "properties": {
-    "schema_version": { "type": "integer", "minimum": 1 },
-    "league": { "type": "string", "minLength": 1 },
-    "season": { "type": "string", "minLength": 1 },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "league": {
+      "type": "string",
+      "minLength": 1
+    },
+    "season": {
+      "type": "string",
+      "minLength": 1
+    },
     "data_source": {
       "type": "string",
-      "enum": ["live", "fixtures"],
+      "enum": [
+        "live",
+        "fixtures"
+      ],
       "description": "Taken verbatim from the pipeline's own --source flag for the run that wrote this file. 'fixtures' means this document was built from the committed dev/test fixtures (pipeline/tests/fixtures/nhl/), not a real live API call -- the site renders a visible 'SAMPLE DATA, not real stats' banner whenever it sees this. Never guessed or inferred by the site from which directory it happened to read."
     },
-    "player_id": { "type": "integer" },
-    "name": { "type": "string", "minLength": 1 },
-    "team": { "type": "string", "minLength": 1, "description": "As reported by the league's season stats (may be a comma-separated multi-team string -- see multi_team_season)." },
-    "position": { "type": "string", "minLength": 1 },
-    "position_group": { "type": "string", "enum": ["forward", "defense", "goalie"] },
-    "role": { "type": "string", "enum": ["skater", "goalie"] },
-    "multi_team_season": { "type": "boolean", "description": "True if this player's season stats span more than one team (traded). Ranking still uses his full-season all-team totals; the trend section is scoped to this team only -- the site should show a 'with <team>' note when true." },
-    "games_played_season_all_teams": { "type": "integer", "minimum": 0 },
-    "games_played_with_team": { "type": "integer", "minimum": 0 },
+    "player_id": {
+      "type": "integer"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "team": {
+      "type": "string",
+      "minLength": 1,
+      "description": "As reported by the league's season stats (may be a comma-separated multi-team string -- see multi_team_season)."
+    },
+    "position": {
+      "type": "string",
+      "minLength": 1
+    },
+    "position_group": {
+      "type": "string",
+      "enum": [
+        "forward",
+        "defense",
+        "goalie"
+      ]
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "skater",
+        "goalie"
+      ]
+    },
+    "multi_team_season": {
+      "type": "boolean",
+      "description": "True if this player's season stats span more than one team (traded). Ranking still uses his full-season all-team totals; the trend section is scoped to this team only -- the site should show a 'with <team>' note when true."
+    },
+    "games_played_season_all_teams": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "games_played_with_team": {
+      "type": "integer",
+      "minimum": 0
+    },
     "meets_min_sample": {
       "type": "boolean",
       "description": "True iff confidence.season.tier is 'established' -- unchanged in meaning from before early-read shrinkage existed (has this player cleared the role's full min_sample bar). See `confidence` below for the finer-grained tier a below-threshold player now gets instead of a flat false."
     },
     "min_sample": {
       "type": "object",
-      "required": ["metric", "threshold", "actual"],
+      "required": [
+        "metric",
+        "threshold",
+        "actual"
+      ],
       "additionalProperties": false,
       "properties": {
-        "metric": { "type": "string", "minLength": 1 },
-        "threshold": { "type": ["integer", "null"], "minimum": 0 },
-        "actual": { "type": "integer", "minimum": 0 }
+        "metric": {
+          "type": "string",
+          "minLength": 1
+        },
+        "threshold": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "actual": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "confidence": {
       "type": "object",
       "description": "Early-read shrinkage (metrics/shrinkage.py/confidence.py): how much to trust this player's percentiles and style read right now. 'season' covers every stats[].percentile and style.season; 'last10_style' covers style.last10 only (there is no last10 percentile field anywhere else in this document -- form/trend keep their own, unchanged noise gates, see stats[].form/trend). PROPOSED tiers/thresholds, not yet owner-locked against real data -- see config/leagues.json's early_read block.",
-      "required": ["season", "last10_style"],
+      "required": [
+        "season",
+        "last10_style"
+      ],
       "additionalProperties": false,
       "properties": {
-        "season": { "$ref": "#/$defs/confidence_scope" },
-        "last10_style": { "$ref": "#/$defs/confidence_scope" }
+        "season": {
+          "$ref": "#/$defs/confidence_scope"
+        },
+        "last10_style": {
+          "$ref": "#/$defs/confidence_scope"
+        }
       }
     },
     "last10_window": {
       "type": "object",
       "description": "The actual rolling window used for every stat's 'last 10 games' trend/form view below: THIS PLAYER's own last up-to-10 games with this team (never the team's last 10 calendar games -- see metrics/player_metrics.py's build_player_document). Added 2026-12-17 after an investigation found a player's window can legitimately have fewer than 10 games (a short season so far, a recent call-up, or -- the real case found -- a dev/test dataset with only one ingested game); the site must show games_count explicitly rather than silently implying a full 10-game look.",
-      "required": ["games_count", "start_date", "end_date", "is_full_window"],
+      "required": [
+        "games_count",
+        "start_date",
+        "end_date",
+        "is_full_window"
+      ],
       "additionalProperties": false,
       "properties": {
-        "games_count": { "type": "integer", "minimum": 0 },
-        "start_date": { "type": ["string", "null"], "format": "date" },
-        "end_date": { "type": ["string", "null"], "format": "date" },
-        "is_full_window": { "type": "boolean", "description": "True once games_count reaches the full rolling-window size (10, metrics/trend.py's ROLLING_WINDOW_GAMES) -- only then do trend/form views for this player actually evaluate a 10-game look." }
+        "games_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "start_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "end_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "is_full_window": {
+          "type": "boolean",
+          "description": "True once games_count reaches the full rolling-window size (10, metrics/trend.py's ROLLING_WINDOW_GAMES) -- only then do trend/form views for this player actually evaluate a 10-game look."
+        }
       }
     },
-    "last10_totals": { "$ref": "#/$defs/totals_entry", "description": "Plain, unranked box-score sums over the SAME rolling window as last10_window/every stat's `trend.rolling_value` above -- not a new computation, just the raw counts a box score would show instead of a per-60/per-game rate. See season_totals_with_team for the comparison row." },
-    "season_totals_with_team": { "$ref": "#/$defs/totals_entry", "description": "The same box-score sums as last10_totals, but over every game this player has played WITH THIS TEAM this season (own_games, not just the rolling window) -- the same scope every stat's `trend.season_with_team_value` above already uses, never the full-season all-teams total (see multi_team_season)." },
+    "last10_totals": {
+      "$ref": "#/$defs/totals_entry",
+      "description": "Plain, unranked box-score sums over the SAME rolling window as last10_window/every stat's `trend.rolling_value` above -- not a new computation, just the raw counts a box score would show instead of a per-60/per-game rate. See season_totals_with_team for the comparison row."
+    },
+    "season_totals_with_team": {
+      "$ref": "#/$defs/totals_entry",
+      "description": "The same box-score sums as last10_totals, but over every game this player has played WITH THIS TEAM this season (own_games, not just the rolling window) -- the same scope every stat's `trend.season_with_team_value` above already uses, never the full-season all-teams total (see multi_team_season)."
+    },
     "last10_games": {
       "type": "array",
       "description": "One entry per game in the SAME rolling window as last10_window/last10_totals, in chronological order (oldest first, matching last10_window.start_date/end_date) -- the game-by-game table under the last10_totals/season_totals_with_team comparison row. No aggregation here, just that one game's own numbers.",
-      "items": { "$ref": "#/$defs/game_entry" }
+      "items": {
+        "$ref": "#/$defs/game_entry"
+      }
     },
-    "generated_at": { "type": "string", "format": "date-time" },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
     "stats": {
       "type": "array",
-      "items": { "$ref": "#/$defs/stat_entry" }
+      "items": {
+        "$ref": "#/$defs/stat_entry"
+      }
     },
     "style": {
       "type": "object",
       "description": "What KIND of game this skater plays (activity/role), never how good he is at it -- see metrics/style.py and config/labels.json. Always present (even for a goalie, where both entries are not_applicable) so the schema doesn't need a role-conditional shape.",
-      "required": ["season", "last10"],
+      "required": [
+        "season",
+        "last10"
+      ],
       "additionalProperties": false,
       "properties": {
-        "season": { "$ref": "#/$defs/style_entry" },
-        "last10": { "$ref": "#/$defs/style_entry" }
+        "season": {
+          "$ref": "#/$defs/style_entry"
+        },
+        "last10": {
+          "$ref": "#/$defs/style_entry"
+        }
       }
     },
     "headline_form": {
       "description": "A single player-level form tag per scope (owner-approved 2026-12-17): the form result of whichever stat is this role's designated headline stat (points_per_60 for a skater, save_pct for a goalie -- see each stat_definition's own `headline` flag in config/leagues.json) -- a copy of that stat's own `form` field, not a separate computation, plus stat_key/stat_label so a UI showing just this badge can still say what it's about (e.g. 'Scoring form' / 'Save percentage form' -- see config/labels.json's `headline` section). Null only if no stat_definition for this role is flagged headline (never happens for the current NHL config).",
       "oneOf": [
-        { "type": "null" },
+        {
+          "type": "null"
+        },
         {
           "type": "object",
-          "required": ["stat_key", "stat_label", "last10", "season"],
+          "required": [
+            "stat_key",
+            "stat_label",
+            "last10",
+            "season"
+          ],
           "additionalProperties": false,
           "properties": {
-            "stat_key": { "type": "string", "minLength": 1 },
-            "stat_label": { "type": "string", "minLength": 1 },
-            "last10": { "$ref": "#/$defs/form_entry" },
-            "season": { "$ref": "#/$defs/form_entry" }
+            "stat_key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "stat_label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "last10": {
+              "$ref": "#/$defs/form_entry"
+            },
+            "season": {
+              "$ref": "#/$defs/form_entry"
+            }
           }
         }
       ]
@@ -107,24 +259,61 @@
     "streaks": {
       "description": "Point streaks (Phase A): a pure count of consecutive games THIS PLAYER APPEARED IN with at least one point, over every game he's played with this team this season (not just the last10 window) -- see metrics/streaks.py and docs/METRICS.md 'Point streaks.' Always present for a skater (status 'ok'); for a goalie, status is 'not_applicable' and every sub-block is null, the same always-present/null-sub-blocks convention style_entry already uses for the goalie-has-no-style case.",
       "type": "object",
-      "required": ["status", "current_point_streak", "longest_point_streak", "current_pointless_streak"],
+      "required": [
+        "status",
+        "current_point_streak",
+        "longest_point_streak",
+        "current_pointless_streak"
+      ],
       "additionalProperties": false,
       "properties": {
-        "status": { "type": "string", "enum": ["ok", "not_applicable"] },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "not_applicable"
+          ]
+        },
         "current_point_streak": {
           "description": "His most recent consecutive games with at least one point, counting back from his latest game -- zero (games=0, start_date=null) if his latest game itself had no point.",
           "oneOf": [
-            { "type": "null" },
+            {
+              "type": "null"
+            },
             {
               "type": "object",
-              "required": ["games", "goals", "assists", "points", "start_date"],
+              "required": [
+                "games",
+                "goals",
+                "assists",
+                "points",
+                "start_date"
+              ],
               "additionalProperties": false,
               "properties": {
-                "games": { "type": "integer", "minimum": 0 },
-                "goals": { "type": "integer", "minimum": 0 },
-                "assists": { "type": "integer", "minimum": 0 },
-                "points": { "type": "integer", "minimum": 0 },
-                "start_date": { "type": ["string", "null"], "format": "date" }
+                "games": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "goals": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "assists": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "points": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "start_date": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date"
+                }
               }
             }
           ]
@@ -132,15 +321,36 @@
         "longest_point_streak": {
           "description": "The single longest such run anywhere in the season so far -- may or may not be the current streak.",
           "oneOf": [
-            { "type": "null" },
+            {
+              "type": "null"
+            },
             {
               "type": "object",
-              "required": ["games", "start_date", "end_date"],
+              "required": [
+                "games",
+                "start_date",
+                "end_date"
+              ],
               "additionalProperties": false,
               "properties": {
-                "games": { "type": "integer", "minimum": 0 },
-                "start_date": { "type": ["string", "null"], "format": "date" },
-                "end_date": { "type": ["string", "null"], "format": "date" }
+                "games": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "start_date": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date"
+                },
+                "end_date": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date"
+                }
               }
             }
           ]
@@ -148,13 +358,20 @@
         "current_pointless_streak": {
           "description": "The mirror image of current_point_streak: his most recent consecutive games with ZERO points. Descriptive only -- no noise gating, no cold-form implication. Exactly one of current_point_streak.games / current_pointless_streak.games is nonzero at a time (both zero only when he has no games at all).",
           "oneOf": [
-            { "type": "null" },
+            {
+              "type": "null"
+            },
             {
               "type": "object",
-              "required": ["games"],
+              "required": [
+                "games"
+              ],
               "additionalProperties": false,
               "properties": {
-                "games": { "type": "integer", "minimum": 0 }
+                "games": {
+                  "type": "integer",
+                  "minimum": 0
+                }
               }
             }
           ]
@@ -164,27 +381,75 @@
     "shot_zones": {
       "description": "Shot-location zone summary (Phase 2, 2026-12-22, see metrics/shots.py). Shape differs by role: a skater gets total_shots/zones (shots/goals/shooting_pct/share_of_shots per zone)/shot_type_split; a goalie gets total_shots_faced/zones (shots_faced/goals_against/save_pct per zone)/insight (the noise-gated 'most goals allowed from X' read -- zone key and numbers only, no pre-written sentence; the site composes the sentence from config/labels.json plus the zone's own label in data/league_capabilities.json). status is 'not_available_for_league' when capabilities.shot_location is False, 'no_shots_recorded' when it's True but no shots are on file yet for this team/player (shot ingestion is NHL-only so far), or 'ok'.",
       "type": "object",
-      "required": ["status"],
+      "required": [
+        "status"
+      ],
       "additionalProperties": true,
       "properties": {
-        "status": { "type": "string", "enum": ["ok", "not_available_for_league", "no_shots_recorded"] },
-        "total_shots": { "type": "integer", "minimum": 0 },
-        "total_shots_faced": { "type": "integer", "minimum": 0 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "not_available_for_league",
+            "no_shots_recorded"
+          ]
+        },
+        "total_shots": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_shots_faced": {
+          "type": "integer",
+          "minimum": 0
+        },
         "zones": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["zone"],
+            "required": [
+              "zone"
+            ],
             "additionalProperties": true,
             "properties": {
-              "zone": { "type": "string", "minLength": 1 },
-              "shots": { "type": "integer", "minimum": 0 },
-              "goals": { "type": "integer", "minimum": 0 },
-              "shooting_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
-              "share_of_shots": { "type": "number", "minimum": 0, "maximum": 1 },
-              "shots_faced": { "type": "integer", "minimum": 0 },
-              "goals_against": { "type": "integer", "minimum": 0 },
-              "save_pct": { "type": ["number", "null"] }
+              "zone": {
+                "type": "string",
+                "minLength": 1
+              },
+              "shots": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "goals": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "shooting_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              },
+              "share_of_shots": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "shots_faced": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "goals_against": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "save_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
             }
           }
         },
@@ -192,12 +457,28 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["shot_type", "attempts"],
+            "required": [
+              "shot_type",
+              "attempts"
+            ],
             "additionalProperties": true,
             "properties": {
-              "shot_type": { "type": "string", "minLength": 1 },
-              "attempts": { "type": "integer", "minimum": 0 },
-              "share": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+              "shot_type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "attempts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "share": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              }
             }
           }
         },
@@ -206,167 +487,753 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["x_norm", "y_norm", "outcome"],
+            "required": [
+              "x_norm",
+              "y_norm",
+              "outcome"
+            ],
             "additionalProperties": false,
             "properties": {
-              "x_norm": { "type": "number" },
-              "y_norm": { "type": "number" },
-              "outcome": { "type": "string", "enum": ["goal", "save", "miss", "block"] }
+              "x_norm": {
+                "type": "number"
+              },
+              "y_norm": {
+                "type": "number"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "goal",
+                  "save",
+                  "miss",
+                  "block"
+                ]
+              }
             }
           }
         },
         "insight": {
           "type": "object",
-          "required": ["status", "zone"],
+          "required": [
+            "status",
+            "zone"
+          ],
           "additionalProperties": true,
           "properties": {
-            "status": { "type": "string", "enum": ["ok", "too_few_shots_to_call", "not_available_for_league"] },
-            "zone": { "type": ["string", "null"] },
-            "goals_against": { "type": ["integer", "null"], "minimum": 0 },
-            "shots_faced": { "type": ["integer", "null"], "minimum": 0 },
-            "team_other_goalies_rate": { "type": ["number", "null"], "minimum": 0 }
+            "status": {
+              "type": "string",
+              "enum": [
+                "ok",
+                "too_few_shots_to_call",
+                "not_available_for_league"
+              ]
+            },
+            "zone": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "goals_against": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "shots_faced": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "team_other_goalies_rate": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
           }
+        }
+      }
+    },
+    "deployment": {
+      "description": "Phase 3 (linemates/lines, 2026-12-22, see metrics/lines.py/metrics/deployment.py): this player's role, top linemates, and TOI split by strength state, built from real shift documents aggregated across whatever games actually have shift data for this team -- NEVER every game played (see metrics/lines.py's module docstring; a real NHL team can have shift data for well under half its games right now, docs/DATA-SOURCES.md 1.10.5). status is 'not_applicable' for a goalie (shift data is skater-only by construction), 'not_available_for_league' when capabilities.deployment is false, 'no_shift_data_for_player' when this league has some games with shift data but none of them include this specific player, or 'ok'. games_with_shift_data/games_played/through_date describe the CUT this player's own numbers are drawn from (or, for no_shift_data_for_player, the team's own cut) -- the site must render 'based on N of M games with shift data, through <date>' rather than imply full-season or 'tonight's' coverage. season/last_n share one shape (see $defs/deployment_scope below); last_n is null unless this team's actual last window_games games (by schedule, config/leagues.json's window_games) ALL have shift data. latest_game_date is this team's most recently PLAYED game regardless of shift coverage, so the site can flag when even the most recent available window still runs behind the team's real schedule. last_n is now the most recent window_games games THAT HAVE shift data (fixed 2026-12-23 -- see metrics/lines.py's compute_team_lines_and_deployment docstring), not an all-or-nothing check against the full schedule by game count alone.",
+      "type": "object",
+      "required": [
+        "status",
+        "games_with_shift_data",
+        "games_played",
+        "through_date",
+        "season",
+        "last_n",
+        "latest_game_date"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "not_applicable",
+            "not_available_for_league",
+            "no_shift_data_for_player"
+          ]
+        },
+        "games_with_shift_data": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "games_played": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "through_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "latest_game_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "season": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/deployment_scope"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_n": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/deployment_scope"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     }
   },
   "$defs": {
+    "deployment_scope": {
+      "type": "object",
+      "description": "One scope's (season-to-date, or last_n) worth of this player's own deployment -- role (L1-L4/D1-D3, null if below the 5v5 ice-time eligibility floor for line clustering), PP unit index (1 or 2, null if not a PP regular or no PP unit could be formed), best PK partner, top-3 5v5 linemates by shared seconds, and TOI split in seconds across even strength/power play/penalty kill. since_date/through_date are THIS scope's own real first/last game dates (season's own span, or this last-N window's real dates) -- never a bare game count, so a last-N view can be labelled 'last N games with shift data, <since_date> to <through_date>'.",
+      "required": [
+        "role",
+        "pp_unit",
+        "pk_partner",
+        "top_linemates_5v5",
+        "toi_ev_seconds",
+        "toi_pp_seconds",
+        "toi_pk_seconds",
+        "toi_total_seconds",
+        "shifts",
+        "avg_shift_seconds",
+        "shifts_per_game",
+        "games_with_shift_data",
+        "game_ids_with_shift_data",
+        "since_date",
+        "through_date"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pp_unit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "enum": [
+            1,
+            2,
+            null
+          ]
+        },
+        "pk_partner": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/linemate_entry"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "top_linemates_5v5": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/linemate_entry"
+          }
+        },
+        "toi_ev_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toi_pp_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toi_pk_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toi_total_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shifts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "avg_shift_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "shifts_per_game": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "games_with_shift_data": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "game_ids_with_shift_data": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "since_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "through_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        }
+      }
+    },
+    "linemate_entry": {
+      "type": "object",
+      "required": [
+        "player_id",
+        "shared_seconds",
+        "share_of_own_time",
+        "name",
+        "position"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "player_id": {
+          "type": "integer"
+        },
+        "shared_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "share_of_own_time": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Share of THIS player's own ice time in this scope/state spent with the linemate named here -- null only in the defensive edge case own_toi_seconds was itself 0 (doesn't happen in practice for an entry that exists at all)."
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
     "confidence_scope": {
       "type": "object",
       "description": "One confidence tier (metrics/confidence.py) plus the games-played count behind it, so the site can render e.g. 'Early read (2 GP)' without re-deriving the count from elsewhere.",
-      "required": ["tier", "games_played"],
+      "required": [
+        "tier",
+        "games_played"
+      ],
       "additionalProperties": false,
       "properties": {
         "tier": {
           "type": "string",
-          "enum": ["established", "settling", "early_read", "insufficient", "not_applicable"],
+          "enum": [
+            "established",
+            "settling",
+            "early_read",
+            "insufficient",
+            "not_applicable"
+          ],
           "description": "established: full min_sample (season) or MIN_STYLE_WINDOW_TOI_SECONDS (last10_style) cleared -- percentiles/style use the exact pre-shrinkage computation, unchanged. settling / early_read: below that bar but above the small early_read.min_exposure floor -- percentiles/style come from a shrunk estimate instead (metrics/shrinkage.py), settling being closer to established than early_read. insufficient: below even that floor -- no percentile/style at all (stats[].status/style.*.status is 'limited_sample' or 'insufficient_window_toi'). not_applicable: last10_style only, for a goalie (no style exists for that role in any league)."
         },
-        "games_played": { "type": "integer", "minimum": 0 }
+        "games_played": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "totals_entry": {
       "type": "object",
       "description": "Flat box-score-sum shape shared by last10_totals and season_totals_with_team, for BOTH roles -- a skater's goalie-only fields (shots_against/saves/goals_against/save_pct) are always null, and a goalie's skater-only fields (goals/assists/points/shots/hits/blocked_shots/plus_minus/pim) are always null, same one-shape/null-the-other-role convention style_entry already uses. avg_toi_seconds is a plain mean (sum of each game's toi_seconds / games), never a per-60 rate.",
       "required": [
-        "games", "goals", "assists", "points", "shots", "hits", "blocked_shots", "plus_minus", "pim",
-        "avg_toi_seconds", "shots_against", "saves", "goals_against", "save_pct"
+        "games",
+        "goals",
+        "assists",
+        "points",
+        "shots",
+        "hits",
+        "blocked_shots",
+        "plus_minus",
+        "pim",
+        "avg_toi_seconds",
+        "shots_against",
+        "saves",
+        "goals_against",
+        "save_pct"
       ],
       "additionalProperties": false,
       "properties": {
-        "games": { "type": "integer", "minimum": 0 },
-        "goals": { "type": ["integer", "null"] },
-        "assists": { "type": ["integer", "null"] },
-        "points": { "type": ["integer", "null"] },
-        "shots": { "type": ["integer", "null"] },
-        "hits": { "type": ["integer", "null"] },
-        "blocked_shots": { "type": ["integer", "null"] },
-        "plus_minus": { "type": ["integer", "null"] },
-        "pim": { "type": ["integer", "null"] },
-        "avg_toi_seconds": { "type": ["number", "null"], "minimum": 0 },
-        "shots_against": { "type": ["integer", "null"] },
-        "saves": { "type": ["integer", "null"] },
-        "goals_against": { "type": ["integer", "null"] },
-        "save_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+        "games": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "goals": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "assists": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "points": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "shots": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "hits": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "blocked_shots": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "plus_minus": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pim": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "avg_toi_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "shots_against": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "saves": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "goals_against": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "save_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        }
       }
     },
     "game_entry": {
       "type": "object",
       "description": "One game of last10_games: game_id/game_date/opponent/home_away plus that single game's own numbers, same role-nulled flat shape as totals_entry (no aggregation here).",
       "required": [
-        "game_id", "game_date", "opponent", "home_away", "goals", "assists", "points", "shots", "hits",
-        "blocked_shots", "plus_minus", "pim", "toi_seconds", "shots_against", "saves", "goals_against", "save_pct"
+        "game_id",
+        "game_date",
+        "opponent",
+        "home_away",
+        "goals",
+        "assists",
+        "points",
+        "shots",
+        "hits",
+        "blocked_shots",
+        "plus_minus",
+        "pim",
+        "toi_seconds",
+        "shots_against",
+        "saves",
+        "goals_against",
+        "save_pct"
       ],
       "additionalProperties": false,
       "properties": {
-        "game_id": { "type": "integer" },
-        "game_date": { "type": "string", "format": "date" },
-        "opponent": { "type": ["string", "null"] },
-        "home_away": { "type": ["string", "null"], "enum": ["home", "away", null] },
-        "goals": { "type": ["integer", "null"] },
-        "assists": { "type": ["integer", "null"] },
-        "points": { "type": ["integer", "null"] },
-        "shots": { "type": ["integer", "null"] },
-        "hits": { "type": ["integer", "null"] },
-        "blocked_shots": { "type": ["integer", "null"] },
-        "plus_minus": { "type": ["integer", "null"] },
-        "pim": { "type": ["integer", "null"] },
-        "toi_seconds": { "type": ["integer", "null"], "minimum": 0 },
-        "shots_against": { "type": ["integer", "null"] },
-        "saves": { "type": ["integer", "null"] },
-        "goals_against": { "type": ["integer", "null"] },
-        "save_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+        "game_id": {
+          "type": "integer"
+        },
+        "game_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "opponent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "home_away": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "home",
+            "away",
+            null
+          ]
+        },
+        "goals": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "assists": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "points": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "shots": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "hits": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "blocked_shots": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "plus_minus": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pim": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "toi_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "shots_against": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "saves": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "goals_against": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "save_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        }
       }
     },
     "form_entry": {
       "type": "object",
-      "required": ["status", "tag", "label", "basis"],
+      "required": [
+        "status",
+        "tag",
+        "label",
+        "basis"
+      ],
       "additionalProperties": false,
       "properties": {
         "status": {
           "type": "string",
           "enum": [
-            "ok", "insufficient_games", "insufficient_power", "insufficient_window_toi",
-            "limited_sample", "no_prior_seasons", "not_enough_career_data",
-            "career_baseline_unavailable", "no_data", "not_applicable",
+            "ok",
+            "insufficient_games",
+            "insufficient_power",
+            "insufficient_window_toi",
+            "limited_sample",
+            "no_prior_seasons",
+            "not_enough_career_data",
+            "career_baseline_unavailable",
+            "no_data",
+            "not_applicable",
             "not_available_for_league"
           ],
           "description": "last10 scope: ok/insufficient_games/insufficient_power/insufficient_window_toi/no_data/not_applicable/not_available_for_league (mirrors trend.status, since a last10 form tag can't fire without a cleared trend direction) -- EXCEPT that a streak-qualified on_fire (see `basis`) can report status 'ok' even when the rate side alone would have reported one of the insufficient_*/not_available_for_league statuses, since the streak test doesn't depend on the rate test's own sample-size machinery at all, and so works for a league whose config/leagues.json capabilities.rate_form is false. season scope: ok/limited_sample/no_prior_seasons/not_enough_career_data/career_baseline_unavailable/insufficient_power/no_data/not_applicable/not_available_for_league (mirrors career.status, since a season form tag can't fire without a cleared career-comparison direction) -- limited_sample means this stat isn't season-ranked yet or the player hasn't cleared the season min-sample floor; not_available_for_league means this league's capabilities.career is false (no career-baseline comparison at all yet -- PWHL this version); the rest pass straight through from the career comparison so a reader is told exactly why no season tag is shown, same as career.status itself."
         },
-        "tag": { "type": ["string", "null"], "enum": ["on_fire", "ice_cold", null] },
-        "label": { "type": ["string", "null"] },
+        "tag": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "on_fire",
+            "ice_cold",
+            null
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "basis": {
-          "type": ["string", "null"],
-          "enum": ["rate", "streak", "both", null],
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "rate",
+            "streak",
+            "both",
+            null
+          ],
           "description": "last10 scope, on_fire tag ONLY (Phase A, point streaks): which test(s) produced this tag -- 'rate' (the pre-existing percentile+trend test), 'streak' (this player's current point streak alone cleared config/leagues.json's streak_form bar), or 'both'. Always null for ice_cold (unchanged, rate-based only), for every season-scope form_entry (streaks are a last10-only concept), and whenever tag is null."
         }
       }
     },
     "style_entry": {
       "type": "object",
-      "required": ["status", "archetype", "label", "confidence_tier", "axes", "toi_percentile", "relative_plus_minus_per_60"],
+      "required": [
+        "status",
+        "archetype",
+        "label",
+        "confidence_tier",
+        "axes",
+        "toi_percentile",
+        "relative_plus_minus_per_60"
+      ],
       "additionalProperties": false,
       "properties": {
         "status": {
           "type": "string",
-          "enum": ["ok", "limited_sample", "insufficient_games", "insufficient_window_toi", "no_data", "not_applicable", "not_available_for_league"],
+          "enum": [
+            "ok",
+            "limited_sample",
+            "insufficient_games",
+            "insufficient_window_toi",
+            "no_data",
+            "not_applicable",
+            "not_available_for_league"
+          ],
           "description": "ok: an archetype was evaluated (see archetype and confidence_tier for how much to trust it -- early-read shrinkage means 'ok' no longer implies 'established tier'). limited_sample (season only): below the role's early_read.min_exposure floor -- not even an early read. insufficient_games (last10 only): zero games in the rolling window (in practice this can't happen for a player who has a document at all). insufficient_window_toi (last10 only): below the SAME early_read.min_exposure floor, applied to the window's own ice time. no_data: an axis percentile couldn't be computed despite otherwise qualifying. not_applicable: this role (goalie) never gets a style read, in any league. not_available_for_league: this league's config/leagues.json capabilities.style is false -- no per-game skater ice time to build style axes from. PWHL now has this true (Phase C gameshifts); a league where it's still false would show this status for every skater instead of a real style read."
         },
         "confidence_tier": {
           "type": "string",
-          "enum": ["established", "settling", "early_read", "insufficient", "not_applicable"],
+          "enum": [
+            "established",
+            "settling",
+            "early_read",
+            "insufficient",
+            "not_applicable"
+          ],
           "description": "Echo of confidence.season.tier (season scope) or confidence.last10_style.tier (last10 scope) -- see that top-level block's own description. 'not_applicable' here means this role/league never gets a style read at all (status is not_applicable/not_available_for_league), not merely 'insufficient data yet.'"
         },
         "archetype": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "enum": [
-            "offensive_menace", "defense_first", "just_punching_things", "offensive_black_hole",
-            "offensive_minded", "cardio_merchant", "defensive_black_hole", "under_the_radar",
-            "balanced_presence", null
+            "offensive_menace",
+            "defense_first",
+            "just_punching_things",
+            "offensive_black_hole",
+            "offensive_minded",
+            "cardio_merchant",
+            "defensive_black_hole",
+            "under_the_radar",
+            "balanced_presence",
+            null
           ],
           "description": "defensive_black_hole can only appear under last10 -- there is no season-scope equivalent (see metrics/style.py's module docstring)."
         },
-        "label": { "type": ["string", "null"] },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "axes": {
           "type": "object",
           "description": "Four percentiles (0-100) within the player's position pool, exactly what the site draws as bars: offense (points_per_60), shots (shots_per_60), hits (hits_per_60), blocks (blocked_shots_per_60). All already first-class ranked stats elsewhere in this document -- these are a second percentile lookup for last10, not a new rate computation.",
-          "required": ["offense", "shots", "hits", "blocks"],
+          "required": [
+            "offense",
+            "shots",
+            "hits",
+            "blocks"
+          ],
           "additionalProperties": false,
           "properties": {
-            "offense": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
-            "shots": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
-            "hits": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
-            "blocks": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+            "offense": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "shots": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "hits": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "blocks": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            }
           }
         },
         "toi_percentile": {
-          "type": ["number", "null"],
+          "type": [
+            "number",
+            "null"
+          ],
           "minimum": 0,
           "maximum": 100,
           "description": "This player's TOI-per-game, ranked against his position's TOI-per-game distribution -- not one of the four axis bars above, but exposed for transparency since it decides cardio_merchant/defensive_black_hole vs. under_the_radar (REGULAR_TOI_PERCENTILE_FLOOR)."
         },
         "relative_plus_minus_per_60": {
-          "type": ["number", "null"],
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "LAST10 ONLY (always null at season scope): this player's own plus/minus per 60 over his rolling window, minus his DET teammates' (every other skater who played in the identical games, pooled by ratio-of-sums) plus/minus per 60 over that same set of games. Goals/60, not a percentile -- there is no natural peer pool for a team-relative number. Reflects on-ice goal differential relative to teammates, NOT individual defensive quality on its own, and plus/minus itself is known to include factors outside a player's control (goaltending, teammates, matchups) -- see config/leagues.json-style caveats in config/labels.json's defensive_black_hole/cardio_merchant descriptions."
         }
       }
@@ -374,83 +1241,253 @@
     "stat_entry": {
       "type": "object",
       "required": [
-        "key", "label", "category", "headline", "caveat", "comparability", "higher_is_better",
-        "season_value", "status", "percentile", "confidence_tier", "trend", "form", "career"
+        "key",
+        "label",
+        "category",
+        "headline",
+        "caveat",
+        "comparability",
+        "higher_is_better",
+        "season_value",
+        "status",
+        "percentile",
+        "confidence_tier",
+        "trend",
+        "form",
+        "career"
       ],
       "additionalProperties": false,
       "properties": {
-        "key": { "type": "string", "minLength": 1 },
-        "label": { "type": "string", "minLength": 1 },
-        "category": { "type": "string", "enum": ["production", "activity", "puck_management", "goaltending", "efficiency"] },
-        "headline": { "type": "boolean" },
-        "caveat": { "type": ["string", "null"] },
-        "comparability": { "type": ["string", "null"], "enum": ["scorer_dependent", null] },
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "production",
+            "activity",
+            "puck_management",
+            "goaltending",
+            "efficiency"
+          ]
+        },
+        "headline": {
+          "type": "boolean"
+        },
+        "caveat": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "comparability": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "scorer_dependent",
+            null
+          ]
+        },
         "higher_is_better": {
           "type": "boolean",
           "description": "True if a higher season_value is the better outcome. False for a lower-is-better stat like GAA -- percentile is already flipped (100 minus the raw rank) by the time it reaches this document, so percentile can always be read the same way: higher percentile is always better, regardless of this flag."
         },
-        "season_value": { "type": ["number", "null"] },
+        "season_value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "status": {
           "type": "string",
-          "enum": ["ranked", "early_read", "limited_sample", "unranked", "no_data"],
+          "enum": [
+            "ranked",
+            "early_read",
+            "limited_sample",
+            "unranked",
+            "no_data"
+          ],
           "description": "ranked: confidence_tier is 'established' -- the exact pre-shrinkage computation (raw season_value against the raw established pool), unchanged. early_read: confidence_tier is 'settling' or 'early_read' -- percentile comes from a shrunk estimate (metrics/shrinkage.py) against a broader early-read peer pool instead. limited_sample: confidence_tier is 'insufficient' -- below even the small early_read.min_exposure floor, no percentile at all. unranked: this stat_definition's rankable is false (e.g. the scorer-dependent giveaway/takeaway differential). no_data: rankable and above the floor, but the value/pool still couldn't produce a percentile (e.g. an empty pool)."
         },
-        "percentile": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "percentile": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
         "confidence_tier": {
           "type": "string",
-          "enum": ["established", "settling", "early_read", "insufficient", "not_applicable"],
+          "enum": [
+            "established",
+            "settling",
+            "early_read",
+            "insufficient",
+            "not_applicable"
+          ],
           "description": "Echo of confidence.season.tier (metrics/confidence.py) -- 'not_applicable' here means this stat_definition isn't rankable at all (status is 'unranked'), not a sample-size statement."
         },
         "trend": {
           "type": "object",
-          "required": ["rolling_value", "season_with_team_value", "rolling_games_count", "status", "direction", "direction_label"],
+          "required": [
+            "rolling_value",
+            "season_with_team_value",
+            "rolling_games_count",
+            "status",
+            "direction",
+            "direction_label"
+          ],
           "additionalProperties": false,
           "properties": {
-            "rolling_value": { "type": ["number", "null"] },
-            "season_with_team_value": { "type": ["number", "null"] },
-            "rolling_games_count": { "type": "integer", "minimum": 0 },
+            "rolling_value": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "season_with_team_value": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "rolling_games_count": {
+              "type": "integer",
+              "minimum": 0
+            },
             "status": {
               "type": "string",
-              "enum": ["ok", "insufficient_games", "insufficient_power", "no_data", "not_applicable"],
+              "enum": [
+                "ok",
+                "insufficient_games",
+                "insufficient_power",
+                "no_data",
+                "not_applicable"
+              ],
               "description": "ok: direction was evaluated (see direction). insufficient_games: fewer than the rolling-window size (10) games with this team, so no direction is assigned -- direction_label still carries a plain-language 'not enough games yet' even though direction is null. insufficient_power: enough games, but too few underlying events (or, for save_pct, trials) in the window for the noise estimate to have any real ability to tell a genuine change from chance -- direction_label carries 'too few events to call a trend'. no_data: enough games but the underlying rate/noise estimate couldn't be computed. not_applicable: this stat's category never gets a trend at all (e.g. the scorer-dependent giveaway/takeaway differential)."
             },
-            "direction": { "type": ["string", "null"], "enum": ["up", "down", "no_clear_change", null] },
-            "direction_label": { "type": ["string", "null"] }
+            "direction": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "up",
+                "down",
+                "no_clear_change",
+                null
+              ]
+            },
+            "direction_label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         },
         "form": {
           "type": "object",
           "description": "Two INDEPENDENT form evaluators, never reading each other's result (may disagree, e.g. a hot season with a cold recent stretch): last10 ('On fire'/'Ice cold', the site's own window-size suffix appended separately -- see config/labels.json's form.last10 entries) requires BOTH a top/bottom percentile among position peers AND a trend-noise-cleared gap from this player's own SEASON rate; season ('Hot season'/'Cold season') requires BOTH a top/bottom season percentile AND a career-noise-cleared gap from this player's own CAREER baseline. See metrics/form.py. tag is only ever non-null when status is 'ok'.",
-          "required": ["last10", "season"],
+          "required": [
+            "last10",
+            "season"
+          ],
           "additionalProperties": false,
           "properties": {
-            "last10": { "$ref": "#/$defs/form_entry" },
-            "season": { "$ref": "#/$defs/form_entry" }
+            "last10": {
+              "$ref": "#/$defs/form_entry"
+            },
+            "season": {
+              "$ref": "#/$defs/form_entry"
+            }
           }
         },
         "career": {
           "type": "object",
           "required": [
-            "status", "direction", "direction_label", "reason", "career_value",
-            "season_value_for_comparison", "prior_games"
+            "status",
+            "direction",
+            "direction_label",
+            "reason",
+            "career_value",
+            "season_value_for_comparison",
+            "prior_games"
           ],
           "additionalProperties": false,
           "properties": {
             "status": {
               "type": "string",
-              "enum": ["ok", "no_prior_seasons", "not_enough_career_data", "insufficient_power", "no_data", "not_applicable", "career_baseline_unavailable", "not_available_for_league"],
+              "enum": [
+                "ok",
+                "no_prior_seasons",
+                "not_enough_career_data",
+                "insufficient_power",
+                "no_data",
+                "not_applicable",
+                "career_baseline_unavailable",
+                "not_available_for_league"
+              ],
               "description": "ok: this season's value was compared against his career baseline (see direction). no_prior_seasons: a true rookie -- zero prior regular-season rows at all. not_enough_career_data: has prior seasons, but below the minimum games/TOI (skaters) or shots-against (goalies) threshold for the baseline to be trusted. insufficient_power: both the current season and the career baseline clear their sample-size floors, but this specific stat's raw event count is still too low on one side for the comparison to have any power (see reason for which side). no_data: missing/degenerate inputs (e.g. a career baseline file was never fetched for this player, outside of a fetch-failure run -- see career_baseline_unavailable for that case). not_applicable: this stat's category never gets a career comparison (same stats as trend.status's not_applicable). career_baseline_unavailable: this player has no existing baseline on disk AND this run's live fetch for him failed for an operational reason (API/network) -- the run still published; see docs/DATA-SOURCES.md 1.9 and metrics/career.py's non-blocking design. Distinct from not_enough_career_data (which means we successfully fetched and his career is genuinely short). not_available_for_league: this league's config/leagues.json capabilities.career is false (PWHL this version) -- there is no career-history endpoint at all to compare against, not merely a sample-size gap."
             },
-            "direction": { "type": ["string", "null"], "enum": ["up", "down", "no_clear_change", null] },
-            "direction_label": { "type": ["string", "null"] },
+            "direction": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "up",
+                "down",
+                "no_clear_change",
+                null
+              ]
+            },
+            "direction_label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "reason": {
-              "type": ["string", "null"],
-              "enum": ["season_thin", "career_thin", "both", null],
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "season_thin",
+                "career_thin",
+                "both",
+                null
+              ],
               "description": "Only set when status is insufficient_power: which side of the comparison lacked enough raw events to have any power -- season_thin (this season's own sample), career_thin (the career baseline's, for this specific stat), or both. Null for every other status."
             },
-            "career_value": { "type": ["number", "null"], "description": "The player's ratio-of-sums rate across every prior season, excluding the one in progress." },
-            "season_value_for_comparison": { "type": ["number", "null"], "description": "This season's own value, scoped to games with this team -- the same number trend.season_with_team_value carries, reused here so both views agree on what 'this season' means." },
-            "prior_games": { "type": "integer", "minimum": 0, "description": "The real, directly-summed prior-games sample size behind career_value. NOT accompanied by a prior-seasons count (removed in schema_version 7): the isAggregate=true career fetch (docs/DATA-SOURCES.md 1.9.3) collapses every prior season into one row server-side, so the number of distinct seasons played is no longer visible to this pipeline." }
+            "career_value": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "The player's ratio-of-sums rate across every prior season, excluding the one in progress."
+            },
+            "season_value_for_comparison": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "This season's own value, scoped to games with this team -- the same number trend.season_with_team_value carries, reused here so both views agree on what 'this season' means."
+            },
+            "prior_games": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The real, directly-summed prior-games sample size behind career_value. NOT accompanied by a prior-seasons count (removed in schema_version 7): the isAggregate=true career fetch (docs/DATA-SOURCES.md 1.9.3) collapses every prior season into one row server-side, so the number of distinct seasons played is no longer visible to this pipeline."
+            }
           }
         }
       }

@@ -72,11 +72,21 @@ from wingdex_pipeline.league_config import UnknownPositionCodeError, position_gr
 from wingdex_pipeline.models import (
     GamePlayerStatsDocument,
     GoalieGameStat,
+    ShiftInterval,
     SkaterGameStat,
     parse_mmss_to_seconds,
 )
 
 LEAGUE = "pwhl"
+# Confirmed live (real `gameshifts` data, all 3 of Detroit's finished
+# games this season): the max `start_time` (countdown-remaining)
+# observed in periods 1-3 is exactly 1200s/20:00 in every one -- a
+# standard 20-minute regulation period, same as NHL. PWHL overtime
+# length is NOT independently confirmed (no OT games observed yet this
+# season) -- `parse_game_shift_intervals` falls back to the longest
+# observed start_time in a non-regulation period as a best-effort
+# period length in that case, documented there.
+REGULATION_PERIOD_SECONDS = 1200
 BASE_URL = "https://lscluster.hockeytech.com/feed/index.php"
 FEED_KEY = "446521baf8c38984"
 CLIENT_CODE = "pwhl"
@@ -612,6 +622,127 @@ def parse_game_shifts(fetched: FetchedGameShifts) -> dict[int, SkaterShiftSummar
             totals[player_id] = SkaterShiftSummary(toi_seconds=total_seconds, shifts=shift_count)
 
     return totals
+
+
+def parse_game_shift_intervals(
+    fetched: FetchedGameShifts,
+    *,
+    game_id: int,
+    home_team_code: str,
+    visitor_team_code: str,
+    tracked_team_code: str,
+    exclude_player_ids: set[int],
+) -> list[ShiftInterval]:
+    """The SAME `gameshifts` response `parse_game_shifts` reads, but kept
+    as individual `ShiftInterval`s (both teams) instead of collapsed into
+    per-player totals -- this is the richer shape Phase 3 (linemates/
+    deployment) needs for shift-overlap math. Deliberately a second,
+    separate parser over the same fetched data (not a refactor of
+    `parse_game_shifts`) so the existing, already-correct TOI/shift-count
+    enrichment this document's `skaters[].toi_seconds` depends on is
+    never put at risk by a change made for a different feature.
+
+    `start_time`/`end_time` in the raw feed are COUNTDOWN
+    clock strings (time REMAINING in the period, confirmed live by
+    checking `start_time - end_time == length` in seconds across all 750
+    real shifts in Detroit's first 3 games -- holds exactly, zero
+    mismatches) -- converted here to the elapsed-seconds-in-period
+    convention `ShiftInterval` uses everywhere else
+    (`period_length - remaining`). Regulation periods (1-3) are a
+    confirmed 1200s (20:00); a non-regulation period's length is NOT
+    independently confirmed (PWHL hasn't needed overtime in any game
+    probed so far) and falls back to the longest `start_time` observed
+    in that period, this game, as a best-effort period length.
+
+    Goalies are excluded via `exclude_player_ids` (see
+    ingest.py's `known_goalie_ids_for_team`), same contract as the NHL
+    side. A malformed individual shift (unparseable time, as in the one
+    real blank-`end_time`/zero-`length` row observed in Detroit's own
+    data) is skipped with a warning, never guessed -- same defensive
+    posture as `parse_game_shifts`.
+    """
+    try:
+        sections = fetched.data["SiteKit"]["Gameshifts"]
+        home = sections["home"]
+        visitor = sections["visitor"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"Unexpected gameshifts envelope shape: {fetched.data!r}") from exc
+
+    raw_shifts: list[tuple[str, int, dict[str, Any]]] = []
+    for side_players, team_code in (
+        (home, home_team_code),
+        (visitor, visitor_team_code),
+    ):
+        for player in side_players:
+            try:
+                player_id = int(player.get("player_id"))
+            except (TypeError, ValueError):
+                continue
+            for shift in player.get("shifts") or []:
+                if not isinstance(shift, dict):
+                    continue
+                raw_shifts.append((team_code, player_id, shift))
+
+    period_lengths: dict[int, int] = {}
+    for _, _, shift in raw_shifts:
+        try:
+            period = int(shift["period"])
+            remaining = parse_mmss_to_seconds(shift["start_time"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        if remaining is None:
+            continue
+        if period in (1, 2, 3):
+            period_lengths[period] = REGULATION_PERIOD_SECONDS
+        else:
+            period_lengths[period] = max(period_lengths.get(period, 0), remaining)
+
+    intervals: list[ShiftInterval] = []
+    for team_code, player_id, shift in raw_shifts:
+        if player_id in exclude_player_ids:
+            continue
+        try:
+            period = int(shift["period"])
+            start_remaining = parse_mmss_to_seconds(shift["start_time"])
+            end_remaining = parse_mmss_to_seconds(shift["end_time"])
+            length = parse_mmss_to_seconds(shift["length"])
+        except (KeyError, ValueError, TypeError):
+            print(
+                "[wingdex-pipeline] WARNING: skipping malformed gameshifts shift "
+                f"for player_id={player_id} ({fetched.source_endpoint}) -- row: {shift!r}"
+            )
+            continue
+        if start_remaining is None or end_remaining is None or length is None:
+            print(
+                "[wingdex-pipeline] WARNING: skipping gameshifts shift with a blank "
+                f"time field for player_id={player_id} ({fetched.source_endpoint}) -- "
+                f"row: {shift!r}"
+            )
+            continue
+        period_length = period_lengths.get(period, REGULATION_PERIOD_SECONDS)
+        start_seconds = period_length - start_remaining
+        end_seconds = period_length - end_remaining
+        if end_seconds <= start_seconds:
+            print(
+                "[wingdex-pipeline] WARNING: skipping gameshifts shift with "
+                f"non-positive duration after countdown conversion for "
+                f"player_id={player_id} ({fetched.source_endpoint}) -- row: {shift!r}"
+            )
+            continue
+        intervals.append(
+            ShiftInterval(
+                game_id=game_id,
+                period=period,
+                team=team_code,
+                is_tracked_team=(team_code == tracked_team_code),
+                player_id=player_id,
+                jersey_number=None,
+                start_seconds=start_seconds,
+                end_seconds=end_seconds,
+                duration_seconds=end_seconds - start_seconds,
+            )
+        )
+    return intervals
 
 
 def merge_shifts_into_game_document(

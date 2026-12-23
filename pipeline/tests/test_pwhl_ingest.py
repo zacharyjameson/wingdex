@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from wingdex_pipeline.ingest import enrich_pwhl_games_with_shifts, ingest_pwhl_team_games
-from wingdex_pipeline.io_paths import game_file_path
+from wingdex_pipeline.io_paths import game_file_path, shifts_file_path
 from wingdex_pipeline.peers import refresh_pwhl_league_peers
 from wingdex_pipeline.sources.pwhl import FetchedGameShifts, PWHLFixtureSource
 
@@ -52,6 +52,21 @@ def test_ingest_writes_the_one_finished_game_and_validates(tmp_data_dir: Path) -
     assert toi_by_player[196] == BARNES_TOI_SECONDS
     assert toi_by_player[254] == BIOTTI_TOI_SECONDS
     assert toi_by_player[219] == MARKOWSKI_TOI_SECONDS
+
+    # Phase 3 (linemates/deployment): the SAME gameshifts fetch above
+    # also produces a separate per-game shift-interval document, at
+    # zero extra live-call cost -- see
+    # ingest._write_pwhl_shift_intervals_if_missing.
+    shifts_path = shifts_file_path("pwhl", "DET", 373)
+    assert shifts_path.exists()
+    with shifts_path.open() as f:
+        shifts_doc = json.load(f)
+    assert shifts_doc["source"] == "gameshifts"
+    assert shifts_doc["reconciliation_max_diff_seconds"] == 0
+    tracked_total = sum(
+        s["duration_seconds"] for s in shifts_doc["shifts"] if s["is_tracked_team"] and s["player_id"] == 196
+    )
+    assert tracked_total == BARNES_TOI_SECONDS
 
 
 def test_second_run_skips_already_ingested_game(tmp_data_dir: Path) -> None:

@@ -1,5 +1,5 @@
 {
-  "schema_version": 14,
+  "schema_version": 16,
   "league": "pwhl",
   "season": "11",
   "player_id": 408,
@@ -87,7 +87,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-22T22:53:47+00:00",
+  "generated_at": "2026-12-23T01:54:04+00:00",
   "stats": [
     {
       "key": "save_pct",
@@ -238,5 +238,14 @@
       "status": "too_few_shots_to_call",
       "zone": null
     }
+  },
+  "deployment": {
+    "status": "not_applicable",
+    "games_with_shift_data": null,
+    "games_played": null,
+    "through_date": null,
+    "latest_game_date": null,
+    "season": null,
+    "last_n": null
   }
 }

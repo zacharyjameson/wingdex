@@ -1,0 +1,114 @@
+---
+// One scope's (season, or a last-N window) worth of team lines on the
+// home page -- forward trios, defense pairs, and PP units, each
+// already ordered L1/D1/PP1 first by metrics/lines.py's own
+// cluster_into_units ranking (never re-sorted here). Phase 3
+// (linemates/lines, 2026-12-22).
+import type { LinesScope, LinePlayerEntry } from "../types/teamSummary.js";
+import type { DeploymentLabels } from "../types/labels.js";
+
+export interface Props {
+  title: string;
+  scope: LinesScope;
+  t: DeploymentLabels;
+}
+const { title, scope, t } = Astro.props;
+
+function unitLabel(unit: LinePlayerEntry[]): string {
+  return unit.map((p) => p.name ?? `Player ${p.player_id}`).join(" \u2013 ");
+}
+---
+<section class="lines-card card">
+  <h3>{title}</h3>
+
+  {
+    scope.forward_lines.length > 0 && (
+      <Fragment>
+        <p class="lines-heading">{t.forward_lines_heading}</p>
+        <ol class="lines-list">
+          {scope.forward_lines.map((line, i) => (
+            <li>
+              <span class="line-tag">L{i + 1}</span> {unitLabel(line)}
+            </li>
+          ))}
+        </ol>
+      </Fragment>
+    )
+  }
+
+  {
+    scope.defense_pairs.length > 0 && (
+      <Fragment>
+        <p class="lines-heading">{t.defense_pairs_heading}</p>
+        <ol class="lines-list">
+          {scope.defense_pairs.map((pair, i) => (
+            <li>
+              <span class="line-tag">D{i + 1}</span> {unitLabel(pair)}
+            </li>
+          ))}
+        </ol>
+      </Fragment>
+    )
+  }
+
+  {
+    scope.pp_units.length > 0 && (
+      <Fragment>
+        <p class="lines-heading">{t.pp_units_heading}</p>
+        <ol class="lines-list">
+          {scope.pp_units.map((unit, i) => (
+            <li>
+              <span class="line-tag">PP{i + 1}</span> {unitLabel(unit)}
+            </li>
+          ))}
+        </ol>
+      </Fragment>
+    )
+  }
+
+  {
+    scope.forward_lines.length === 0 && scope.defense_pairs.length === 0 && scope.pp_units.length === 0 && (
+      <p class="muted">Not enough shared ice time yet to form a line.</p>
+    )
+  }
+</section>
+
+<style>
+  .lines-card h3 {
+    font-size: var(--font-size-base);
+    margin: 0 0 var(--space-2);
+  }
+  .lines-heading {
+    font-size: var(--font-size-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+    margin: var(--space-3) 0 var(--space-1);
+  }
+  .lines-heading:first-of-type {
+    margin-top: 0;
+  }
+  .lines-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: var(--font-size-sm);
+  }
+  .lines-list li {
+    padding: var(--space-1) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .lines-list li:last-child {
+    border-bottom: none;
+  }
+  .line-tag {
+    display: inline-block;
+    min-width: 1.75rem;
+    font-weight: 700;
+    color: var(--color-text-muted);
+  }
+  .muted {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+</style>

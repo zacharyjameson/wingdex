@@ -9,9 +9,14 @@ import pytest
 
 from wingdex_pipeline.sources.nhl import (
     FetchedBoxscore,
+    FetchedShiftChart,
+    HtmlShiftReportParseError,
     NHLFixtureSource,
+    build_shift_intervals_from_html,
     list_finished_games,
     parse_boxscore,
+    parse_html_shift_report,
+    parse_shift_chart_rows,
 )
 
 FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "nhl"
@@ -401,3 +406,140 @@ class TestNonParticipatingSkaterExcluded:
         assert quiet.points == 0
         assert quiet.shots_on_goal == 0
         assert quiet.hits == 0
+
+
+def _load_html(filename: str) -> str:
+    with (FIXTURE_DIR / filename).open("r", encoding="utf-8") as f:
+        return f.read()
+
+
+class TestParseShiftChartRows:
+    def test_real_fixture_filters_goal_markers_and_resolves_team_tracking(self) -> None:
+        raw = _load("shiftchart_2026020367.json")
+        fetched = FetchedShiftChart(rows=raw["data"], raw_bytes=b"{}", source_endpoint="x")
+        intervals = parse_shift_chart_rows(fetched, tracked_team="DET", exclude_player_ids=set())
+        # Every kept row is a real 517 shift, never a 505 goal marker
+        # (which has no startTime/endTime and would blow up parsing).
+        assert all(i.duration_seconds >= 0 for i in intervals)
+        det_intervals = [i for i in intervals if i.team == "DET"]
+        nyi_intervals = [i for i in intervals if i.team == "NYI"]
+        assert det_intervals, "expected real DET shifts in the fixture"
+        assert nyi_intervals, "expected real NYI shifts in the fixture"
+        assert all(i.is_tracked_team for i in det_intervals)
+        assert all(not i.is_tracked_team for i in nyi_intervals)
+        # Real reconciliation case from docs/DATA-SOURCES.md 1.10.1:
+        # Andrew Copp (playerId 8477429) logged 1211s this game.
+        copp_seconds = sum(i.duration_seconds for i in intervals if i.player_id == 8477429)
+        assert copp_seconds == 1211
+
+    def test_excluded_player_ids_are_dropped(self) -> None:
+        raw = _load("shiftchart_2026020367.json")
+        fetched = FetchedShiftChart(rows=raw["data"], raw_bytes=b"{}", source_endpoint="x")
+        # 8476434 is Gibson, DET's goalie -- excluding it must remove all
+        # of his rows and no one else's.
+        intervals = parse_shift_chart_rows(
+            fetched, tracked_team="DET", exclude_player_ids={8476434}
+        )
+        assert all(i.player_id != 8476434 for i in intervals)
+        assert any(i.player_id == 8477429 for i in intervals)
+
+    def test_empty_rows_means_not_yet_published(self) -> None:
+        fetched = FetchedShiftChart(rows=[], raw_bytes=b"{}", source_endpoint="x")
+        intervals = parse_shift_chart_rows(fetched, tracked_team="DET", exclude_player_ids=set())
+        assert intervals == []
+
+
+class TestParseHtmlShiftReport:
+    def test_real_fixture_reconciles_exactly_to_known_boxscore_toi(self) -> None:
+        # Ben Chiarot, game 2026020417 (Nov 28): confirmed live
+        # (docs/DATA-SOURCES.md's HTML-report follow-up probe) at 28
+        # shifts, 1478s, matching the real boxscore exactly.
+        html = _load_html("shiftreport_TH_2026020417.html")
+        rows = parse_html_shift_report(html)
+        chiarot = [r for r in rows if r["last_name"] == "CHIAROT"]
+        assert len(chiarot) == 28
+        assert sum(r["duration_seconds"] for r in chiarot) == 1478
+
+    def test_period_local_seconds_reset_each_period(self) -> None:
+        html = _load_html("shiftreport_TH_2026020417.html")
+        rows = parse_html_shift_report(html)
+        chiarot = [r for r in rows if r["last_name"] == "CHIAROT"]
+        periods = {r["period"] for r in chiarot}
+        assert periods == {1, 2, 3}
+        first_shift = chiarot[0]
+        assert first_shift["period"] == 1
+        assert first_shift["start_seconds"] == 0
+
+    def test_visitor_report_also_parses_real_goalie(self) -> None:
+        html = _load_html("shiftreport_TV_2026020417.html")
+        rows = parse_html_shift_report(html)
+        annunen = [r for r in rows if r["last_name"] == "ANNUNEN"]
+        assert len(annunen) == 3
+        assert sum(r["duration_seconds"] for r in annunen) == 3600
+
+    def test_no_player_tables_raises(self) -> None:
+        with pytest.raises(HtmlShiftReportParseError):
+            parse_html_shift_report("<html><body>nothing here</body></html>")
+
+    def test_malformed_shift_row_raises_instead_of_guessing(self) -> None:
+        bad_html = """
+        <html><body>
+        <td>8 CHIAROT, BEN</td>
+        <td>Shift #</td><td>Per</td><td>Start</td><td>End</td><td>Dur</td><td>Event</td>
+        <td>1</td><td>1</td><td>NOT_A_TIME / 20:00</td><td>0:33 / 19:27</td><td>00:33</td><td>&nbsp;</td>
+        </body></html>
+        """
+        with pytest.raises(HtmlShiftReportParseError):
+            parse_html_shift_report(bad_html)
+
+
+class TestBuildShiftIntervalsFromHtml:
+    def test_tracked_side_resolves_real_player_ids_and_excludes_goalie(self) -> None:
+        html = _load_html("shiftreport_TH_2026020417.html")
+        tracked_rows = parse_html_shift_report(html)
+        intervals = build_shift_intervals_from_html(
+            game_id=2026020417,
+            tracked_rows=tracked_rows,
+            opponent_rows=[],
+            tracked_team="DET",
+            opponent_team="NSH",
+            tracked_player_id_by_jersey={8: 8477429, 36: 8476434},
+            tracked_exclude_player_ids={8476434},
+        )
+        assert all(i.player_id != 8476434 for i in intervals)
+        chiarot_intervals = [i for i in intervals if i.player_id == 8477429]
+        assert sum(i.duration_seconds for i in chiarot_intervals) == 1478
+        assert all(i.is_tracked_team for i in intervals)
+
+    def test_opponent_side_excludes_goalie_by_pattern_and_has_no_player_id(self) -> None:
+        html = _load_html("shiftreport_TV_2026020417.html")
+        opponent_rows = parse_html_shift_report(html)
+        intervals = build_shift_intervals_from_html(
+            game_id=2026020417,
+            tracked_rows=[],
+            opponent_rows=opponent_rows,
+            tracked_team="DET",
+            opponent_team="NSH",
+            tracked_player_id_by_jersey={},
+            tracked_exclude_player_ids=set(),
+        )
+        assert all(i.player_id is None for i in intervals)
+        assert all(not i.is_tracked_team for i in intervals)
+        # Annunen (the real goalie in this fixture) must be excluded by
+        # the shift-pattern heuristic, not present as a jersey-29 entry.
+        assert all(i.jersey_number != 29 for i in intervals)
+        assert any(i.jersey_number == 2 for i in intervals)  # Wilsby, a real skater, kept
+
+    def test_unresolvable_tracked_jersey_is_skipped_not_crashed(self) -> None:
+        html = _load_html("shiftreport_TH_2026020417.html")
+        tracked_rows = parse_html_shift_report(html)
+        intervals = build_shift_intervals_from_html(
+            game_id=2026020417,
+            tracked_rows=tracked_rows,
+            opponent_rows=[],
+            tracked_team="DET",
+            opponent_team="NSH",
+            tracked_player_id_by_jersey={},  # no roster at all
+            tracked_exclude_player_ids=set(),
+        )
+        assert intervals == []

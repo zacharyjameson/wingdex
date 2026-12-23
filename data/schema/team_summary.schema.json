@@ -5,23 +5,55 @@
   "description": "Added 2026-12-17, replacing the hand-maintained data/lines.yml 'projected lines' home page (see docs/ROADMAP.md). Season leaderboards (top 5 each, games-played-floored) and form-tag highlights, computed entirely by the pipeline from data it already writes -- the league-wide peer tables for leaders, the already-written per-player docs' headline_form for the form lists. Written at data/<league>/<team>/team_summary.json; read-only for the site, which performs NO stat logic of its own when rendering this (see docs/METRICS.md 'Home page: team overview'). Every leaders/form entry carries enough to link to that player's page without the site re-deriving anything.",
   "type": "object",
   "required": [
-    "schema_version", "league", "team", "season", "data_source", "generated_at",
-    "min_games_played_for_leaders", "team_games_played", "leaders", "form", "active_point_streaks"
+    "schema_version",
+    "league",
+    "team",
+    "season",
+    "data_source",
+    "generated_at",
+    "min_games_played_for_leaders",
+    "team_games_played",
+    "leaders",
+    "form",
+    "active_point_streaks",
+    "lines",
+    "line_effectiveness"
   ],
   "additionalProperties": false,
   "properties": {
-    "schema_version": { "type": "integer", "minimum": 1 },
-    "league": { "type": "string", "minLength": 1 },
-    "team": { "type": "string", "minLength": 1 },
-    "season": { "type": "string", "minLength": 1 },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "league": {
+      "type": "string",
+      "minLength": 1
+    },
+    "team": {
+      "type": "string",
+      "minLength": 1
+    },
+    "season": {
+      "type": "string",
+      "minLength": 1
+    },
     "data_source": {
       "type": "string",
-      "enum": ["live", "fixtures"],
+      "enum": [
+        "live",
+        "fixtures"
+      ],
       "description": "Taken verbatim from the pipeline's own --source flag for the run that wrote this file -- see player_metrics.schema.json's data_source field for the full rationale (same convention, same site banner)."
     },
-    "generated_at": { "type": "string", "format": "date-time" },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
     "min_games_played_for_leaders": {
-      "type": ["integer", "null"],
+      "type": [
+        "integer",
+        "null"
+      ],
       "minimum": 0,
       "description": "The EFFECTIVE floor actually applied to the skater leader lists below (points/goals/assists/ice_time/hits), NOT to save_pct (which has no games-played floor at all as of 2026-12-22 -- every goalie who has appeared shows, with a confidence_tier badge instead of a hard cutoff). Equal to config/leagues.json's team_summary.min_games_played_for_leaders once the team has played at least that many games; scaled down to team_games_played (below) early in a season so the full-season-sized configured floor can't exceed how many games the team has even played yet."
     },
@@ -33,91 +65,470 @@
     "leaders": {
       "type": "object",
       "description": "Top 5 (or fewer, if fewer qualify) in each category, already sorted best-first. Every list can legitimately be shorter than 5, or empty, if fewer players clear the qualifying floor -- the site must render however many there are, never pad or error.",
-      "required": ["points", "goals", "assists", "ice_time", "hits", "save_pct"],
+      "required": [
+        "points",
+        "goals",
+        "assists",
+        "ice_time",
+        "hits",
+        "save_pct"
+      ],
       "additionalProperties": false,
       "properties": {
-        "points": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/skater_leader_entry" } },
-        "goals": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/skater_leader_entry" } },
-        "assists": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/skater_leader_entry" } },
+        "points": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/skater_leader_entry"
+          }
+        },
+        "goals": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/skater_leader_entry"
+          }
+        },
+        "assists": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/skater_leader_entry"
+          }
+        },
         "ice_time": {
           "type": "array",
           "maxItems": 5,
           "description": "Average time on ice PER GAME, in seconds (value) -- the site formats this as MM:SS; never stored pre-formatted so the site owns all display formatting, per the pipeline/site boundary contract.",
-          "items": { "$ref": "#/$defs/skater_leader_entry" }
+          "items": {
+            "$ref": "#/$defs/skater_leader_entry"
+          }
         },
         "hits": {
           "type": "array",
           "maxItems": 5,
           "description": "value = season TOTAL hits (sorted on this); per_game = hits / games_played, shown alongside per the owner's 'total, show per game' instruction.",
-          "items": { "$ref": "#/$defs/hits_leader_entry" }
+          "items": {
+            "$ref": "#/$defs/hits_leader_entry"
+          }
         },
         "save_pct": {
           "type": "array",
           "description": "Every goalie who has appeared for this team this season (games_played >= 1) -- the old shots-against floor (min_sample.goalie_shots_against) was REMOVED here 2026-12-22 (it still gates a goalie's own page percentile, just not this list): a backup netminder's two relief appearances are worth showing, with an honest confidence_tier badge, rather than hiding entirely. Not capped at 5 (unlike the other five lists) -- an NHL/PWHL roster only ever carries 2-3 goalies, so there's no real leaderboard to truncate. Sorted by save_pct (value) descending, same as before.",
-          "items": { "$ref": "#/$defs/goalie_leader_entry" }
+          "items": {
+            "$ref": "#/$defs/goalie_leader_entry"
+          }
         }
       }
     },
     "form": {
       "type": "object",
       "description": "Highlights drawn STRAIGHT from each player's already-computed headline_form (metrics/player_metrics.py) -- no new thresholds, no new classification logic. heating_up/cooling_off read headline_form.last10; standout_season/down_year read headline_form.season. Each list must be empty (never omitted, never padded) when no one currently qualifies -- the site renders an explicit 'no one is flagged right now' state in that case, per the project's 'never present a noisy number as a verdict, never show filler' principle.",
-      "required": ["heating_up", "cooling_off", "standout_season", "down_year"],
+      "required": [
+        "heating_up",
+        "cooling_off",
+        "standout_season",
+        "down_year"
+      ],
       "additionalProperties": false,
       "properties": {
-        "heating_up": { "type": "array", "items": { "$ref": "#/$defs/form_entry" } },
-        "cooling_off": { "type": "array", "items": { "$ref": "#/$defs/form_entry" } },
-        "standout_season": { "type": "array", "items": { "$ref": "#/$defs/form_entry" } },
-        "down_year": { "type": "array", "items": { "$ref": "#/$defs/form_entry" } }
+        "heating_up": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/form_entry"
+          }
+        },
+        "cooling_off": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/form_entry"
+          }
+        },
+        "standout_season": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/form_entry"
+          }
+        },
+        "down_year": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/form_entry"
+          }
+        }
       }
     },
     "active_point_streaks": {
       "type": "array",
       "maxItems": 5,
       "description": "Phase A, point streaks: top 5 (or fewer) skaters by CURRENT point streak length, floored at this league's streak_form.show_streak_min_games (config/leagues.json) -- a direct read of each player doc's already-computed streaks.current_point_streak (metrics/streaks.py). Empty (never omitted) when no one currently qualifies, same 'explicit empty state' convention as every other list on this document.",
-      "items": { "$ref": "#/$defs/active_point_streak_entry" }
+      "items": {
+        "$ref": "#/$defs/active_point_streak_entry"
+      }
+    },
+    "lines": {
+      "description": "Phase 3 (linemates/lines, 2026-12-22, see metrics/lines.py). Forward trios, defense pairs, and power-play units clustered from real shift documents, aggregated across whatever games actually have shift data for this team -- NEVER every game played (a real NHL team can have shift data for well under half its games right now, docs/DATA-SOURCES.md 1.10.5). status is 'not_available_for_league' when capabilities.deployment is false, 'no_games_with_shift_data' when it's true but zero games have shift data yet, or 'ok'. The home page must render 'based on N of M games with shift data, through <date>' from season.games_with_shift_data/games_played/through_date -- never imply these are tonight's or the season's full lines. last_n (a rolling window, config/leagues.json's window_games) is null unless the team's actual last window_games games BY SCHEDULE all have shift data. latest_game_date is this team's most recently PLAYED game regardless of shift coverage, so the site can flag when even the most recent available window still runs behind the team's real schedule. last_n is now the most recent window_games games THAT HAVE shift data (fixed 2026-12-23 -- see metrics/lines.py's compute_team_lines_and_deployment docstring), not an all-or-nothing check against the full schedule by game count alone.",
+      "type": "object",
+      "required": [
+        "status",
+        "season",
+        "last_n",
+        "window_games",
+        "latest_game_date"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "not_available_for_league",
+            "no_games_with_shift_data"
+          ]
+        },
+        "window_games": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0 only when status is not_available_for_league (no real window applies); otherwise this league's real rolling-window size."
+        },
+        "latest_game_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "season": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/lines_scope"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_n": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/lines_scope"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "line_effectiveness": {
+      "description": "Phase (line effectiveness, 2026-12-23, see metrics/line_effectiveness.py): the home page's 'most/least effective line of the season' cards -- forward-trio shot-attempt share relative to the team's own 5v5 baseline, NHL only (status is 'not_available_for_league' when capabilities.line_effectiveness is false -- PWHL has no shot-event data on disk at all). 'insufficient_shared_ice_time' when fewer than two trios clear min_shared_toi_minutes -- never a ranking built from noise, and never a one-trio pick. games_with_shift_and_shot_data/games_played/since_date/through_date describe the games that qualify for THIS feature specifically (shift AND shot data both present), which can differ from the Lines card's own games_with_shift_data (that one only requires shift data).",
+      "type": "object",
+      "required": [
+        "status",
+        "games_with_shift_and_shot_data",
+        "games_played",
+        "since_date",
+        "through_date",
+        "min_shared_toi_minutes",
+        "baseline_attempts_for_per_60",
+        "baseline_attempts_against_per_60",
+        "baseline_attempt_share",
+        "most_effective",
+        "least_effective"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "not_available_for_league",
+            "insufficient_shared_ice_time"
+          ]
+        },
+        "games_with_shift_and_shot_data": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "games_played": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "since_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "through_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "min_shared_toi_minutes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "baseline_attempts_for_per_60": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "baseline_attempts_against_per_60": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "baseline_attempt_share": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "most_effective": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/trio_effectiveness_entry"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "least_effective": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/trio_effectiveness_entry"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     }
   },
   "$defs": {
-    "skater_leader_entry": {
+    "lines_scope": {
       "type": "object",
-      "required": ["player_id", "name", "position", "value", "games_played"],
+      "description": "One scope's (season-to-date, or last_n) worth of team lines. forward_lines/defense_pairs are ordered L1/D1 first (highest 5v5 ice time); pp_units ordered PP1 first. Each unit is a list of line_player_entry, already in the order metrics/lines.py's cluster_into_units ranked that unit's own members (not re-sorted by the site). since_date is this scope's own real first game date (through_date is the last) -- so a last-N view can be labelled 'last N games with shift data, <since_date> to <through_date>' instead of a bare game count.",
+      "required": [
+        "games_with_shift_data",
+        "games_played",
+        "through_date",
+        "forward_lines",
+        "defense_pairs",
+        "pp_units",
+        "since_date"
+      ],
       "additionalProperties": false,
       "properties": {
-        "player_id": { "type": "integer" },
-        "name": { "type": "string", "minLength": 1 },
-        "position": { "type": "string", "minLength": 1 },
-        "value": { "type": "number" },
-        "games_played": { "type": "integer", "minimum": 0 }
+        "games_with_shift_data": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "games_played": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "since_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "through_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "forward_lines": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/line_player_entry"
+            }
+          }
+        },
+        "defense_pairs": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/line_player_entry"
+            }
+          }
+        },
+        "pp_units": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/line_player_entry"
+            }
+          }
+        }
+      }
+    },
+    "line_player_entry": {
+      "type": "object",
+      "required": [
+        "player_id",
+        "name",
+        "position"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "player_id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "skater_leader_entry": {
+      "type": "object",
+      "required": [
+        "player_id",
+        "name",
+        "position",
+        "value",
+        "games_played"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "player_id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "position": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "number"
+        },
+        "games_played": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "hits_leader_entry": {
       "type": "object",
-      "required": ["player_id", "name", "position", "value", "games_played", "per_game"],
+      "required": [
+        "player_id",
+        "name",
+        "position",
+        "value",
+        "games_played",
+        "per_game"
+      ],
       "additionalProperties": false,
       "properties": {
-        "player_id": { "type": "integer" },
-        "name": { "type": "string", "minLength": 1 },
-        "position": { "type": "string", "minLength": 1 },
-        "value": { "type": "number", "description": "Season total hits -- the list is sorted on this." },
-        "games_played": { "type": "integer", "minimum": 0 },
-        "per_game": { "type": ["number", "null"] }
+        "player_id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "position": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "number",
+          "description": "Season total hits -- the list is sorted on this."
+        },
+        "games_played": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "per_game": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
       }
     },
     "goalie_leader_entry": {
       "type": "object",
-      "required": ["player_id", "name", "position", "value", "games_played", "shots_against", "gaa", "confidence_tier"],
+      "required": [
+        "player_id",
+        "name",
+        "position",
+        "value",
+        "games_played",
+        "shots_against",
+        "gaa",
+        "confidence_tier"
+      ],
       "additionalProperties": false,
       "properties": {
-        "player_id": { "type": "integer" },
-        "name": { "type": "string", "minLength": 1 },
-        "position": { "type": "string", "minLength": 1 },
-        "value": { "type": "number", "description": "Save percentage (0-1) -- the list is sorted on this." },
-        "games_played": { "type": "integer", "minimum": 0 },
-        "shots_against": { "type": "integer", "minimum": 0 },
-        "gaa": { "type": ["number", "null"], "description": "Goals-against average -- ratio of sums over the season, same computation as this goalie's own player page." },
+        "player_id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "position": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "number",
+          "description": "Save percentage (0-1) -- the list is sorted on this."
+        },
+        "games_played": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shots_against": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gaa": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Goals-against average -- ratio of sums over the season, same computation as this goalie's own player page."
+        },
         "confidence_tier": {
           "type": "string",
-          "enum": ["established", "settling", "early_read", "insufficient"],
+          "enum": [
+            "established",
+            "settling",
+            "early_read",
+            "insufficient"
+          ],
           "description": "This goalie's own confidence.season.tier (metrics/confidence.py), echoed from his player doc -- lets the home page show a small-sample badge below 'established' instead of hiding the row outright (the old min_shots_against floor did the hiding; this list no longer does)."
         }
       }
@@ -125,24 +536,78 @@
     "form_entry": {
       "type": "object",
       "description": "One player's headline_form badge, scoped to whichever one list this entry appears in -- 'scope' and 'tag' are redundant with which list this is (heating_up is always last10/on_fire) but included explicitly so the site never has to infer them from the array it's iterating.",
-      "required": ["player_id", "name", "position", "role", "scope", "tag", "stat_key", "stat_label", "basis", "streak_games"],
+      "required": [
+        "player_id",
+        "name",
+        "position",
+        "role",
+        "scope",
+        "tag",
+        "stat_key",
+        "stat_label",
+        "basis",
+        "streak_games"
+      ],
       "additionalProperties": false,
       "properties": {
-        "player_id": { "type": "integer" },
-        "name": { "type": "string", "minLength": 1 },
-        "position": { "type": "string", "minLength": 1 },
-        "role": { "type": "string", "enum": ["skater", "goalie"] },
-        "scope": { "type": "string", "enum": ["last10", "season"] },
-        "tag": { "type": "string", "enum": ["on_fire", "ice_cold"] },
-        "stat_key": { "type": "string", "minLength": 1 },
-        "stat_label": { "type": "string", "minLength": 1 },
+        "player_id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "position": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "skater",
+            "goalie"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "last10",
+            "season"
+          ]
+        },
+        "tag": {
+          "type": "string",
+          "enum": [
+            "on_fire",
+            "ice_cold"
+          ]
+        },
+        "stat_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stat_label": {
+          "type": "string",
+          "minLength": 1
+        },
         "basis": {
-          "type": ["string", "null"],
-          "enum": ["rate", "streak", "both", null],
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "rate",
+            "streak",
+            "both",
+            null
+          ],
           "description": "Echo of this player's headline_form[scope].basis (Phase A, point streaks) -- see player_metrics.schema.json's form_entry.basis. Always null except for a last10/on_fire entry."
         },
         "streak_games": {
-          "type": ["integer", "null"],
+          "type": [
+            "integer",
+            "null"
+          ],
           "minimum": 1,
           "description": "This player's current point streak length, ONLY present for a last10/on_fire entry whose basis is 'streak' or 'both' -- lets the heating_up list say why, the same way the player page's own 'why' text does. Null otherwise."
         }
@@ -150,17 +615,229 @@
     },
     "active_point_streak_entry": {
       "type": "object",
-      "required": ["player_id", "name", "position", "games", "goals", "assists", "points", "start_date"],
+      "required": [
+        "player_id",
+        "name",
+        "position",
+        "games",
+        "goals",
+        "assists",
+        "points",
+        "start_date"
+      ],
       "additionalProperties": false,
       "properties": {
-        "player_id": { "type": "integer" },
-        "name": { "type": "string", "minLength": 1 },
-        "position": { "type": "string", "minLength": 1 },
-        "games": { "type": "integer", "minimum": 1 },
-        "goals": { "type": "integer", "minimum": 0 },
-        "assists": { "type": "integer", "minimum": 0 },
-        "points": { "type": "integer", "minimum": 0 },
-        "start_date": { "type": ["string", "null"], "format": "date" }
+        "player_id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "position": {
+          "type": "string",
+          "minLength": 1
+        },
+        "games": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "goals": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "assists": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "points": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "start_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        }
+      }
+    },
+    "trio_effectiveness_entry": {
+      "type": "object",
+      "description": "One forward trio's shot-attempt-share effectiveness, shrunk toward the team's own 5v5 baseline (metrics/line_effectiveness.py) -- goals are included for context but NEVER used to rank (shrunk_attempt_share is the ranking key). confidence_tier is the same early_read/settling/established vocabulary used elsewhere on this site, but tiered against THIS feature's own exposure unit (shared trio minutes), never against a per-player pool.",
+      "required": [
+        "players",
+        "shared_ev_seconds",
+        "games_together",
+        "confidence_tier",
+        "style",
+        "attempts_for",
+        "attempts_against",
+        "attempts_for_per_60",
+        "attempts_against_per_60",
+        "attempt_share",
+        "shrunk_attempts_for_per_60",
+        "shrunk_attempts_against_per_60",
+        "shrunk_attempt_share",
+        "on_goal_for",
+        "on_goal_against",
+        "on_goal_for_per_60",
+        "on_goal_against_per_60",
+        "missed_for",
+        "missed_against",
+        "blocked_for",
+        "blocked_against",
+        "slot_for",
+        "slot_against",
+        "slot_for_per_60",
+        "slot_against_per_60",
+        "goals_for",
+        "goals_against"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "players": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/line_player_entry"
+          }
+        },
+        "shared_ev_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "games_together": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confidence_tier": {
+          "type": "string",
+          "enum": [
+            "established",
+            "settling",
+            "early_read",
+            "insufficient"
+          ]
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "drives_offense",
+            "suppresses_chances",
+            "two_way",
+            "getting_outshot",
+            "balanced"
+          ]
+        },
+        "attempts_for": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attempts_against": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attempts_for_per_60": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "attempts_against_per_60": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "attempt_share": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "shrunk_attempts_for_per_60": {
+          "type": "number"
+        },
+        "shrunk_attempts_against_per_60": {
+          "type": "number"
+        },
+        "shrunk_attempt_share": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "on_goal_for": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "on_goal_against": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "on_goal_for_per_60": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "on_goal_against_per_60": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "missed_for": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missed_against": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked_for": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked_against": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "slot_for": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "slot_against": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "slot_for_per_60": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "slot_against_per_60": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "goals_for": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "goals_against": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     }
   }

@@ -15,6 +15,8 @@ import Layout from "../Layout.astro";
 import LeaderList from "../LeaderList.astro";
 import FormList from "../FormList.astro";
 import NotAvailableCard from "../NotAvailableCard.astro";
+import LinesCard from "../LinesCard.astro";
+import LineEffectivenessCard from "../LineEffectivenessCard.astro";
 import InfoIcon from "../InfoIcon.astro";
 import { loadTeamSummary } from "../../lib/data/loadTeamSummary.js";
 import { loadLabels } from "../../lib/data/loadLabels.js";
@@ -138,6 +140,55 @@ const activeStreakItems: LeaderListItem[] = teamSummary.active_point_streaks.map
   displayValue: activePointStreakDisplayValue(e),
   secondaryNote: activePointStreakSecondaryNote(e),
 }));
+
+// Lines (Phase 3, linemates/lines, 2026-12-22, see metrics/lines.py).
+// season.games_with_shift_data/games_played/through_date is ALWAYS
+// shown alongside real lines -- "based on N of M games with shift
+// data, through <date>" -- since NHL coverage right now is well under
+// every game played (docs/DATA-SOURCES.md 1.10.5); never implied as
+// tonight's or the full season's lines.
+const lines = teamSummary.lines;
+function linesCutLine(): string {
+  if (lines.season === null) return "";
+  return labels.deployment.cut_template
+    .replace("{games_with_shift_data}", String(lines.season.games_with_shift_data))
+    .replace("{games_played}", String(lines.season.games_played))
+    .replace("{since_date}", lines.season.since_date ?? "—")
+    .replace("{through_date}", lines.season.through_date ?? "—");
+}
+
+function linesLastNHeading(): string {
+  if (lines.last_n === null) return "";
+  return labels.deployment.last_n_heading_template
+    .replace("{window_games}", String(lines.window_games))
+    .replace("{since_date}", lines.last_n.since_date ?? "—")
+    .replace("{through_date}", lines.last_n.through_date ?? "—");
+}
+
+// "Last N games" means the last N games THAT HAVE shift data, which
+// can be well before the team's actual most recent game given NHL's
+// scattered shift-coverage gaps -- flag it explicitly (schema_version
+// 16 fix).
+function linesStaleWindowNote(): string | null {
+  if (lines.last_n === null || lines.latest_game_date === null) return null;
+  const throughDate = lines.last_n.through_date;
+  if (throughDate === null || throughDate >= lines.latest_game_date) return null;
+  return labels.deployment.stale_window_text.replace("{through_date}", throughDate);
+}
+
+// Forward-trio effectiveness (the "most/least effective line of the
+// season" cards) -- see metrics/line_effectiveness.py. NHL only this
+// round: PWHL has no shot-event data on disk at all, so status is
+// always "not_available_for_league" there (capabilities.line_effectiveness
+// is false) -- a real "not available" card, not a silent gap.
+const lineEffectiveness = teamSummary.line_effectiveness;
+function lineEffectivenessCutLine(): string {
+  return labels.line_effectiveness.cut_template
+    .replace("{games_with_shift_and_shot_data}", String(lineEffectiveness.games_with_shift_and_shot_data))
+    .replace("{games_played}", String(lineEffectiveness.games_played))
+    .replace("{since_date}", lineEffectiveness.since_date ?? "—")
+    .replace("{through_date}", lineEffectiveness.through_date ?? "—");
+}
 ---
 <Layout
   title="Team overview"
@@ -186,6 +237,85 @@ const activeStreakItems: LeaderListItem[] = teamSummary.active_point_streaks.map
     <LeaderList league={league} title="Current point streaks" items={activeStreakItems} emptyText="No one on a notable point streak right now." />
   </div>
 
+  <h2 class="card-title">
+    {labels.deployment.team_heading}
+    <InfoIcon id="deployment-team" text={labels.info.deployment} label="How are lines built?" />
+  </h2>
+  {
+    lines.status === "not_available_for_league" && (
+      <NotAvailableCard title={labels.deployment.team_heading} text={labels.deployment.not_available_text} />
+    )
+  }
+  {
+    lines.status === "no_games_with_shift_data" && (
+      <NotAvailableCard title={labels.deployment.team_heading} text={labels.deployment.no_games_team_text} />
+    )
+  }
+  {
+    lines.status === "ok" && lines.season && (
+      <Fragment>
+        <p class="teach">{linesCutLine()}</p>
+        <div class="card-grid">
+          <LinesCard title={labels.deployment.season_heading} scope={lines.season} t={labels.deployment} />
+          {
+            lines.last_n && (
+              <LinesCard title={linesLastNHeading()} scope={lines.last_n} t={labels.deployment} />
+            )
+          }
+        </div>
+        {
+          linesStaleWindowNote() && <p class="teach stale-note">{linesStaleWindowNote()}</p>
+        }
+      </Fragment>
+    )
+  }
+
+  <h2 class="card-title">
+    {labels.line_effectiveness.team_heading}
+    <InfoIcon
+      id="line-effectiveness"
+      text={labels.info.line_effectiveness}
+      label="How is line effectiveness measured?"
+    />
+  </h2>
+  {
+    lineEffectiveness.status === "not_available_for_league" && (
+      <NotAvailableCard
+        title={labels.line_effectiveness.team_heading}
+        text={labels.line_effectiveness.not_available_text}
+      />
+    )
+  }
+  {
+    lineEffectiveness.status === "insufficient_shared_ice_time" && (
+      <NotAvailableCard
+        title={labels.line_effectiveness.team_heading}
+        text={labels.line_effectiveness.insufficient_text}
+      />
+    )
+  }
+  {
+    lineEffectiveness.status === "ok" && lineEffectiveness.most_effective && lineEffectiveness.least_effective && (
+      <Fragment>
+        <p class="teach">{lineEffectivenessCutLine()}</p>
+        <div class="card-grid">
+          <LineEffectivenessCard
+            title={labels.line_effectiveness.most_effective_heading}
+            entry={lineEffectiveness.most_effective}
+            t={labels.line_effectiveness}
+            labels={labels}
+          />
+          <LineEffectivenessCard
+            title={labels.line_effectiveness.least_effective_heading}
+            entry={lineEffectiveness.least_effective}
+            t={labels.line_effectiveness}
+            labels={labels}
+          />
+        </div>
+      </Fragment>
+    )
+  }
+
   <h2>Who's trending</h2>
   <p class="teach">
     Drawn straight from each player's own page -- the same "on fire" / "ice cold" / "hot season" / "cold
@@ -222,6 +352,18 @@ const activeStreakItems: LeaderListItem[] = teamSummary.active_point_streaks.map
     font-size: var(--font-size-sm);
     color: var(--color-text-muted);
     max-width: 42rem;
+  }
+  /* "Last N games with shift data" can run well behind the team's
+     actual most recent game given NHL's scattered shift-coverage gaps
+     -- flagged with the same warning palette the sample-data banner
+     uses, never silently left to look current. */
+  .stale-note {
+    color: var(--color-warning-text);
+    background: var(--color-warning-bg);
+    border: 1px solid var(--color-warning-border);
+    border-radius: var(--radius-sm, 4px);
+    padding: var(--space-2);
+    max-width: none;
   }
   /* "Based on N games" (item 10): the Clutch's skater-leader floor is
      scaled down early in a season (pipeline's team_games_played), so

@@ -72,10 +72,20 @@ result (not wired up yet -- see Open items).
   and plain JSON on others, see `docs/DATA-SOURCES.md` 2.2; `sources/
   pwhl.py` also owns `gameshifts` parsing, the separate per-game
   skater-TOI fetch merged into each game document by `ingest.py`'s
-  `enrich_pwhl_games_with_shifts`, see `docs/DATA-SOURCES.md` 2.11),
-  `league_config.py` (per-league capability/config lookups),
-  `metrics/` (rates, percentiles, trend, form, style, career,
-  player_metrics, team_summary), `completeness.py` (fail-closed
+  `enrich_pwhl_games_with_shifts`, see `docs/DATA-SOURCES.md` 2.11;
+  `sources/nhl.py` owns the shift-chart API + legacy HTML-report
+  parsing for NHL -- the HTML fallback is confirmed DEAD as of Phase 3,
+  see 1.10.5), `ingest.py`'s `ingest_team_shifts` (NHL per-game shift
+  ingestion, one call via `shiftchart_api` or, when that hasn't
+  published yet, the now-dead HTML fallback -- marks that game
+  unavailable rather than crash or guess), `league_config.py`
+  (per-league capability/config lookups), `metrics/` (rates,
+  percentiles, trend, form, style, career, player_metrics,
+  team_summary, `deployment.py` + `lines.py` -- Phase 3, linemates/
+  lines: real shift-overlap-derived line/PP-unit clustering and
+  per-player deployment, scoped to games with shift data on disk only,
+  never every game played -- see `docs/METRICS.md`'s "Deployment /
+  linemates" section), `completeness.py` (fail-closed
   invariants -- schedule-vs-disk game-id reconciliation, per-player
   games-played reconciliation against the league peer table, and, as
   of Phase C, two PWHL-specific checks: per-game skater-TOI
@@ -226,3 +236,100 @@ npm test        # build + vitest + external-ref scan
   `min-width: 64rem` = 1024px) rather than real screenshots. Worth a
   real visual pass (e.g. Playwright, as a dev-only dependency) before
   public launch.
+- Deployment/linemates (Phase 3, 2026-12-22): real shift-overlap-derived
+  forward lines/defense pairs/PP units/per-player deployment, built
+  for both leagues (`metrics/deployment.py` -- strength-state
+  reconstruction, pairwise ice-time overlap, greedy line clustering,
+  majority-vote strength-segment smoothing; `metrics/lines.py` --
+  per-game aggregation across however many games actually have shift
+  data, never assumed to be every game played). Site: a Deployment
+  section on every skater's page, a Lines card on the home page, both
+  via `config/labels.json`'s new `deployment`/`info.deployment` blocks
+  (`DeploymentSection.astro`/`DeploymentScopeBlock.astro`/
+  `LinesCard.astro`). `player_metrics.schema.json` gained `deployment`,
+  `team_summary.schema.json` gained `lines`, `CURRENT_SCHEMA_VERSION`
+  bumped 14 -> 15 (pure bookkeeping for `career_baseline.schema.json`,
+  a new `migrate_any_role_baseline_v14_to_v15` bridge added per the
+  established pattern); `site/src/lib/schemaVersion.ts` bumped to
+  match. **Real, permanent limitation, not a bug**: NHL's legacy
+  HTML-report shift fallback (the one that covers games still inside
+  the primary shift-chart API's ~3-4 week lag -- `docs/DATA-SOURCES.md`
+  1.10.2) is now confirmed DEAD (every attempt 404s, zero-call and
+  one-call diagnosis found no fixable URL difference, see 1.10.5) --
+  a real 2026-27 DET season has shift data for well under half its
+  games (18 of 36 at this writing), in a scattered pattern, with no
+  known path to backfill the gap. One game (`2026020066`) failed its
+  own reconciliation check by 84 seconds (isolated to one player,
+  Ben Chiarot, root cause not pursued further per owner direction) and
+  stays permanently excluded -- the tolerance was never loosened. Every
+  Deployment/Lines view says explicitly "based on N of M games with
+  shift data, `<since date>` to `<through date>`"; "last N games" means
+  the last N games THAT HAVE shift data (fixed in the forward-trio-
+  effectiveness bump below -- it used to require the team's literal
+  last N games by full schedule to all have shift data, which was
+  almost never true), labelled with its own real dates and flagged
+  when that window is older than the team's `latest_game_date`. This
+  means NHL's last-N deployment view is usually available now (just
+  often *stale*, which is now stated explicitly), where it used to be
+  essentially always missing; PWHL's stays reliably current (no
+  equivalent lag/fallback problem). PP-unit clustering constants
+  (`MAX_PP_UNITS=2`, `PP_UNIT_SIZE=5`,
+  `MIN_PP_TOI_SECONDS_FOR_UNIT_ELIGIBILITY=60`, in `metrics/lines.py`)
+  are a first pass, not owner-locked against real data the way the
+  style/form thresholds are. Zone starts and quality-of-competition
+  were explicitly out of scope for this phase, per the original task.
+- Line effectiveness (forward-trio shot-attempt share, 2026-12-23,
+  `metrics/line_effectiveness.py`): home page gains two cards, "Most
+  effective line"/"Least effective line" of the season, ranked by
+  5-on-5 shot-attempt share relative to the team's own 5v5 baseline
+  over the same qualifying games -- never by goals (goals shown for
+  context only). Every forward trio that shared any 5v5 ice time at
+  all is a candidate (a wider pool than the Lines card's clustered
+  L1-L4), gated by a shared-minutes floor below which a trio is never
+  enumerated; shrunk toward the team baseline via the existing
+  `shrink_rate` tool with a prior strength in shared minutes, tiered by
+  the existing confidence-tier vocabulary (its own exposure unit,
+  shared trio minutes, never a per-player pool); style-labelled
+  (`drives_offense`/`suppresses_chances`/`two_way`/`getting_outshot`/
+  `balanced`) purely from how its shrunk rates compare to baseline.
+  Coverage is the games with BOTH shift data AND shot-event data on
+  file (a real subset of the Lines card's own shift-only cut), always
+  stated on the card. Fewer than two trios clearing the floor renders
+  an honest "not enough shared ice time yet to rank lines this way"
+  state, never a forced ranking. **NHL only**: PWHL has **zero**
+  shot-event data on disk at all (`data/pwhl/det/` has no `shots/`
+  directory, confirmed by direct inspection at the start of this task
+  -- not the partial/proxy situation the original task spec assumed),
+  so `capabilities.line_effectiveness` is `false` for PWHL and the home
+  page shows the same honest "not available for this league yet" card
+  used elsewhere for PWHL gaps; building PWHL shot ingestion was
+  explicitly out of scope. Floors/prior-strength/style-threshold
+  constants live in `config/leagues.json`'s per-league
+  `line_effectiveness` block, marked PROPOSED (NHL:
+  `min_shared_toi_minutes` 20, `established_shared_toi_minutes` 60,
+  `shrinkage_k_minutes` 30, `style_threshold_attempts_per_60` 4.0; PWHL
+  gets a proportionally smaller block, explicitly marked DORMANT since
+  no code path reads it while the capability flag is false). No
+  adjustment for opponent strength, zone starts, or deployment context
+  -- stated on the card's own `(i)` info icon, not just in this doc.
+  `CURRENT_SCHEMA_VERSION` bumped 15 -> 16 (`team_summary.schema.json`
+  gains the new `line_effectiveness` field; `deployment`/`lines` each
+  gain `latest_game_date` and a `since_date` per scope, for the last-N
+  fix above), with a pure-bookkeeping migration bridge
+  (`migrate_any_role_baseline_v15_to_v16`) since career baselines carry
+  none of these fields. Real data regenerated end-to-end (career
+  baselines bridged in place, player-metrics and team-summary
+  recomputed against already-on-disk games/shifts/shots/peers, zero
+  live calls) -- the real NHL numbers as of this writing: most
+  effective line DeBrincat-Finnie-Brandsegg-Nygård (two_way, ~107
+  shared 5v5 minutes across 13 games, established tier, 55% shrunk
+  attempt share despite a 1-4 goal deficit -- a clean example of the
+  feature doing its job, since a goals-only view would have called this
+  trio bad); least effective Compher-Kolesar-Dach (getting_outshot,
+  ~29 shared minutes across 3 games, early_read tier, 38% shrunk
+  attempt share despite an even 2-2 goal split). `site/sample-data/`
+  and `site/tests/fixtures/` regenerated from real pipeline runs (an
+  isolated `io_paths.DATA_DIR` monkeypatch for the fixtures run, never
+  touching the real `data/` dir; `all-live`/`wrong-*-schema-version`
+  fixtures copied/patched from the real, recomputed data) per the
+  established convention, not hand-edited.

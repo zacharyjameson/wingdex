@@ -80,6 +80,127 @@ export interface ActivePointStreakEntry {
   start_date: string | null;
 }
 
+// Phase 3 (linemates/lines, 2026-12-22, see metrics/lines.py).
+export interface LinePlayerEntry {
+  player_id: number;
+  name: string | null;
+  position: string | null;
+}
+
+export interface LinesScope {
+  games_with_shift_data: number;
+  games_played: number;
+  // The first/last game DATE actually covered by this scope's games
+  // (shift-data-having games only) -- since_date added alongside the
+  // pre-existing through_date in the forward-trio-effectiveness bump
+  // (schema_version 16) so a last_n window can be labelled with real
+  // dates ("last 5 games with shift data, Nov 12 to Dec 3") instead of
+  // a bare count.
+  since_date: string | null;
+  through_date: string | null;
+  forward_lines: LinePlayerEntry[][];
+  defense_pairs: LinePlayerEntry[][];
+  pp_units: LinePlayerEntry[][];
+}
+
+// "ok" is real data; "not_available_for_league" is a league whose
+// capabilities.deployment is false; "no_games_with_shift_data" is a
+// league that supports deployment but has zero games with shift data
+// on disk yet. ALWAYS render season.games_with_shift_data/
+// games_played/through_date when status is "ok" -- "based on N of M
+// games with shift data, through <date>" -- never imply these are
+// tonight's or the season's full lines (see
+// docs/DATA-SOURCES.md 1.10.5 on NHL's real, scattered coverage gaps).
+export type LinesStatus = "ok" | "not_available_for_league" | "no_games_with_shift_data";
+
+export interface Lines {
+  status: LinesStatus;
+  season: LinesScope | null;
+  last_n: LinesScope | null;
+  window_games: number;
+  // The team's actual most recently PLAYED game, regardless of shift
+  // coverage (added schema_version 16) -- compare against
+  // (season ?? last_n)?.through_date to flag "even though the team's
+  // played more recently, the most recent window with shift data runs
+  // only through <date>." ISO YYYY-MM-DD strings compare lexicographically
+  // the same as chronologically, so a plain `<` works, no date parsing
+  // needed.
+  latest_game_date: string | null;
+}
+
+// One forward trio's shot-attempt-share effectiveness, shrunk toward
+// the team's own 5v5 baseline (see pipeline/wingdex_pipeline/metrics/
+// line_effectiveness.py's module docstring for the full method).
+// goals_for/goals_against are shown for context but NEVER used to
+// rank -- shrunk_attempt_share is the ranking key. confidence_tier
+// reuses the same early_read/settling/established vocabulary as
+// everywhere else on this site, but tiered against THIS feature's own
+// exposure unit (shared trio minutes), never a per-player pool.
+export type LineEffectivenessStyle =
+  | "drives_offense"
+  | "suppresses_chances"
+  | "two_way"
+  | "getting_outshot"
+  | "balanced";
+
+export interface TrioEffectivenessEntry {
+  players: LinePlayerEntry[];
+  shared_ev_seconds: number;
+  games_together: number;
+  confidence_tier: ConfidenceTier;
+  style: LineEffectivenessStyle;
+  attempts_for: number;
+  attempts_against: number;
+  attempts_for_per_60: number | null;
+  attempts_against_per_60: number | null;
+  attempt_share: number | null;
+  shrunk_attempts_for_per_60: number;
+  shrunk_attempts_against_per_60: number;
+  shrunk_attempt_share: number | null;
+  on_goal_for: number;
+  on_goal_against: number;
+  on_goal_for_per_60: number | null;
+  on_goal_against_per_60: number | null;
+  missed_for: number;
+  missed_against: number;
+  blocked_for: number;
+  blocked_against: number;
+  slot_for: number;
+  slot_against: number;
+  slot_for_per_60: number | null;
+  slot_against_per_60: number | null;
+  goals_for: number;
+  goals_against: number;
+}
+
+// "ok" is real data; "not_available_for_league" is a league whose
+// capabilities.line_effectiveness is false (PWHL -- no shot-event
+// data on disk at all, not merely a proxy situation);
+// "insufficient_shared_ice_time" is a league that supports this
+// feature but fewer than two forward trios cleared
+// min_shared_toi_minutes over the qualifying games -- render an honest
+// "not enough shared ice time yet" state, never a ranking built from
+// noise.
+export type LineEffectivenessStatus = "ok" | "not_available_for_league" | "insufficient_shared_ice_time";
+
+export interface LineEffectiveness {
+  status: LineEffectivenessStatus;
+  // Games with BOTH shift data AND shot-event data on disk -- the cut
+  // this feature actually qualifies games on, which can differ from
+  // Lines.season.games_with_shift_data (that one only requires shift
+  // data).
+  games_with_shift_and_shot_data: number;
+  games_played: number;
+  since_date: string | null;
+  through_date: string | null;
+  min_shared_toi_minutes: number;
+  baseline_attempts_for_per_60: number | null;
+  baseline_attempts_against_per_60: number | null;
+  baseline_attempt_share: number | null;
+  most_effective: TrioEffectivenessEntry | null;
+  least_effective: TrioEffectivenessEntry | null;
+}
+
 export interface TeamSummaryDoc {
   schema_version: number;
   league: string;
@@ -102,4 +223,6 @@ export interface TeamSummaryDoc {
   leaders: Leaders;
   form: FormHighlights;
   active_point_streaks: ActivePointStreakEntry[];
+  lines: Lines;
+  line_effectiveness: LineEffectiveness;
 }

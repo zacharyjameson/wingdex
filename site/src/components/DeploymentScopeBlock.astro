@@ -1,0 +1,144 @@
+---
+// One scope's (season, or a last-N window) worth of a player's
+// deployment -- role/PP unit/PK partner/top linemates/TOI split.
+// Factored out of DeploymentSection.astro so the season and last_n
+// scopes render identically without duplicating markup.
+import type { DeploymentScope, LinemateEntry } from "../types/player.js";
+import type { DeploymentLabels } from "../types/labels.js";
+import { formatToiPerGame } from "../lib/format/toi.js";
+
+export interface Props {
+  scope: DeploymentScope;
+  heading: string;
+  t: DeploymentLabels;
+  linemateLabel: (entry: LinemateEntry) => string;
+}
+const { scope, heading, t, linemateLabel } = Astro.props;
+---
+<div class="deployment-scope">
+  <h3>{heading}</h3>
+  <dl class="deployment-facts">
+    <div>
+      <dt>{t.role_label}:</dt> <dd>{scope.role ?? "—"}</dd>
+    </div>
+    {
+      scope.pp_unit !== null && (
+        <div>
+          <dt>{t.pp_unit_label}:</dt> <dd>PP{scope.pp_unit}</dd>
+        </div>
+      )
+    }
+    {
+      scope.pk_partner && (
+        <div>
+          <dt>{t.pk_partner_label}:</dt> <dd>{linemateLabel(scope.pk_partner)}</dd>
+        </div>
+      )
+    }
+  </dl>
+
+  {
+    scope.top_linemates_5v5.length > 0 && (
+      <Fragment>
+        <p class="muted">{t.linemates_heading}</p>
+        <ul class="linemates-list">
+          {scope.top_linemates_5v5.map((mate) => (
+            <li>
+              <span>{linemateLabel(mate)}</span>
+              <span class="linemate-share">
+                {mate.share_of_own_time !== null
+                  ? `${Math.round(mate.share_of_own_time * 100)}% of his 5v5 time`
+                  : formatToiPerGame(mate.shared_seconds)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Fragment>
+    )
+  }
+
+  <p class="muted">{t.toi_split_heading}</p>
+  <dl class="toi-split">
+    <div>
+      <dt>{t.toi_ev_label}</dt>
+      <dd>{formatToiPerGame(scope.toi_ev_seconds)}</dd>
+    </div>
+    <div>
+      <dt>{t.toi_pp_label}</dt>
+      <dd>{formatToiPerGame(scope.toi_pp_seconds)}</dd>
+    </div>
+    <div>
+      <dt>{t.toi_pk_label}</dt>
+      <dd>{formatToiPerGame(scope.toi_pk_seconds)}</dd>
+    </div>
+  </dl>
+</div>
+
+<style>
+  .deployment-scope {
+    margin-bottom: var(--space-4);
+  }
+  .deployment-scope:last-child {
+    margin-bottom: 0;
+  }
+  .deployment-scope h3 {
+    font-size: var(--font-size-sm);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+    margin: 0 0 var(--space-2);
+  }
+  .deployment-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    margin: 0 0 var(--space-3);
+    font-size: var(--font-size-sm);
+  }
+  .deployment-facts dt {
+    display: inline;
+    color: var(--color-text-muted);
+  }
+  .deployment-facts dd {
+    display: inline;
+    margin: 0 0 0 0.3em;
+    font-weight: 600;
+  }
+  .linemates-list {
+    list-style: none;
+    margin: 0 0 var(--space-3);
+    padding: 0;
+    font-size: var(--font-size-sm);
+  }
+  .linemates-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .linemates-list li:last-child {
+    border-bottom: none;
+  }
+  .linemate-share {
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+  .toi-split {
+    display: flex;
+    gap: var(--space-4);
+    font-size: var(--font-size-sm);
+  }
+  .toi-split dt {
+    color: var(--color-text-muted);
+  }
+  .toi-split dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .muted {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+</style>

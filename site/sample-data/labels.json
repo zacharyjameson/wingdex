@@ -23,7 +23,9 @@
     "leader_minimums": "A minimum games-played floor applies before a skater can top a leaderboard, so a hot start over one or two games can't lead a full-season list. Goalies have no such floor -- every goalie who has appeared shows, with a confidence badge instead of a hard cutoff.",
     "streak": "A point streak is consecutive games a player APPEARED IN with at least one point -- a game he didn't play in neither extends nor breaks it. A plain count, same as the box score: no ranking, no percentile, no noise gating.",
     "confidence_tier": "A percentile or style read now appears from a player's very first game, not just once he has a full season's worth of data. Below a full sample, it's built from statistical shrinkage: blending his own small-sample number with his position's average, weighted toward the average when the sample is tiny and toward his own number as it grows -- the same idea as regression to the mean (a rookie's hot first week usually cools toward a believable level, not because he got worse, but because a few games were never enough to prove he's that good or that bad). The confidence badge says how much of the blend is really his own data yet: \"Early read\" and \"Settling\" mean shrinkage is doing real work and the number may move a lot with more games; \"Established\" means a full sample, computed exactly as it always was.",
-    "shot_zones": "Built from real shot locations (goal/save/miss/block), normalized so every shot shows as if the shooter were attacking the same direction. A zone's shooting percentage or save percentage is a plain count, not a rank against position peers -- no percentile, no shrinkage, just what actually happened. Net placement (glove side, blocker side, high, low) isn't in the public data this site uses, so this only ever says WHERE ON THE ICE a shot came from, never where it was aimed in the net."
+    "shot_zones": "Built from real shot locations (goal/save/miss/block), normalized so every shot shows as if the shooter were attacking the same direction. A zone's shooting percentage or save percentage is a plain count, not a rank against position peers -- no percentile, no shrinkage, just what actually happened. Net placement (glove side, blocker side, high, low) isn't in the public data this site uses, so this only ever says WHERE ON THE ICE a shot came from, never where it was aimed in the net.",
+    "deployment": "Linemates and ice-time splits here are measured directly from real shift data -- who was actually on the ice at the same time -- not assumed from the hand-maintained projected lines on the home page. This is built only from games where shift data is on file, which for the NHL right now is well under every game played (the league's public shift data has real, scattered gaps) -- never read this as tonight's lineup or a full season's worth of games.",
+    "line_effectiveness": "Ranks forward trios by shot-attempt share (shots + misses + blocks, both ways, while all three are on the ice at 5-on-5) relative to the team's own 5v5 average over the same games -- a trio that out-attempts the other team, by creating chances OR suppressing them, ranks above one that doesn't, regardless of how many goals it actually scored. Goals are shown for context but never used to rank: a checking line that allows nothing but hasn't scored is doing its job; a line that scored on a hot night while getting badly outshot usually won't keep winning that way. There's no adjustment for opponent strength, zone starts, or who a line is deployed against -- a trio that always faces the other team's best will look worse here than its real two-way value, and vice versa for a trio that gets easier matchups. Built only from games with BOTH shift data and shot-event data on file, which for the NHL right now is well under every game played."
   },
   "sample_data_banner": {
     "text": "SAMPLE DATA, not real stats -- this page was built from a small, trimmed dev/test dataset (pipeline/tests/fixtures/nhl/), not a live pull from the NHL. Numbers here are real-but-tiny snapshots from a handful of players and one game, meant for testing, not analysis."
@@ -169,5 +171,46 @@
       "label": "Too few games yet",
       "description": "Not enough playing time yet even for an early read -- shown with no percentile or style at all, rather than a number built from almost nothing."
     }
+  },
+  "deployment": {
+    "player_heading": "Deployment",
+    "team_heading": "Lines",
+    "not_available_text": "Deployment data isn't available for this league yet.",
+    "not_applicable_text": "Goalies don't have shift-based deployment data -- shift tracking is skater-only.",
+    "no_shift_data_player_text": "No shift data on file yet for this player in the games we have.",
+    "no_games_team_text": "No games with shift data on file yet for this team.",
+    "cut_template": "Based on {games_with_shift_data} of {games_played} games with shift data, {since_date} to {through_date}.",
+    "stale_window_text": "The team's played more recently than this -- shift data only covers games through {through_date}.",
+    "role_label": "Line / pairing",
+    "pp_unit_label": "Power play unit",
+    "pk_partner_label": "Most common PK partner",
+    "linemates_heading": "Top linemates (5-on-5)",
+    "toi_split_heading": "Ice time split",
+    "toi_ev_label": "Even strength",
+    "toi_pp_label": "Power play",
+    "toi_pk_label": "Penalty kill",
+    "forward_lines_heading": "Forward lines",
+    "defense_pairs_heading": "Defense pairs",
+    "pp_units_heading": "Power play units",
+    "last_n_heading_template": "Last {window_games} games with shift data, {since_date} to {through_date}",
+    "season_heading": "Season"
+  },
+  "line_effectiveness": {
+    "team_heading": "Line effectiveness",
+    "most_effective_heading": "Most effective line",
+    "least_effective_heading": "Least effective line",
+    "not_available_text": "Line effectiveness isn't available for this league yet -- there's no shot-event data on file to measure it from.",
+    "insufficient_text": "Not enough shared ice time yet to rank lines this way.",
+    "cut_template": "Based on {games_with_shift_and_shot_data} of {games_played} games with both shift and shot data, {since_date} to {through_date}.",
+    "shared_toi_label": "Shared 5-on-5 ice time",
+    "attempt_share_label": "Shot-attempt share vs. team baseline",
+    "attempts_label": "Shot attempts for / against (per 60)",
+    "slot_label": "Slot-zone shots for / against (per 60)",
+    "goals_for_against_label": "Goals for / against",
+    "style_drives_offense": "Drives offense",
+    "style_suppresses_chances": "Suppresses chances",
+    "style_two_way": "Two-way",
+    "style_getting_outshot": "Getting outshot",
+    "style_balanced": "Balanced"
   }
 }

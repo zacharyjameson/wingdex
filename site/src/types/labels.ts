@@ -28,6 +28,8 @@ export interface InfoText {
   streak: string;
   confidence_tier: string;
   shot_zones: string;
+  deployment: string;
+  line_effectiveness: string;
 }
 
 // The four confidence_tier values that have display text (see
@@ -98,6 +100,64 @@ export interface ShotZonesLabels {
   insight_not_available_text: string;
 }
 
+// Phase 3 (linemates/lines, 2026-12-22). Shared by the player page's
+// Deployment section and the home page's Lines card -- see
+// metrics/lines.py. cut_template has four placeholders the site fills
+// in -- {games_with_shift_data}, {games_played}, {since_date},
+// {through_date}; last_n_heading_template has three --
+// {window_games}, {since_date}, {through_date} (forward-trio-
+// effectiveness bump, schema_version 16 -- real dates instead of a
+// bare count, since "last N games" means the last N games THAT HAVE
+// shift data, not the team's literal last N games on the schedule).
+// stale_window_text has one -- {through_date} -- shown when that date
+// is older than the team's own latest_game_date.
+export interface DeploymentLabels {
+  player_heading: string;
+  team_heading: string;
+  not_available_text: string;
+  not_applicable_text: string;
+  no_shift_data_player_text: string;
+  no_games_team_text: string;
+  cut_template: string;
+  stale_window_text: string;
+  role_label: string;
+  pp_unit_label: string;
+  pk_partner_label: string;
+  linemates_heading: string;
+  toi_split_heading: string;
+  toi_ev_label: string;
+  toi_pp_label: string;
+  toi_pk_label: string;
+  forward_lines_heading: string;
+  defense_pairs_heading: string;
+  pp_units_heading: string;
+  last_n_heading_template: string;
+  season_heading: string;
+}
+
+// Forward-trio effectiveness (the home page's "most/least effective
+// line of the season" cards) -- see metrics/line_effectiveness.py.
+// cut_template has four placeholders -- {games_with_shift_and_shot_data},
+// {games_played}, {since_date}, {through_date}.
+export interface LineEffectivenessLabels {
+  team_heading: string;
+  most_effective_heading: string;
+  least_effective_heading: string;
+  not_available_text: string;
+  insufficient_text: string;
+  cut_template: string;
+  shared_toi_label: string;
+  attempt_share_label: string;
+  attempts_label: string;
+  slot_label: string;
+  goals_for_against_label: string;
+  style_drives_offense: string;
+  style_suppresses_chances: string;
+  style_two_way: string;
+  style_getting_outshot: string;
+  style_balanced: string;
+}
+
 export interface PositionLabels {
   C: string;
   L: string;
@@ -114,6 +174,8 @@ export interface LabelsDoc {
   sample_data_banner: SampleDataBannerText;
   last10_table: Last10TableLabels;
   shot_zones: ShotZonesLabels;
+  deployment: DeploymentLabels;
+  line_effectiveness: LineEffectivenessLabels;
   headline: {
     points_per_60: TagText;
     points_per_game: TagText;

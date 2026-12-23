@@ -1,5 +1,5 @@
 {
-  "schema_version": 14,
+  "schema_version": 16,
   "league": "pwhl",
   "season": "11",
   "player_id": 219,
@@ -87,7 +87,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-22T22:53:47+00:00",
+  "generated_at": "2026-12-23T01:54:04+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -600,5 +600,47 @@
     "zones": [],
     "shot_type_split": [],
     "shots": []
+  },
+  "deployment": {
+    "status": "ok",
+    "games_with_shift_data": 1,
+    "games_played": 1,
+    "through_date": "2026-12-12",
+    "latest_game_date": "2026-12-12",
+    "season": {
+      "role": null,
+      "pp_unit": null,
+      "pk_partner": null,
+      "top_linemates_5v5": [
+        {
+          "player_id": 196,
+          "shared_seconds": 34,
+          "share_of_own_time": 0.9444444444444444,
+          "name": "Cayla Barnes",
+          "position": "RD"
+        },
+        {
+          "player_id": 254,
+          "shared_seconds": 1,
+          "share_of_own_time": 0.027777777777777776,
+          "name": "Mia Biotti",
+          "position": "LD"
+        }
+      ],
+      "toi_ev_seconds": 36,
+      "toi_pp_seconds": 345,
+      "toi_pk_seconds": 0,
+      "toi_total_seconds": 381,
+      "shifts": 5,
+      "avg_shift_seconds": 76.2,
+      "shifts_per_game": 5.0,
+      "games_with_shift_data": 1,
+      "game_ids_with_shift_data": [
+        373
+      ],
+      "since_date": "2026-12-12",
+      "through_date": "2026-12-12"
+    },
+    "last_n": null
   }
 }

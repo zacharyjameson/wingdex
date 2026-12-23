@@ -115,4 +115,45 @@
 // `"not_available_for_league"` (capabilities.shot_location false),
 // `"no_shots_recorded"` (true, but nothing ingested yet for this
 // team/player -- PWHL, this round), or `"ok"`.
-export const SUPPORTED_SCHEMA_VERSION = 14;
+//
+// Bumped to 15 (Phase 3, linemates/lines, 2026-12-22): mirrors
+// pipeline/wingdex_pipeline/schema_version.py's 14 -> 15 bump --
+// player_metrics.schema.json gains a required top-level `deployment`
+// field (types/player.ts's Deployment: role, top-3 5v5 linemates, PP
+// unit, best PK partner, TOI split by strength state, season +
+// conditional last_n scopes) and team_summary.schema.json gains a
+// required top-level `lines` field (types/teamSummary.ts's Lines:
+// forward trios/defense pairs/PP units, same season + conditional
+// last_n shape). Both carry an explicit "games with shift data, not
+// every game played" cut (games_with_shift_data/games_played/
+// through_date) that the site MUST render -- NHL's real shift-chart
+// API has scattered coverage gaps and its legacy HTML-report fallback
+// is confirmed dead (docs/DATA-SOURCES.md 1.10.5), so a real Red Wings
+// season can have shift data for well under half its games right now.
+// Never render these as "tonight's lines" or imply full-season
+// coverage.
+//
+// Bumped to 16 (forward-trio effectiveness, 2026-12-23): mirrors
+// pipeline/wingdex_pipeline/schema_version.py's 15 -> 16 bump --
+// team_summary.schema.json gains a required top-level
+// `line_effectiveness` field (types/teamSummary.ts's
+// LineEffectiveness: status, the qualifying-game cut, the team's own
+// 5v5 baseline, and most_effective/least_effective TrioEffectiveness
+// entries) -- the home page's "most/least effective line of the
+// season" cards, ranked by shot-attempt share relative to the team
+// baseline, never by goals. NHL only: PWHL has no shot-event data on
+// disk at all, so this field's status is always
+// "not_available_for_league" there. Same bump also fixes a real bug:
+// "last N games" on the Lines card and a player's Deployment section
+// previously required the team's literal last N games BY FULL
+// SCHEDULE to all have shift data (almost never true given NHL's
+// scattered coverage gaps) -- it now means the last N games THAT HAVE
+// shift data. `deployment`/`lines` each gain a top-level
+// `latest_game_date` (the team's most recently PLAYED game regardless
+// of shift coverage) and each scope (season/last_n) gains its own
+// `since_date` alongside the existing `through_date`, so a last-N
+// window can be labelled with real dates ("last 5 games with shift
+// data, Nov 12 to Dec 3") instead of a bare count, and the site can
+// flag staleness when that window is older than the team's latest
+// game.
+export const SUPPORTED_SCHEMA_VERSION = 16;

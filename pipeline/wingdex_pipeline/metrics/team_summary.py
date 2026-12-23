@@ -69,7 +69,18 @@ from typing import Any
 
 from wingdex_pipeline.inspect import load_all_players
 from wingdex_pipeline.io_paths import games_dir, goalie_peers_path, skater_peers_path, team_summary_path
-from wingdex_pipeline.league_config import streak_form_config, team_summary_min_games_played
+from wingdex_pipeline.league_config import (
+    deployment_supported,
+    line_effectiveness_supported,
+    min_strength_segment_seconds,
+    streak_form_config,
+    team_summary_min_games_played,
+)
+from wingdex_pipeline.metrics.line_effectiveness import (
+    STATUS_NOT_AVAILABLE_FOR_LEAGUE,
+    compute_line_effectiveness,
+)
+from wingdex_pipeline.metrics.lines import compute_team_lines_and_deployment
 from wingdex_pipeline.schema_validate import validate_document
 from wingdex_pipeline.schema_version import CURRENT_SCHEMA_VERSION
 
@@ -349,6 +360,73 @@ def _active_point_streaks(
     ]
 
 
+def _lines_field(league: str, team: str) -> dict[str, Any]:
+    """Phase 3 (linemates/lines): the home page's 'Lines' card -- see
+    metrics/lines.py's module docstring for the underlying honesty
+    contract (never every game played, never 'tonight's lines'
+    unless the data really is that current). 'not_available_for_league'
+    when this league's capabilities.deployment is false;
+    'no_games_with_shift_data' when it's true but this team has zero
+    games with shift data on disk yet (a brand-new season, or every
+    game so far fell in a coverage gap); otherwise 'ok'.
+    """
+    if not deployment_supported(league):
+        return {
+            "status": "not_available_for_league",
+            "season": None,
+            "last_n": None,
+            "window_games": 0,
+            "latest_game_date": None,
+        }
+    result = compute_team_lines_and_deployment(
+        league, team, min_strength_segment_seconds=min_strength_segment_seconds(league)
+    )
+    doc = result.team_lines_document
+    if doc["season"]["games_with_shift_data"] == 0:
+        return {
+            "status": "no_games_with_shift_data",
+            "season": doc["season"],
+            "last_n": doc["last_n"],
+            "window_games": doc["window_games"],
+            "latest_game_date": doc["latest_game_date"],
+        }
+    return {
+        "status": "ok",
+        "season": doc["season"],
+        "last_n": doc["last_n"],
+        "window_games": doc["window_games"],
+        "latest_game_date": doc["latest_game_date"],
+    }
+
+
+def _line_effectiveness_field(league: str, team: str) -> dict[str, Any]:
+    """The home page's 'most/least effective line of the season' cards
+    -- see metrics/line_effectiveness.py's module docstring for the
+    full shot-attempt-share/shrinkage/style reasoning.
+    `not_available_for_league` when capabilities.line_effectiveness is
+    false (PWHL -- no shot-event data on disk at all); otherwise the
+    function's own `status` (`ok` or `insufficient_shared_ice_time`)
+    is returned as-is.
+    """
+    if not line_effectiveness_supported(league):
+        return {
+            "status": STATUS_NOT_AVAILABLE_FOR_LEAGUE,
+            "games_with_shift_and_shot_data": 0,
+            "games_played": 0,
+            "since_date": None,
+            "through_date": None,
+            "min_shared_toi_minutes": 0,
+            "baseline_attempts_for_per_60": None,
+            "baseline_attempts_against_per_60": None,
+            "baseline_attempt_share": None,
+            "most_effective": None,
+            "least_effective": None,
+        }
+    return compute_line_effectiveness(
+        league, team, min_strength_segment_seconds=min_strength_segment_seconds(league)
+    )
+
+
 def build_team_summary_document(
     *,
     league: str,
@@ -362,7 +440,31 @@ def build_team_summary_document(
     generated_at: str,
     data_source: str,
     team_games_played: int = 0,
+    lines_field: dict[str, Any] | None = None,
+    line_effectiveness_field: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    if lines_field is None:
+        lines_field = {
+            "status": "not_available_for_league",
+            "season": None,
+            "last_n": None,
+            "window_games": 0,
+            "latest_game_date": None,
+        }
+    if line_effectiveness_field is None:
+        line_effectiveness_field = {
+            "status": STATUS_NOT_AVAILABLE_FOR_LEAGUE,
+            "games_with_shift_and_shot_data": 0,
+            "games_played": 0,
+            "since_date": None,
+            "through_date": None,
+            "min_shared_toi_minutes": 0,
+            "baseline_attempts_for_per_60": None,
+            "baseline_attempts_against_per_60": None,
+            "baseline_attempt_share": None,
+            "most_effective": None,
+            "least_effective": None,
+        }
     roster_ids = _roster_player_ids(player_docs)
     skater_rows = skater_peer_doc["players"]
     goalie_rows = goalie_peer_doc["players"]
@@ -414,6 +516,8 @@ def build_team_summary_document(
         "leaders": leaders,
         "form": form,
         "active_point_streaks": active_point_streaks,
+        "lines": lines_field,
+        "line_effectiveness": line_effectiveness_field,
     }
 
 
@@ -449,6 +553,8 @@ def compute_and_write_team_summary(
     team_games_played = _team_games_played(league, team)
     configured_floor = team_summary_min_games_played(league)
     effective_floor = min(configured_floor, team_games_played) if configured_floor is not None else None
+    lines_field = _lines_field(league, team)
+    line_effectiveness_field = _line_effectiveness_field(league, team)
 
     document = build_team_summary_document(
         league=league,
@@ -462,6 +568,8 @@ def compute_and_write_team_summary(
         generated_at=generated_at,
         data_source=data_source,
         team_games_played=team_games_played,
+        lines_field=lines_field,
+        line_effectiveness_field=line_effectiveness_field,
     )
     validate_document(document, "team_summary.schema.json")
     _write_json(team_summary_path(league, team), document)

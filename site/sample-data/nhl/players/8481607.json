@@ -1,5 +1,5 @@
 {
-  "schema_version": 14,
+  "schema_version": 16,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8481607,
@@ -87,7 +87,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-22T22:53:46+00:00",
+  "generated_at": "2026-12-23T01:54:03+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -576,5 +576,14 @@
         "outcome": "block"
       }
     ]
+  },
+  "deployment": {
+    "status": "no_shift_data_for_player",
+    "games_with_shift_data": 0,
+    "games_played": 1,
+    "through_date": null,
+    "latest_game_date": "2026-12-12",
+    "season": null,
+    "last_n": null
   }
 }

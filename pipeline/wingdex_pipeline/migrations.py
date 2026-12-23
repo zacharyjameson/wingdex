@@ -293,6 +293,44 @@ def _bridge_13_to_14(doc: dict[str, Any]) -> dict[str, Any]:
     return migrate_any_role_baseline_v13_to_v14(doc)
 
 
+def migrate_any_role_baseline_v14_to_v15(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 14 -> 15 (Phase 3, linemates/lines, 2026-12-22):
+    `player_metrics.schema.json` gained a required top-level
+    `deployment` field and `team_summary.schema.json` gained a
+    required top-level `lines` field (role/linemates/TOI split and
+    team line clustering, both built from real shift documents -- see
+    metrics/lines.py). Doesn't touch `career_baseline.schema.json` -- a
+    career baseline carries no shift-based deployment data of any
+    kind. Pure bookkeeping, identical for both roles, same situation
+    every earlier pure-bookkeeping bump was in. See schema_version.py's
+    own note on this bump.
+    """
+    return {**doc, "schema_version": 15}
+
+
+def _bridge_14_to_15(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v14_to_v15(doc)
+
+
+def migrate_any_role_baseline_v15_to_v16(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 15 -> 16 (forward-trio effectiveness, 2026-12-23):
+    `team_summary.schema.json` gained a required top-level
+    `line_effectiveness` field, and `player_metrics.schema.json`'s
+    `deployment` field (+ `team_summary.schema.json`'s `lines` field)
+    gained `latest_game_date` plus a `since_date` on each scope -- see
+    metrics/line_effectiveness.py and schema_version.py's own note on
+    this bump. Doesn't touch `career_baseline.schema.json` -- a career
+    baseline carries no shot-attempt or deployment-scope data of any
+    kind. Pure bookkeeping, identical for both roles, same situation
+    every earlier pure-bookkeeping bump was in.
+    """
+    return {**doc, "schema_version": 16}
+
+
+def _bridge_15_to_16(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v15_to_v16(doc)
+
+
 # One entry per known, bridgeable (version N) -> (version N+1) step, each
 # independently tested -- see module docstring. Ordered oldest-first for
 # readability; `migrate_career_baseline_file` looks these up by key, not
@@ -308,6 +346,8 @@ BRIDGES: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     11: _bridge_11_to_12,
     12: _bridge_12_to_13,
     13: _bridge_13_to_14,
+    14: _bridge_14_to_15,
+    15: _bridge_15_to_16,
 }
 
 

@@ -60,8 +60,10 @@ from wingdex_pipeline.labels_config import form_label, headline_label, load_labe
 from wingdex_pipeline.league_config import (
     capabilities,
     career_supported,
+    deployment_supported,
     early_read_config,
     min_sample,
+    min_strength_segment_seconds,
     rate_form_supported,
     shot_zones_config,
     stat_definitions,
@@ -88,6 +90,7 @@ from wingdex_pipeline.metrics.form import (
     classify_last10_form,
     classify_season_form,
 )
+from wingdex_pipeline.metrics.lines import TeamLinesAndDeployment, compute_team_lines_and_deployment
 from wingdex_pipeline.metrics.rates import (
     GOALIE_PEER_RATE_SPECS,
     GOALIE_RATE_SPECS,
@@ -1114,6 +1117,85 @@ def _goalie_stat_entry(
     )
 
 
+def _deployment_field(
+    *, role: str, player_id: int, lines_result: TeamLinesAndDeployment | None
+) -> dict[str, Any]:
+    """One player's `deployment` field (linemates/role/TOI split from
+    metrics/lines.py's shift-based aggregation), in the same honest-
+    status-enum shape `shot_zones`/`style` already use -- see
+    metrics/lines.py's module docstring for the underlying "games with
+    shift data, not every game" honesty contract this field must never
+    obscure.
+
+    - `"not_applicable"`: this player is a goalie -- shift intervals are
+      skater-only by construction (metrics/deployment.py excludes
+      goalies upstream), so there is no deployment concept for a
+      goalie at all, the same way streaks' own `not_applicable` works.
+    - `"not_available_for_league"`: `league_config.deployment_supported`
+      is False for this league (doesn't happen for NHL/PWHL today, both
+      true -- defensive for a future league).
+    - `"no_shift_data_for_player"`: this league supports deployment and
+      has SOME games with shift data, but not one of them has this
+      specific player on the ice (a very recent call-up whose only
+      games are all outside the current shift-data cut, most likely) --
+      the team-level cut (`games_with_shift_data`/`games_played`/
+      `through_date`) is still reported, just with `season`/`last_n`
+      both null rather than a fabricated empty block.
+    - `"ok"`: real data, `season` always present, `last_n` present only
+      when there are MORE than window_games games with shift data (so
+      it's a genuine, distinct subset) -- see metrics/lines.py's
+      compute_team_lines_and_deployment for the last-N game-selection
+      fix (2026-12-23: the last window_games games WITH shift data,
+      never an all-or-nothing check against the full schedule).
+      `latest_game_date` is this team's most recently PLAYED game
+      regardless of shift coverage, so the site can flag when even the
+      most recent available window still runs behind the real
+      schedule.
+    """
+    if role == "goalie":
+        return {
+            "status": "not_applicable",
+            "games_with_shift_data": None,
+            "games_played": None,
+            "through_date": None,
+            "latest_game_date": None,
+            "season": None,
+            "last_n": None,
+        }
+    if lines_result is None:
+        return {
+            "status": "not_available_for_league",
+            "games_with_shift_data": None,
+            "games_played": None,
+            "through_date": None,
+            "latest_game_date": None,
+            "season": None,
+            "last_n": None,
+        }
+    team_season = lines_result.team_lines_document["season"]
+    latest_game_date = lines_result.team_lines_document["latest_game_date"]
+    entry = lines_result.deployment_by_player.get(player_id)
+    if entry is None:
+        return {
+            "status": "no_shift_data_for_player",
+            "games_with_shift_data": team_season["games_with_shift_data"],
+            "games_played": team_season["games_played"],
+            "through_date": team_season["through_date"],
+            "latest_game_date": latest_game_date,
+            "season": None,
+            "last_n": None,
+        }
+    return {
+        "status": "ok",
+        "games_with_shift_data": entry["games_with_shift_data"],
+        "games_played": entry["games_played"],
+        "through_date": entry["through_date"],
+        "latest_game_date": entry.get("latest_game_date", latest_game_date),
+        "season": entry["season"],
+        "last_n": entry.get("last_n"),
+    }
+
+
 def build_player_document(
     *,
     league: str,
@@ -1134,6 +1216,7 @@ def build_player_document(
     labels_config: dict[str, Any] | None = None,
     game_docs_by_id: dict[int, dict[str, Any]] | None = None,
     all_team_shots: list[ShotEvent] | None = None,
+    lines_result: TeamLinesAndDeployment | None = None,
 ) -> dict[str, Any]:
     # Loaded from the real, committed config/labels.json by default --
     # same convention as stat_definitions(league) reading the real
@@ -1407,6 +1490,7 @@ def build_player_document(
         "headline_form": headline_form,
         "streaks": streaks_result.to_dict(),
         "shot_zones": shot_zones,
+        "deployment": _deployment_field(role=role, player_id=player_id, lines_result=lines_result),
     }
 
 
@@ -1625,6 +1709,21 @@ def compute_and_write_player_metrics(
 
     generated_at = now_iso()
     labels_config = load_labels_config()
+    # Deployment (Phase 3, linemates/lines): built ONCE per run, read
+    # back entirely from already-ingested shift documents (zero live
+    # calls -- see metrics/lines.py's module docstring). None for a
+    # league without capabilities.deployment (not NHL/PWHL today), in
+    # which case every player's own `deployment` field below reads
+    # "not_available_for_league" rather than this function trying (and
+    # failing) to compute real data for a league with no shift
+    # ingestion wired up at all.
+    lines_result = (
+        compute_team_lines_and_deployment(
+            league, team, min_strength_segment_seconds=min_strength_segment_seconds(league)
+        )
+        if deployment_supported(league)
+        else None
+    )
     # The career fetch is now NAME-filtered, not playerId-filtered (see
     # docs/DATA-SOURCES.md 1.9.3) -- it needs each player's real full
     # name, which must come from the league peer table's own `name`
@@ -1692,6 +1791,7 @@ def compute_and_write_player_metrics(
             labels_config=labels_config,
             game_docs_by_id=game_docs_by_id,
             all_team_shots=all_team_shots,
+            lines_result=lines_result,
         )
         validate_document(doc, "player_metrics.schema.json")
         _write_json(player_doc_path(league, player_id), doc)
@@ -1722,6 +1822,7 @@ def compute_and_write_player_metrics(
             career_fetch_failed=player_id in career_failed_ids,
             labels_config=labels_config,
             all_team_shots=all_team_shots,
+            lines_result=lines_result,
         )
         validate_document(doc, "player_metrics.schema.json")
         _write_json(player_doc_path(league, player_id), doc)

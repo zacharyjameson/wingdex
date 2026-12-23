@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/shifts.schema.json",
+  "title": "Per-game skater shift intervals",
+  "description": "One file per finished game: every skater's individual on-ice shift (both teams, goalies already excluded) -- see models.GameShiftsDocument. Written by the pipeline at data/<league>/<team>/shifts/<game_id>.json; read-only for the site (which never reads this file directly -- it feeds metrics/deployment.py, which publishes a per-player deployment block instead). Period-local seconds throughout, never a whole-game clock -- see ShiftInterval's docstring.",
+  "type": "object",
+  "required": [
+    "league", "game_id", "team", "source", "source_endpoint", "fetched_at",
+    "raw_response_hash", "reconciliation_max_diff_seconds", "shifts"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "league": { "type": "string", "minLength": 1 },
+    "game_id": { "type": "integer" },
+    "team": { "type": "string", "minLength": 1 },
+    "source": { "type": "string", "enum": ["shiftchart_api", "html_report", "gameshifts"] },
+    "source_endpoint": { "type": "string", "minLength": 1 },
+    "fetched_at": { "type": "string", "format": "date-time" },
+    "raw_response_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "reconciliation_max_diff_seconds": { "type": "integer", "minimum": 0 },
+    "shifts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/shift_interval" }
+    }
+  },
+  "$defs": {
+    "shift_interval": {
+      "type": "object",
+      "required": [
+        "game_id", "period", "team", "is_tracked_team", "player_id", "jersey_number",
+        "start_seconds", "end_seconds", "duration_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "game_id": { "type": "integer" },
+        "period": { "type": "integer", "minimum": 1 },
+        "team": { "type": "string", "minLength": 1 },
+        "is_tracked_team": { "type": "boolean" },
+        "player_id": { "type": ["integer", "null"] },
+        "jersey_number": { "type": ["integer", "null"] },
+        "start_seconds": { "type": "integer", "minimum": 0 },
+        "end_seconds": { "type": "integer", "minimum": 0 },
+        "duration_seconds": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

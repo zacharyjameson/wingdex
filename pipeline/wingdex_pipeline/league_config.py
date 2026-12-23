@@ -146,6 +146,50 @@ def career_supported(league: str) -> bool:
     return bool(capabilities(league)["career"])
 
 
+def deployment_supported(league: str) -> bool:
+    """Whether deployment/linemates (Phase 3) is available for this
+    league (`config/leagues.json`'s `capabilities.deployment`) -- True
+    for NHL and PWHL, both of which now have real per-game shift
+    intervals (ingest_team_shifts / parse_game_shift_intervals).
+    """
+    return bool(capabilities(league)["deployment"])
+
+
+def line_effectiveness_supported(league: str) -> bool:
+    """Whether forward-trio effectiveness ranking (most/least effective
+    line of the season) is available for this league
+    (`config/leagues.json`'s `capabilities.line_effectiveness`) -- True
+    for NHL; False for PWHL, which has no shot-event data on disk at
+    all (`data/pwhl/det/` has no `shots/` directory -- PWHL shot
+    ingestion was never built, see docs/METRICS.md's shot-location
+    section, and "PWHL shot charts" is explicitly out of scope for the
+    task this feature was built under). See
+    `metrics/line_effectiveness.py`.
+    """
+    return bool(capabilities(league)["line_effectiveness"])
+
+
+def line_effectiveness_config(league: str) -> dict[str, Any]:
+    """This league's `line_effectiveness` block (`config/leagues.json`):
+    the shared-5v5-minutes floor/established tier, the shrinkage prior
+    strength, and the style-label threshold -- see
+    `metrics/line_effectiveness.py`. PROPOSED, not yet owner-locked
+    against real data (see that key's own `_comment`).
+    """
+    return league_entry(league)["line_effectiveness"]
+
+
+def min_strength_segment_seconds(league: str) -> int:
+    """The majority-vote window (seconds) `metrics.deployment.
+    smooth_strength_segments` uses to smooth the raw per-second EV/PP/PK
+    read before any aggregate is computed from it
+    (`config/leagues.json`'s `deployment.min_strength_segment_seconds`
+    -- see that key's own note for the real-data reasoning and honest
+    limits). Same value for both leagues by design.
+    """
+    return league_entry(league)["deployment"]["min_strength_segment_seconds"]
+
+
 def team_summary_min_games_played(league: str) -> int:
     """The minimum games-played floor for a skater to appear on a
     home-page season-total leader list (config/leagues.json's

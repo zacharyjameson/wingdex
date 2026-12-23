@@ -237,6 +237,15 @@ def _player_doc(
             else (ok_streaks_entry if role == "skater" else not_applicable_streaks_entry)
         ),
         "shot_zones": {"status": "not_available_for_league"},
+        "deployment": {
+            "status": "not_available_for_league",
+            "games_with_shift_data": None,
+            "games_played": None,
+            "through_date": None,
+            "latest_game_date": None,
+            "season": None,
+            "last_n": None,
+        },
     }
 
 
