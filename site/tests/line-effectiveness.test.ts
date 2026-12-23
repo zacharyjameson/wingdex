@@ -34,9 +34,9 @@ function readDist(relPath: string): string | null {
   return fs.existsSync(file) ? fs.readFileSync(file, "utf-8") : null;
 }
 
-describe("NHL home page — Line effectiveness renders real data (built from data/, not sample-data)", () => {
+describe("NHL Lines page — Line effectiveness renders real data (built from data/, not sample-data)", () => {
   it("shows the section heading and, since data/nhl/det/team_summary.json currently has status 'ok', the two ranked cards", () => {
-    const html = readDist("index.html");
+    const html = readDist("lines/index.html");
     if (!html) return;
     expect(html).toContain("Line effectiveness");
     if (html.includes(NOT_AVAILABLE_TEXT)) return; // honest skip if real data regresses to no data
@@ -48,9 +48,9 @@ describe("NHL home page — Line effectiveness renders real data (built from dat
   });
 });
 
-describe("Clutch (PWHL) home page — Line effectiveness renders real data", () => {
+describe("Clutch (PWHL) Lines page — Line effectiveness renders real data", () => {
   it("shows the section heading and, since data/pwhl/det/team_summary.json currently has status 'ok', the two ranked cards", () => {
-    const html = readDist("clutch/index.html");
+    const html = readDist("clutch/lines/index.html");
     if (!html) return;
     expect(html).toContain("Line effectiveness");
     if (html.includes(NOT_AVAILABLE_TEXT)) return; // honest skip if real data regresses to no data

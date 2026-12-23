@@ -1,0 +1,179 @@
+{
+  "forwards": [
+    {
+      "id": 8477429,
+      "headshot": "https://assets.nhle.com/mugs/nhl/20262027/DET/8477429.png",
+      "firstName": {
+        "default": "Andrew"
+      },
+      "lastName": {
+        "default": "Copp"
+      },
+      "sweaterNumber": 18,
+      "positionCode": "C",
+      "shootsCatches": "L",
+      "heightInInches": 73,
+      "weightInPounds": 200,
+      "heightInCentimeters": 185,
+      "weightInKilograms": 91,
+      "birthDate": "1994-07-08",
+      "birthCity": {
+        "default": "Ann Arbor"
+      },
+      "birthCountry": "USA",
+      "birthStateProvince": {
+        "default": "MI"
+      }
+    },
+    {
+      "id": 8481523,
+      "headshot": "https://assets.nhle.com/mugs/nhl/20262027/DET/8481523.png",
+      "firstName": {
+        "default": "Kirby"
+      },
+      "lastName": {
+        "default": "Dach"
+      },
+      "sweaterNumber": 17,
+      "positionCode": "C",
+      "shootsCatches": "R",
+      "heightInInches": 76,
+      "weightInPounds": 221,
+      "heightInCentimeters": 193,
+      "weightInKilograms": 100,
+      "birthDate": "2001-01-21",
+      "birthCity": {
+        "default": "Fort Saskatchewan"
+      },
+      "birthCountry": "CAN",
+      "birthStateProvince": {
+        "default": "AB"
+      }
+    },
+    {
+      "id": 8482078,
+      "headshot": "https://assets.nhle.com/mugs/nhl/20262027/DET/8482078.png",
+      "firstName": {
+        "default": "Lucas"
+      },
+      "lastName": {
+        "default": "Raymond"
+      },
+      "sweaterNumber": 23,
+      "positionCode": "L",
+      "shootsCatches": "R",
+      "heightInInches": 71,
+      "weightInPounds": 188,
+      "heightInCentimeters": 180,
+      "weightInKilograms": 85,
+      "birthDate": "2002-03-28",
+      "birthCity": {
+        "default": "Gothenburg",
+        "cs": "G\u00f6teborg",
+        "de": "G\u00f6teborg",
+        "fi": "G\u00f6teborg",
+        "fr": "G\u00f6teborg",
+        "sk": "G\u00f6teborg",
+        "sv": "G\u00f6teborg"
+      },
+      "birthCountry": "SWE"
+    }
+  ],
+  "defensemen": [
+    {
+      "id": 8475279,
+      "headshot": "https://assets.nhle.com/mugs/nhl/20262027/DET/8475279.png",
+      "firstName": {
+        "default": "Ben"
+      },
+      "lastName": {
+        "default": "Chiarot"
+      },
+      "sweaterNumber": 8,
+      "positionCode": "D",
+      "shootsCatches": "L",
+      "heightInInches": 75,
+      "weightInPounds": 224,
+      "heightInCentimeters": 191,
+      "weightInKilograms": 102,
+      "birthDate": "1991-05-09",
+      "birthCity": {
+        "default": "Hamilton"
+      },
+      "birthCountry": "CAN",
+      "birthStateProvince": {
+        "default": "ON"
+      }
+    },
+    {
+      "id": 8481607,
+      "headshot": "https://assets.nhle.com/mugs/nhl/20262027/DET/8481607.png",
+      "firstName": {
+        "default": "Albert"
+      },
+      "lastName": {
+        "default": "Johansson"
+      },
+      "sweaterNumber": 20,
+      "positionCode": "D",
+      "shootsCatches": "L",
+      "heightInInches": 72,
+      "weightInPounds": 200,
+      "heightInCentimeters": 183,
+      "weightInKilograms": 91,
+      "birthDate": "2001-01-04",
+      "birthCity": {
+        "default": "Karlstad"
+      },
+      "birthCountry": "SWE"
+    }
+  ],
+  "goalies": [
+    {
+      "id": 8485545,
+      "headshot": "https://assets.nhle.com/mugs/nhl/20262027/DET/8485545.png",
+      "firstName": {
+        "default": "Michal"
+      },
+      "lastName": {
+        "default": "Postava"
+      },
+      "sweaterNumber": 35,
+      "positionCode": "G",
+      "shootsCatches": "L",
+      "heightInInches": 73,
+      "weightInPounds": 222,
+      "heightInCentimeters": 185,
+      "weightInKilograms": 101,
+      "birthDate": "2002-02-28",
+      "birthCity": {
+        "default": "Vala\u0161sk\u00e9 Mezi\u0159\u00ed\u010d\u00ed"
+      },
+      "birthCountry": "CZE"
+    },
+    {
+      "id": 8480193,
+      "headshot": "https://assets.nhle.com/mugs/nhl/20262027/DET/8480193.png",
+      "firstName": {
+        "default": "Daniil"
+      },
+      "lastName": {
+        "default": "Tarasov"
+      },
+      "sweaterNumber": 80,
+      "positionCode": "G",
+      "shootsCatches": "L",
+      "heightInInches": 77,
+      "weightInPounds": 204,
+      "heightInCentimeters": 196,
+      "weightInKilograms": 93,
+      "birthDate": "1999-03-27",
+      "birthCity": {
+        "default": "Novokuznetsk",
+        "cs": "Novokuzn\u011bck",
+        "sk": "Novokuzn\u011bck"
+      },
+      "birthCountry": "RUS"
+    }
+  ]
+}

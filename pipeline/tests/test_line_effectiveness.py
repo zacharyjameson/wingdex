@@ -100,10 +100,7 @@ def _write_fixture(
     skaters = [
         {"player_id": p, "name": f"Player {p}", "position": "C", "position_group": "forward"}
         for p in forward_ids
-    ] + [
-        {"player_id": p, "name": f"D {p}", "position": "D", "position_group": "defense"}
-        for p in (10, 11)
-    ]
+    ] + [{"player_id": p, "name": f"D {p}", "position": "D", "position_group": "defense"} for p in (10, 11)]
     with game_path.open("w", encoding="utf-8") as f:
         json.dump({"game_id": 1, "game_date": "2026-12-01", "skaters": skaters}, f)
 
@@ -208,9 +205,7 @@ class TestComputeLineEffectivenessRanking:
     never goals -- in both directions.
     """
 
-    def test_scoreless_suppressing_trio_outranks_scoring_but_outshot_trio(
-        self, tmp_data_dir: Path
-    ) -> None:
+    def test_scoreless_suppressing_trio_outranks_scoring_but_outshot_trio(self, tmp_data_dir: Path) -> None:
         # Trio A (1,2,3), on ice 0-300s: 0 goals either way, but a
         # clearly good attempt share (6 for, 2 against -- 0.75).
         # Trio B (4,5,6), on ice 300-600s: scores 2 goals (both its

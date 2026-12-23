@@ -703,9 +703,7 @@ class TestEnsureCareerBaselines:
         assert result.docs[200]["generated_at"] == "2026-01-01T00:00:00+00:00"
         assert result.failed_player_ids == []
 
-    def test_existing_file_with_stale_schema_version_is_refetched(
-        self, tmp_data_dir: Path
-    ) -> None:
+    def test_existing_file_with_stale_schema_version_is_refetched(self, tmp_data_dir: Path) -> None:
         # The flip side of "never refetch an existing file": a file
         # written under an OLDER schema_version (e.g. from before the
         # hits_blocks_per_60 split -- see wingdex_pipeline/schema_version.py)
@@ -772,9 +770,7 @@ class TestEnsureCareerBaselines:
         assert result.docs[250]["schema_version"] == CURRENT_SCHEMA_VERSION
         assert result.docs[250]["generated_at"] == "2026-12-17T00:00:00+00:00"  # refetched, not reused
 
-    def test_baseline_as_of_one_season_is_rebuilt_when_season_rolls_over(
-        self, tmp_data_dir: Path
-    ) -> None:
+    def test_baseline_as_of_one_season_is_rebuilt_when_season_rolls_over(self, tmp_data_dir: Path) -> None:
         # Owner-approved amendment: a career baseline is immutable only
         # WITHIN a season (see career_dir's docstring). Once 20262027
         # finishes and a new season (20272028) starts, last season's
@@ -818,8 +814,9 @@ class TestEnsureCareerBaselines:
         )
         assert source.calls == 1
         assert career_doc_path("nhl", "20262027", 400).exists()
-        assert 20262027 not in (
-            json.loads(career_doc_path("nhl", "20262027", 400).read_text())["prior_seasons_included"]
+        assert (
+            20262027
+            not in (json.loads(career_doc_path("nhl", "20262027", 400).read_text())["prior_seasons_included"])
         )
 
         result = ensure_career_baselines(
@@ -859,9 +856,7 @@ class TestEnsureCareerBaselinesNonBlockingFetchFailures:
     still fails closed).
     """
 
-    def test_a_single_players_fetch_failure_does_not_block_the_others(
-        self, tmp_data_dir: Path
-    ) -> None:
+    def test_a_single_players_fetch_failure_does_not_block_the_others(self, tmp_data_dir: Path) -> None:
         class FailsOnOnePlayerSource:
             def get_skater_summary_rows_for_player(
                 self, player_id: int, name: str, *, season_lo: str, season_hi: str

@@ -17,6 +17,7 @@ import {
   columnLabel,
 } from "../lib/format/last10Totals.js";
 import { leagueEntry } from "../lib/data/loadLeagueCapabilities.js";
+import InfoIcon from "./InfoIcon.astro";
 
 export interface Props {
   player: PlayerDoc;
@@ -36,8 +37,10 @@ const heading = lastNGamesHeading(player.last10_window, dateRange);
 const rowLabel = last10RowLabel(player.last10_window, `Last ${leagueEntry(league).window_games}`);
 ---
 <section class="last10-table card" aria-labelledby="last10-heading">
-  <h2 id="last10-heading">{heading}</h2>
-  <p class="teach">{labels.last10_table.explainer}</p>
+  <h2 id="last10-heading" class="card-title">
+    {heading}
+    <InfoIcon id="last10-explainer" text={labels.last10_table.explainer} label="What do these numbers show?" />
+  </h2>
   <div class="table-scroll">
     <table>
       <thead>
@@ -65,12 +68,6 @@ const rowLabel = last10RowLabel(player.last10_window, `Last ${leagueEntry(league
     font-size: var(--font-size-md);
     margin: 0 0 var(--space-2);
   }
-  .teach {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
-    max-width: 38rem;
-    margin-top: 0;
-  }
   /* Scroll-shadow hint, same recipe as StatsTable's own (see that
      component's comment for the full reasoning) -- a no-op in
      practice for this particular table (GP/G/A/PTS comfortably fits
@@ -79,12 +76,12 @@ const rowLabel = last10RowLabel(player.last10_window, `Last ${leagueEntry(league
   .table-scroll {
     overflow-x: auto;
     background:
-      linear-gradient(to right, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 0 0,
-      linear-gradient(to left, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 100% 0,
-      linear-gradient(to right, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 0 0,
-      linear-gradient(to left, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 100% 0;
+      linear-gradient(to right, var(--surface) 50%, rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--surface) 50%, rgba(0, 0, 0, 0)) 100% 0,
+      linear-gradient(to right, var(--scroll-shadow), rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--scroll-shadow), rgba(0, 0, 0, 0)) 100% 0;
     background-repeat: no-repeat;
-    background-color: var(--color-bg-card);
+    background-color: var(--surface);
     background-size: 1.5rem 100%, 1.5rem 100%, 0.75rem 100%, 0.75rem 100%;
     background-position: 0 0, 100% 0, 0 0, 100% 0;
     background-attachment: local, local, scroll, scroll;
@@ -99,7 +96,7 @@ const rowLabel = last10RowLabel(player.last10_window, `Last ${leagueEntry(league
     padding: var(--space-2) var(--space-3);
     text-align: right;
     white-space: nowrap;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--border);
   }
   .row-label-col,
   th[scope="row"] {

@@ -11,10 +11,12 @@ from wingdex_pipeline.io_paths import game_file_path, shifts_file_path
 from wingdex_pipeline.metrics.deployment import MIN_5V5_TOI_SECONDS_FOR_LINE_ELIGIBILITY
 from wingdex_pipeline.metrics.lines import (
     MIN_PP_TOI_SECONDS_FOR_UNIT_ELIGIBILITY,
+    AggregatedDeployment,
     aggregate_games,
     build_player_deployment_block,
     build_team_lines,
     compute_team_lines_and_deployment,
+    position_groups_and_display,
     shift_interval_from_dict,
 )
 
@@ -84,14 +86,33 @@ class TestAggregateGames:
 
 class TestBuildTeamLines:
     def test_rotating_lines_with_equal_toi_never_sharing_ice_are_separated(self):
-        agg = aggregate_games(
-            [_one_game_two_lines_no_overlap(1)], min_strength_segment_seconds=0
+        shifts = _one_game_two_lines_no_overlap(1)
+        agg = aggregate_games([shifts], min_strength_segment_seconds=0)
+        # The fixture's players 10/11 are real defensemen (full-period
+        # TOI, higher than either forward trio's 600s) -- without
+        # position-group filtering they'd out-rank the forwards and get
+        # greedily clustered into a "forward" line instead, which is
+        # exactly the real bug this module's per-game filtering fixes.
+        position_group_game = {(1, p): "forward" for p in (1, 2, 3, 4, 5, 6)} | {
+            (1, p): "defense" for p in (10, 11)
+        }
+        forward_agg = aggregate_games(
+            [shifts],
+            min_strength_segment_seconds=0,
+            position_group_by_player_game=position_group_game,
+            group_filter="forward",
         )
-        position_group = {p: "forward" for p in (1, 2, 3, 4, 5, 6)}
-        lines = build_team_lines(agg, position_group)
+        defense_agg = aggregate_games(
+            [shifts],
+            min_strength_segment_seconds=0,
+            position_group_by_player_game=position_group_game,
+            group_filter="defense",
+        )
+        lines = build_team_lines(forward_agg, defense_agg, agg)
         found = {frozenset(line) for line in lines.forward_lines}
         assert frozenset((1, 2, 3)) in found
         assert frozenset((4, 5, 6)) in found
+        assert lines.defense_pairs == [[10, 11]]
 
     def test_players_below_eligibility_floor_are_excluded(self):
         full_toi = MIN_5V5_TOI_SECONDS_FOR_LINE_ELIGIBILITY + 10
@@ -107,8 +128,7 @@ class TestBuildTeamLines:
             {**_shift(103, 0, full_toi, team="OPP", tracked=False), "game_id": 1},
         ]
         agg = aggregate_games([shifts], min_strength_segment_seconds=0)
-        position_group = {p: "forward" for p in (1, 2, 3, 4)}
-        lines = build_team_lines(agg, position_group)
+        lines = build_team_lines(agg, agg, agg)
         assert len(lines.forward_lines) == 1
         assert set(lines.forward_lines[0]) == {1, 2, 3}
 
@@ -127,8 +147,7 @@ class TestBuildTeamLines:
         # 5 tracked skaters vs 4 opponents -> tracked team on the PP the
         # whole time (pp state from the tracked team's perspective).
         agg = aggregate_games([shifts], min_strength_segment_seconds=0)
-        position_group = {1: "forward", 2: "forward", 3: "forward", 4: "defense", 5: "defense"}
-        lines = build_team_lines(agg, position_group)
+        lines = build_team_lines(agg, agg, agg)
         assert len(lines.pp_units) == 1
         assert set(lines.pp_units[0]) == {1, 2, 3, 4, 5}
 
@@ -137,13 +156,13 @@ class TestBuildPlayerDeploymentBlock:
     def test_returns_none_for_a_player_with_no_shift_data(self):
         agg = aggregate_games([_one_game_two_lines_no_overlap(1)], min_strength_segment_seconds=0)
         position_group = {p: "forward" for p in (1, 2, 3, 4, 5, 6)}
-        lines = build_team_lines(agg, position_group)
+        lines = build_team_lines(agg, agg, agg)
         assert build_player_deployment_block(999, agg, lines, position_group_by_player=position_group) is None
 
     def test_real_block_carries_role_and_top_linemates(self):
         agg = aggregate_games([_one_game_two_lines_no_overlap(1)], min_strength_segment_seconds=0)
         position_group = {p: "forward" for p in (1, 2, 3, 4, 5, 6)}
-        lines = build_team_lines(agg, position_group)
+        lines = build_team_lines(agg, agg, agg)
         block = build_player_deployment_block(1, agg, lines, position_group_by_player=position_group)
         assert block["role"] in ("L1", "L2")
         assert block["toi_ev_seconds"] == 600
@@ -183,11 +202,211 @@ class TestBuildPlayerDeploymentBlock:
         assert agg.overlap_5v5[frozenset((1, 3))] == 300
 
         position_group = {1: "forward", 2: "forward", 3: "forward", 4: "defense"}
-        lines = build_team_lines(agg, position_group)
+        lines = build_team_lines(agg, agg, agg)
         block = build_player_deployment_block(1, agg, lines, position_group_by_player=position_group)
         linemate_ids = {m["player_id"] for m in block["top_linemates_5v5"]}
         assert linemate_ids == {2, 3}
         assert 4 not in linemate_ids
+
+
+class TestPerGamePositionFiltering:
+    """The real Borgiel bug (2026-12-23, PWHL DET): a player who dresses
+    as a defenseman in some games and a forward in another must not have
+    her defense-game ice time counted toward the forward pool (or vice
+    versa) just because a single scope-wide position label got applied
+    to her whole aggregate. Player 7 here plays defense (paired with 8)
+    in game 1, then forward (trio with 1,2) in game 2.
+    """
+
+    def _shifts_for_game(self, game_id: int) -> list[dict]:
+        if game_id == 1:
+            # Player 7 (defense this game) + partner 8, full period, 2
+            # tracked vs 2 opponents -> ev.
+            return [
+                {**_shift(7, 0, 600, period=1), "game_id": game_id},
+                {**_shift(8, 0, 600, period=1), "game_id": game_id},
+                {**_shift(101, 0, 600, period=1, team="OPP", tracked=False), "game_id": game_id},
+                {**_shift(102, 0, 600, period=1, team="OPP", tracked=False), "game_id": game_id},
+            ]
+        # Game 2: player 7 (forward this game) lines up with forwards 1, 2.
+        return [
+            {**_shift(7, 0, 600, period=1), "game_id": game_id},
+            {**_shift(1, 0, 600, period=1), "game_id": game_id},
+            {**_shift(2, 0, 600, period=1), "game_id": game_id},
+            {**_shift(101, 0, 600, period=1, team="OPP", tracked=False), "game_id": game_id},
+            {**_shift(102, 0, 600, period=1, team="OPP", tracked=False), "game_id": game_id},
+            {**_shift(103, 0, 600, period=1, team="OPP", tracked=False), "game_id": game_id},
+        ]
+
+    def test_forward_pool_excludes_a_players_own_defense_game_ice_time(self):
+        game1 = self._shifts_for_game(1)
+        game2 = self._shifts_for_game(2)
+        position_group_game = {
+            (1, 7): "defense",
+            (1, 8): "defense",
+            (2, 7): "forward",
+            (2, 1): "forward",
+            (2, 2): "forward",
+        }
+        forward_agg = aggregate_games(
+            [game1, game2],
+            min_strength_segment_seconds=0,
+            position_group_by_player_game=position_group_game,
+            group_filter="forward",
+        )
+        # Player 7's forward-pool TOI must be ONLY game 2's 600s, not
+        # 1200s (which is what summing both games blindly would give).
+        assert forward_agg.own_seconds[7]["ev"] == 600
+        # Player 8 (defense both appearances) never enters the forward
+        # pool's own_seconds at all.
+        assert 8 not in forward_agg.own_seconds
+
+    def test_defense_pool_excludes_a_players_own_forward_game_ice_time(self):
+        game1 = self._shifts_for_game(1)
+        game2 = self._shifts_for_game(2)
+        position_group_game = {
+            (1, 7): "defense",
+            (1, 8): "defense",
+            (2, 7): "forward",
+            (2, 1): "forward",
+            (2, 2): "forward",
+        }
+        defense_agg = aggregate_games(
+            [game1, game2],
+            min_strength_segment_seconds=0,
+            position_group_by_player_game=position_group_game,
+            group_filter="defense",
+        )
+        assert defense_agg.own_seconds[7]["ev"] == 600
+        assert 1 not in defense_agg.own_seconds
+        assert 2 not in defense_agg.own_seconds
+
+
+class TestPositionGroupsAndDisplayMajorityVote:
+    """Covers the two other halves of the same bug-fix task: a player's
+    DISPLAYED position/group is a majority vote across her own games
+    (not last-game-wins), and same-abbreviation names get a jersey-
+    number suffix so two players never render identically.
+    """
+
+    def _doc(self, game_id: int, skaters: list[dict]) -> dict:
+        return {"game_id": game_id, "game_date": f"2026-12-{game_id:02d}", "skaters": skaters}
+
+    def test_majority_vote_wins_over_a_single_outlier_game(self):
+        # Player 7: defense in games 1 and 2, forward only in game 3 (the
+        # most recent) -- majority vote must still say defense, not
+        # silently flip to whatever the last game happened to show.
+        docs = [
+            self._doc(
+                1,
+                [
+                    {
+                        "player_id": 7,
+                        "name": "C. Borgiel",
+                        "position": "RD",
+                        "position_group": "defense",
+                        "sweater_number": 14,
+                    }
+                ],
+            ),
+            self._doc(
+                2,
+                [
+                    {
+                        "player_id": 7,
+                        "name": "C. Borgiel",
+                        "position": "RD",
+                        "position_group": "defense",
+                        "sweater_number": 14,
+                    }
+                ],
+            ),
+            self._doc(
+                3,
+                [
+                    {
+                        "player_id": 7,
+                        "name": "C. Borgiel",
+                        "position": "RW",
+                        "position_group": "forward",
+                        "sweater_number": 14,
+                    }
+                ],
+            ),
+        ]
+        position_group_by_player, display_by_player, position_group_by_player_game = (
+            position_groups_and_display(docs)
+        )
+        assert position_group_by_player[7] == "defense"
+        assert display_by_player[7]["position"] == "RD"
+        # But the real per-game truth still shows the one forward game.
+        assert position_group_by_player_game[(3, 7)] == "forward"
+        assert position_group_by_player_game[(1, 7)] == "defense"
+
+    def test_a_true_tie_falls_back_to_the_most_recent_game(self):
+        docs = [
+            self._doc(
+                1,
+                [
+                    {
+                        "player_id": 7,
+                        "name": "C. Borgiel",
+                        "position": "RD",
+                        "position_group": "defense",
+                        "sweater_number": 14,
+                    }
+                ],
+            ),
+            self._doc(
+                2,
+                [
+                    {
+                        "player_id": 7,
+                        "name": "C. Borgiel",
+                        "position": "RW",
+                        "position_group": "forward",
+                        "sweater_number": 14,
+                    }
+                ],
+            ),
+        ]
+        position_group_by_player, _, _ = position_groups_and_display(docs)
+        assert position_group_by_player[7] == "forward"
+
+    def test_colliding_abbreviated_names_get_a_jersey_number_suffix(self):
+        docs = [
+            self._doc(
+                1,
+                [
+                    {
+                        "player_id": 42,
+                        "name": "A. Johansson",
+                        "position": "RD",
+                        "position_group": "defense",
+                        "sweater_number": 42,
+                    },
+                    {
+                        "player_id": 20,
+                        "name": "A. Johansson",
+                        "position": "LD",
+                        "position_group": "defense",
+                        "sweater_number": 20,
+                    },
+                    {
+                        "player_id": 9,
+                        "name": "L. Raymond",
+                        "position": "LW",
+                        "position_group": "forward",
+                        "sweater_number": 23,
+                    },
+                ],
+            )
+        ]
+        _, display_by_player, _ = position_groups_and_display(docs)
+        assert display_by_player[42]["name"] == "A. Johansson (#42)"
+        assert display_by_player[20]["name"] == "A. Johansson (#20)"
+        # A non-colliding name is left exactly as-is.
+        assert display_by_player[9]["name"] == "L. Raymond"
 
 
 def _write_game(tmp_data_dir: Path, *, game_id: int, game_date: str) -> None:
@@ -269,9 +488,7 @@ class TestComputeTeamLinesAndDeploymentLastN:
         assert season["through_date"] == "2026-12-04"
         assert season["games_with_shift_data"] == 3
 
-    def test_last_n_is_none_when_not_strictly_more_games_than_the_window(
-        self, tmp_data_dir: Path
-    ) -> None:
+    def test_last_n_is_none_when_not_strictly_more_games_than_the_window(self, tmp_data_dir: Path) -> None:
         # Only 3 shift-having games exist and window_games == 3: last_n
         # would be identical to season (not a genuine subset), so it
         # must stay None rather than duplicate season under a different
@@ -281,3 +498,94 @@ class TestComputeTeamLinesAndDeploymentLastN:
             "nhl", "DET", min_strength_segment_seconds=0, window_games=3
         )
         assert result.team_lines_document["last_n"] is None
+
+
+def _agg(own_seconds, shift_counts, *, games=1, game_ids=None):
+    return AggregatedDeployment(
+        own_seconds=own_seconds,
+        overlap_5v5={},
+        overlap_pp={},
+        overlap_pk={},
+        shift_counts=shift_counts,
+        games_included=games,
+        game_ids_included=game_ids or [1],
+    )
+
+
+class TestSpecialTeamsRank:
+    def test_ranks_pp_time_within_same_position_group_only(self):
+        # Forwards 1/2/3 have descending PP seconds; defenseman 9 has
+        # MORE PP time than any forward, but must never affect the
+        # forwards' own ranks (position groups never mixed).
+        own = {
+            1: {"ev": 0, "pp": 300, "pk": 0},
+            2: {"ev": 0, "pp": 200, "pk": 0},
+            3: {"ev": 0, "pp": 100, "pk": 0},
+            9: {"ev": 0, "pp": 900, "pk": 0},
+        }
+        agg = _agg(own, {p: (0, 0) for p in own})
+        groups = {1: "forward", 2: "forward", 3: "forward", 9: "defense"}
+        block = build_player_deployment_block(
+            2, agg, build_team_lines(agg, agg, agg), position_group_by_player=groups
+        )
+        rank = block["special_teams_rank"]
+        assert rank["status"] == "ok"
+        assert rank["pp_rank"] == 2
+        assert rank["pp_group_size"] == 3
+        assert rank["pk_rank"] is None
+        assert rank["pk_group_size"] is None
+
+    def test_not_applicable_when_player_has_no_special_teams_time_at_all(self):
+        own = {1: {"ev": 600, "pp": 0, "pk": 0}, 2: {"ev": 600, "pp": 50, "pk": 0}}
+        agg = _agg(own, {p: (0, 0) for p in own})
+        groups = {1: "forward", 2: "forward"}
+        block = build_player_deployment_block(
+            1, agg, build_team_lines(agg, agg, agg), position_group_by_player=groups
+        )
+        rank = block["special_teams_rank"]
+        assert rank["status"] == "not_applicable"
+        assert rank["pp_rank"] is None
+        assert rank["pk_rank"] is None
+
+
+class TestShiftLengthVsGroup:
+    def test_labels_longer_shorter_and_typical_against_group_average(self):
+        # Group pooled average: (100*10 + 50*10) / 20 = 75s/shift.
+        own = {1: {"ev": 0, "pp": 0, "pk": 0}, 2: {"ev": 0, "pp": 0, "pk": 0}}
+        shift_counts = {1: (10, 1000), 2: (10, 500)}
+        agg = _agg(own, shift_counts)
+        groups = {1: "forward", 2: "forward"}
+        lines = build_team_lines(agg, agg, agg)
+        longer = build_player_deployment_block(1, agg, lines, position_group_by_player=groups)[
+            "shift_length_vs_group"
+        ]
+        shorter = build_player_deployment_block(2, agg, lines, position_group_by_player=groups)[
+            "shift_length_vs_group"
+        ]
+        assert longer["status"] == "ok"
+        assert longer["avg_shift_seconds"] == 100.0
+        assert longer["group_avg_shift_seconds"] == 75.0
+        assert longer["label"] == "longer"
+        assert shorter["label"] == "shorter"
+
+    def test_typical_when_within_threshold_of_group_average(self):
+        # Both players average exactly 75s/shift -- diff is 0, well
+        # under the +-5s threshold.
+        own = {1: {"ev": 0, "pp": 0, "pk": 0}, 2: {"ev": 0, "pp": 0, "pk": 0}}
+        shift_counts = {1: (10, 750), 2: (10, 750)}
+        agg = _agg(own, shift_counts)
+        groups = {1: "forward", 2: "forward"}
+        lines = build_team_lines(agg, agg, agg)
+        block = build_player_deployment_block(1, agg, lines, position_group_by_player=groups)
+        assert block["shift_length_vs_group"]["status"] == "ok"
+        assert block["shift_length_vs_group"]["label"] == "typical"
+
+    def test_insufficient_data_when_player_has_no_shifts(self):
+        own = {1: {"ev": 0, "pp": 0, "pk": 0}}
+        agg = _agg(own, {1: (0, 0)})
+        groups = {1: "forward"}
+        block = build_player_deployment_block(
+            1, agg, build_team_lines(agg, agg, agg), position_group_by_player=groups
+        )
+        assert block["shift_length_vs_group"]["status"] == "insufficient_data"
+        assert block["shift_length_vs_group"]["avg_shift_seconds"] is None

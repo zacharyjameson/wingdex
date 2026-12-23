@@ -3,7 +3,7 @@ import Footer from "./Footer.astro";
 import Header from "./Header.astro";
 import SampleDataBanner from "./SampleDataBanner.astro";
 import { SITE_NAME, SITE_TAGLINE } from "../config/site.js";
-import type { League } from "../lib/paths.js";
+import type { League, HomeSubpage } from "../lib/paths.js";
 import "../styles/global.css";
 
 export interface Props {
@@ -13,6 +13,11 @@ export interface Props {
   // Defaults to "nhl" so every already-written NHL page keeps compiling
   // without threading this prop through everywhere on day one.
   league?: League;
+  // Home-page-as-three-sub-pages task: passed straight through to
+  // Header so the league switch can preserve the current home sub-page
+  // across leagues -- see Header.astro's own doc comment. Undefined on
+  // every non-home page.
+  subpage?: HomeSubpage;
   lastUpdated?: string | null;
   // Computed by each page from its own data's data_source field (never
   // guessed here) -- see types/player.ts's DataSource. Rendered as a
@@ -23,7 +28,7 @@ export interface Props {
   isSampleData?: boolean;
   sampleDataText?: string;
 }
-const { title, league = "nhl", lastUpdated = null, isSampleData = false, sampleDataText = "" } = Astro.props;
+const { title, league = "nhl", subpage, lastUpdated = null, isSampleData = false, sampleDataText = "" } = Astro.props;
 
 // Strict CSP, no inline scripts. GitHub Pages can't set HTTP response
 // headers, so this is a <meta http-equiv> fallback -- weaker than a real
@@ -66,7 +71,7 @@ const csp = [
       it's a same-page fragment, never an absolute path.
     */}
     <a class="skip-link" href="#main">Skip to main content</a>
-    <Header league={league} />
+    <Header league={league} subpage={subpage} />
     {isSampleData && <SampleDataBanner text={sampleDataText} />}
     <main id="main" tabindex="-1">
       <slot />

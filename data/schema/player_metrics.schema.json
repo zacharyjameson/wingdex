@@ -11,6 +11,9 @@
     "player_id",
     "name",
     "jersey_number",
+    "height_in",
+    "weight_lb",
+    "shoots_catches",
     "team",
     "position",
     "position_group",
@@ -25,6 +28,7 @@
     "last10_totals",
     "season_totals_with_team",
     "last10_games",
+    "season_games",
     "data_source",
     "generated_at",
     "stats",
@@ -71,6 +75,21 @@
       ],
       "minimum": 0,
       "description": "Jersey-numbers task, 2026-12-23: this player's sweater number, taken from his most recent game appearance with this team (sources/nhl.py's sweaterNumber / sources/pwhl.py's jersey_number, already carried through every per-game row -- no extra fetch). null if this player has no own_games on file to read it from (shouldn't happen in practice, since a player document only exists for someone who's appeared in a game, but kept nullable rather than assumed)."
+    },
+    "height_in": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Bio task, 2026-12-23: height in inches. null when this player's bio hasn't been fetched yet (see metrics/bio.py -- a small, permanent per-run fetch cap means this converges over several nightly runs for a brand-new player, never instantly) or when a real response genuinely didn't carry it."
+    },
+    "weight_lb": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Bio task, 2026-12-23: weight in pounds. null under the same conditions as height_in -- also null for a real PWHL quirk, confirmed live: that league's own profile feed uses the literal string \"0\" as a not-recorded sentinel, which metrics/bio.py/sources/pwhl.py's parse_profile_bio treats as null rather than publishing a nonsense 0lb weight."
+    },
+    "shoots_catches": {
+      "type": ["string", "null"],
+      "enum": ["L", "R", null],
+      "description": "Bio task, 2026-12-23: 'L' or 'R' -- shoots for a skater, catches for a goalie (the site's own hero-strip label picks the right word by role, see lib/format/bio.ts). null under the same not-yet-fetched conditions as height_in."
     },
     "team": {
       "type": "string",
@@ -201,6 +220,13 @@
     "last10_games": {
       "type": "array",
       "description": "One entry per game in the SAME rolling window as last10_window/last10_totals, in chronological order (oldest first, matching last10_window.start_date/end_date) -- the game-by-game table under the last10_totals/season_totals_with_team comparison row. No aggregation here, just that one game's own numbers.",
+      "items": {
+        "$ref": "#/$defs/game_entry"
+      }
+    },
+    "season_games": {
+      "type": "array",
+      "description": "Player-page rebalance task (2026-12-23): every game this player has played WITH THIS TEAM this season (own_games, unsliced -- the same full set season_totals_with_team sums), oldest first, same game_entry row shape as last10_games. The site shows the most recent 10 of these always and the rest inside a native <details> 'Show all N games' -- last10_games is NOT redundant with this (it's scoped to the league's own rolling-window size, 10 for NHL/3 for PWHL, and is what the trend/comparison row above actually measures against; this field is always the player's FULL season regardless of window size).",
       "items": {
         "$ref": "#/$defs/game_entry"
       }
@@ -751,6 +777,9 @@
         "shifts_per_game",
         "games_with_shift_data",
         "game_ids_with_shift_data",
+        "special_teams_rank",
+        "shift_length_vs_group",
+        "impact",
         "since_date",
         "through_date"
       ],
@@ -833,6 +862,235 @@
             "type": "integer"
           }
         },
+        "special_teams_rank": {
+          "description": "Deployment-card new-insights task (2026-12-23): where this player's own PP/PK ice time ranks among his SAME position group's (forward/defense) teammates this scope -- never a cross-position comparison. status is 'not_applicable' only when this player has neither PP nor PK time at all this scope.",
+          "type": "object",
+          "required": [
+            "status",
+            "pp_rank",
+            "pp_group_size",
+            "pk_rank",
+            "pk_group_size"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "ok",
+                "not_applicable"
+              ]
+            },
+            "pp_rank": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "pp_group_size": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "pk_rank": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "pk_group_size": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            }
+          }
+        },
+        "shift_length_vs_group": {
+          "description": "Deployment-card new-insights task (2026-12-23): this player's own average shift length against his SAME position group's own pooled average (total shift-seconds / total shifts, usage-weighted, not an unweighted mean of individual averages), this scope. status is 'insufficient_data' when this player or his whole group has no shift data this scope.",
+          "type": "object",
+          "required": [
+            "status",
+            "avg_shift_seconds",
+            "group_avg_shift_seconds",
+            "diff_seconds",
+            "label"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "ok",
+                "insufficient_data"
+              ]
+            },
+            "avg_shift_seconds": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "group_avg_shift_seconds": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "diff_seconds": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "longer",
+                "shorter",
+                "typical",
+                null
+              ]
+            }
+          }
+        },
+        "impact": {
+          "description": "Deployment-card new-insights task (2026-12-23, metrics/impact.py): on-ice-vs-off-ice and with/without-his-top-linemate 5v5 shot-attempt-share splits, over whichever of this scope's own games ALSO have usable shot-event data (a real subset of game_ids_with_shift_data, same qualifying-games cut line_effectiveness.py already uses). Gated the same way that feature is (league_config.line_effectiveness_supported) -- no separate capability flag.",
+          "type": "object",
+          "required": [
+            "on_ice",
+            "with_without_top_linemate"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "on_ice": {
+              "type": "object",
+              "required": [
+                "status",
+                "games_used",
+                "confidence_tier",
+                "on_ice",
+                "off_ice"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "insufficient_data",
+                    "not_available_for_league"
+                  ]
+                },
+                "games_used": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "confidence_tier": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "on_ice": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/shot_share_leg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "off_ice": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/shot_share_leg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "with_without_top_linemate": {
+              "type": "object",
+              "required": [
+                "status",
+                "games_used",
+                "mate_player_id",
+                "confidence_tier",
+                "with_mate",
+                "without_mate"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "insufficient_data",
+                    "not_applicable",
+                    "not_available_for_league"
+                  ]
+                },
+                "games_used": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "mate_player_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "confidence_tier": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "with_mate": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/shot_share_leg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "without_mate": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/shot_share_leg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
         "since_date": {
           "type": [
             "string",
@@ -846,6 +1104,48 @@
             "null"
           ],
           "format": "date"
+        }
+      }
+    },
+    "shot_share_leg": {
+      "description": "One side of a shot-attempt-share split (on-ice/off-ice, or with/without a linemate) -- deployment-card new-insights task (2026-12-23), metrics/impact.py. attempt_share is the raw (unshrunk) share, null when this leg saw zero attempts at all (nothing to divide); shrunk_attempt_share is always present, computed via the same shrink-toward-team-baseline approach metrics/line_effectiveness.py already uses for a forward trio.",
+      "type": "object",
+      "required": [
+        "toi_seconds",
+        "attempts_for",
+        "attempts_against",
+        "attempt_share",
+        "shrunk_attempt_share"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "toi_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attempts_for": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attempts_against": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attempt_share": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "shrunk_attempt_share": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
         }
       }
     },

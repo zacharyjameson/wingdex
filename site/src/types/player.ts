@@ -446,6 +446,67 @@ export interface LinemateEntry {
   position: string | null;
 }
 
+// Deployment-card new-insights task (2026-12-23, metrics/lines.py's
+// _special_teams_rank). "not_applicable" only when this player has
+// neither PP nor PK time at all this scope -- never a forced "rank 1
+// of 1". Ranks are scoped to the player's own position group
+// (forward vs. defense), same as top_linemates_5v5 already is.
+export interface SpecialTeamsRank {
+  status: "ok" | "not_applicable";
+  pp_rank: number | null;
+  pp_group_size: number | null;
+  pk_rank: number | null;
+  pk_group_size: number | null;
+}
+
+// metrics/lines.py's _shift_length_vs_group: this player's own average
+// shift length against his position group's own pooled (usage-weighted)
+// average, this scope. "insufficient_data" when this player or his
+// whole group has no shift data this scope.
+export interface ShiftLengthVsGroup {
+  status: "ok" | "insufficient_data";
+  avg_shift_seconds: number | null;
+  group_avg_shift_seconds: number | null;
+  diff_seconds: number | null;
+  label: "longer" | "shorter" | "typical" | null;
+}
+
+// One side of a shot-attempt-share split (on-ice/off-ice, or with/
+// without a linemate) -- metrics/impact.py. attempt_share is the raw
+// (unshrunk) share, null when this leg saw zero attempts at all;
+// shrunk_attempt_share is always present when the leg itself exists,
+// shrunk toward the team's own 5v5 baseline the same way a
+// line_effectiveness trio already is.
+export interface ShotShareLeg {
+  toi_seconds: number;
+  attempts_for: number;
+  attempts_against: number;
+  attempt_share: number | null;
+  shrunk_attempt_share: number | null;
+}
+
+export interface OnIceImpact {
+  status: "ok" | "insufficient_data" | "not_available_for_league";
+  games_used: number | null;
+  confidence_tier: ConfidenceTier | null;
+  on_ice: ShotShareLeg | null;
+  off_ice: ShotShareLeg | null;
+}
+
+export interface WithWithoutTopLinemate {
+  status: "ok" | "insufficient_data" | "not_applicable" | "not_available_for_league";
+  games_used: number | null;
+  mate_player_id: number | null;
+  confidence_tier: ConfidenceTier | null;
+  with_mate: ShotShareLeg | null;
+  without_mate: ShotShareLeg | null;
+}
+
+export interface PlayerImpact {
+  on_ice: OnIceImpact;
+  with_without_top_linemate: WithWithoutTopLinemate;
+}
+
 export interface DeploymentScope {
   role: string | null;
   pp_unit: 1 | 2 | null;
@@ -460,6 +521,10 @@ export interface DeploymentScope {
   shifts_per_game: number | null;
   games_with_shift_data: number;
   game_ids_with_shift_data: number[];
+  // Deployment-card new-insights task (2026-12-23): schema_version 22.
+  special_teams_rank: SpecialTeamsRank;
+  shift_length_vs_group: ShiftLengthVsGroup;
+  impact: PlayerImpact;
   // The first/last game DATE actually covered by this scope's games --
   // since_date added alongside the pre-existing through_date in the
   // forward-trio-effectiveness bump (schema_version 16) so a last_n
@@ -496,6 +561,14 @@ export interface PlayerDoc {
   // recent game appearance with this team; null if there's no
   // own_games to read it from (see metrics/player_metrics.py).
   jersey_number: number | null;
+  // Bio task (2026-12-23): height/weight/handedness, each
+  // independently nullable -- a player whose bio hasn't been fetched
+  // yet (see pipeline's metrics/bio.py) has all three null. Rendered
+  // in the hero strip via lib/format/bio.ts; a missing piece is
+  // omitted, and the whole line is omitted only if all three are null.
+  height_in: number | null;
+  weight_lb: number | null;
+  shoots_catches: "L" | "R" | null;
   team: string;
   position: string;
   position_group: PositionGroup;
@@ -510,6 +583,13 @@ export interface PlayerDoc {
   last10_totals: TotalsEntry;
   season_totals_with_team: TotalsEntry;
   last10_games: GameEntry[];
+  // Player-page rebalance task (2026-12-23): the player's FULL season
+  // game-by-game log (oldest first), unsliced -- last10_games stays
+  // scoped to the league's own rolling-window size (10 for NHL, 3 for
+  // PWHL) and is NOT superseded by this field. The game-log section
+  // reads this one, showing the most recent 10 always and the rest
+  // inside a native <details> (Last10GamesTable.astro).
+  season_games: GameEntry[];
   data_source: DataSource;
   generated_at: string;
   stats: StatEntry[];

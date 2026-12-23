@@ -102,9 +102,7 @@ class MigrationOutcome:
     detail: str
 
 
-def _baseline_entry_from_sums(
-    numerator_sum: float, denominator_sum: float
-) -> dict[str, float | None]:
+def _baseline_entry_from_sums(numerator_sum: float, denominator_sum: float) -> dict[str, float | None]:
     """Same divide-by-zero guard as metrics.rates.ratio_of_sums: no
     games played at all (a true-rookie, no_prior_seasons baseline) gives
     value=None, not a ZeroDivisionError or a fabricated 0.0.
@@ -125,8 +123,7 @@ def migrate_skater_baseline_v4_to_v5(doc: dict[str, Any]) -> dict[str, Any]:
     """
     if doc["role"] != "skater":
         raise ValueError(
-            f"migrate_skater_baseline_v4_to_v5 is only for role='skater' documents, "
-            f"got role={doc['role']!r}"
+            f"migrate_skater_baseline_v4_to_v5 is only for role='skater' documents, got role={doc['role']!r}"
         )
     old_baselines = doc["baselines"]
     prior_games = doc["prior_games"]
@@ -151,8 +148,7 @@ def migrate_goalie_baseline_v4_to_v5(doc: dict[str, Any]) -> dict[str, Any]:
     """
     if doc["role"] != "goalie":
         raise ValueError(
-            f"migrate_goalie_baseline_v4_to_v5 is only for role='goalie' documents, "
-            f"got role={doc['role']!r}"
+            f"migrate_goalie_baseline_v4_to_v5 is only for role='goalie' documents, got role={doc['role']!r}"
         )
     return {**doc, "schema_version": 5}
 
@@ -383,6 +379,55 @@ def _bridge_18_to_19(doc: dict[str, Any]) -> dict[str, Any]:
     return migrate_any_role_baseline_v18_to_v19(doc)
 
 
+def migrate_any_role_baseline_v19_to_v20(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 19 -> 20 (player-page rebalance task, 2026-12-23):
+    `player_metrics.schema.json` gained a new required top-level
+    `season_games` array (the player's full-season game-by-game log,
+    unsliced -- see schema_version.py's own note on this bump). Doesn't
+    touch `career_baseline.schema.json` -- a career baseline carries no
+    per-game log of any kind, `last10_games` included. Pure bookkeeping,
+    identical for both roles, same situation every earlier pure-
+    bookkeeping bump was in.
+    """
+    return {**doc, "schema_version": 20}
+
+
+def _bridge_19_to_20(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v19_to_v20(doc)
+
+
+def migrate_any_role_baseline_v20_to_v21(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 20 -> 21 (bio task, 2026-12-23):
+    `player_metrics.schema.json` gained three new required top-level
+    fields -- `height_in`/`weight_lb`/`shoots_catches` -- see
+    schema_version.py's own note on this bump. Doesn't touch
+    `career_baseline.schema.json` -- a career baseline carries no bio
+    data of any kind. Pure bookkeeping, identical for both roles, same
+    situation every earlier pure-bookkeeping bump was in.
+    """
+    return {**doc, "schema_version": 21}
+
+
+def _bridge_20_to_21(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v20_to_v21(doc)
+
+
+def migrate_any_role_baseline_v21_to_v22(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 21 -> 22 (deployment-card new-insights task,
+    2026-12-23): each `player_metrics.schema.json` `deployment_scope`
+    gained `special_teams_rank`/`shift_length_vs_group`/`impact` -- see
+    schema_version.py's own note on this bump. Doesn't touch
+    `career_baseline.schema.json` -- a career baseline has no
+    deployment concept at all. Pure bookkeeping, identical for both
+    roles, same situation every earlier pure-bookkeeping bump was in.
+    """
+    return {**doc, "schema_version": 22}
+
+
+def _bridge_21_to_22(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v21_to_v22(doc)
+
+
 # One entry per known, bridgeable (version N) -> (version N+1) step, each
 # independently tested -- see module docstring. Ordered oldest-first for
 # readability; `migrate_career_baseline_file` looks these up by key, not
@@ -403,6 +448,9 @@ BRIDGES: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     16: _bridge_16_to_17,
     17: _bridge_17_to_18,
     18: _bridge_18_to_19,
+    19: _bridge_19_to_20,
+    20: _bridge_20_to_21,
+    21: _bridge_21_to_22,
 }
 
 

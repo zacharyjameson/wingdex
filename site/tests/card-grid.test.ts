@@ -4,8 +4,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Phase D, D2: the home page is a responsive card grid (leaders, then
-// a second grid for the five form/streak lists), not one long
-// single-column list -- see styles/global.css's .card-grid.
+// a second grid for the streaks list), not one long single-column list
+// -- see styles/global.css's .card-grid. Home-page-as-three-sub-pages
+// task (2026-12-23): the former single home page's trending section
+// (with its not-available cards for PWHL's career-gated lists) moved to
+// /trending/ and /clutch/trending/ -- see card-grid checks there and in
+// not-available.test.ts.
 
 const SITE_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const distDir = path.join(SITE_ROOT, "dist");
@@ -23,11 +27,18 @@ describe("Home page — card-grid layout, both leagues", () => {
     expect(grids.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("the Clutch home page also uses card grids, even with its not-available cards mixed in", () => {
+  it("the Clutch Leaders page also uses card grids", () => {
     const html = read("clutch/index.html");
     if (!html) return;
     const grids = html.match(/class="card-grid"/g) ?? [];
     expect(grids.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("the Clutch Trending page uses a card grid, with its not-available cards mixed in", () => {
+    const html = read("clutch/trending/index.html");
+    if (!html) return;
+    const grids = html.match(/class="card-grid"/g) ?? [];
+    expect(grids.length).toBeGreaterThanOrEqual(1);
     expect(html).toContain('class="not-available card"');
   });
 });

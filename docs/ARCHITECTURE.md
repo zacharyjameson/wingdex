@@ -69,8 +69,18 @@ wingdex/
         validation/              # ajv wrapper + DataContractError (every failure fails the whole build)
         format/                  # pure text/tier helpers (trend/career/form/style/percentile/toi/last10Window/perGameStats) -- unit tested
       types/                     # TS types mirroring data/schema/*.schema.json
-      pages/                     # index.astro (home: team overview), players/index.astro, players/[id].astro
-      components/                # Layout, Footer, LeaderList, FormList, StatRow, StyleBars, FormChip
+      pages/                     # thin per-league route wrappers only (2026-12-23 split): index.astro/
+                                 #   lines/index.astro/trending/index.astro/players/index.astro/players/[id].astro
+                                 #   (NHL, un-prefixed) and the same five under clutch/ (PWHL). Each wrapper just
+                                 #   calls its shared page component with a `league` prop -- see components/pages/.
+                                 #   The home page (now "Leaders") no longer carries Lines/line-effectiveness/
+                                 #   trending content; those moved to their own routes/components, no analysis
+                                 #   on the leaders page still holds by design.
+      components/pages/          # LeadersPage/LinesPage/TrendingPage/PlayersIndexPage/PlayerPage.astro -- the
+                                 #   actual shared page content every pages/*.astro route wrapper renders
+      components/                # Layout, Footer, LeaderList, FormList, StatRow, StyleBars, FormChip, DeploymentSection,
+                                 #   DeploymentScopeBlock (the "Deeper look" compact stat grid, 2026-12-23), LinesCard,
+                                 #   LineEffectivenessCard
     scripts/check-external-refs.mjs  # the external-resource build-output scan (also a vitest-imported module)
     tests/                       # vitest: validation, team-summary, per-game pairing, last10 window, career/trend/form status text, the scan
 ```

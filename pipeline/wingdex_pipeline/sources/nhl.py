@@ -38,6 +38,7 @@ from wingdex_pipeline.league_config import position_group_for
 from wingdex_pipeline.metrics.deployment import is_likely_goalie_by_shift_pattern
 from wingdex_pipeline.metrics.shots import zone_for
 from wingdex_pipeline.models import (
+    BioFields,
     GamePlayerStatsDocument,
     GoalieGameStat,
     ShiftInterval,
@@ -231,6 +232,38 @@ class FetchedStatsRows:
     rows_truncated: bool
 
 
+@dataclass(frozen=True)
+class FetchedRoster:
+    """`/v1/roster/{team}/current` -- bio task (2026-12-23). Real shape,
+    confirmed live 2026-12-23 against DET's current roster:
+    `{forwards: [...], defensemen: [...], goalies: [...]}`, each entry
+    carrying `id`, `positionCode`, `sweaterNumber`, `shootsCatches`
+    ("L"/"R"), `heightInInches` (int), `weightInPounds` (int), plus
+    birth info and a headshot URL we never use (no-logo/no-headshot
+    rule). See docs/DATA-SOURCES.md 1.7/1.11.
+    """
+
+    data: dict[str, Any]
+    raw_bytes: bytes
+    source_endpoint: str
+
+
+@dataclass(frozen=True)
+class FetchedPlayerLanding:
+    """`/v1/player/{id}/landing` -- bio task (2026-12-23), used ONLY as a
+    per-player fallback for a tracked player no longer on the CURRENT
+    roster (traded/waived/retired since). Confirmed live 2026-12-23:
+    carries the same `heightInInches`/`weightInPounds`/`shootsCatches`
+    fields as the roster entry, plus a much larger set of other fields
+    (seasonTotals, careerTotals, badges, ...) this pipeline doesn't use
+    for anything else -- see docs/DATA-SOURCES.md 1.11.
+    """
+
+    data: dict[str, Any]
+    raw_bytes: bytes
+    source_endpoint: str
+
+
 def build_league_stats_page_url(report: str, season: str, start: int, limit: int = STATS_PAGE_SIZE) -> str:
     """Pure URL builder for one page of a league-wide (not
     playerId-filtered) stats/rest call -- factored out of
@@ -333,9 +366,7 @@ class NHLSource(Protocol):
     def get_boxscore(self, game_id: int) -> FetchedBoxscore: ...
     def get_play_by_play(self, game_id: int) -> FetchedPlayByPlay: ...
     def get_shift_chart(self, game_id: int) -> FetchedShiftChart: ...
-    def get_html_shift_report(
-        self, game_id: int, *, season: str, side: str
-    ) -> FetchedHtmlShiftReport: ...
+    def get_html_shift_report(self, game_id: int, *, season: str, side: str) -> FetchedHtmlShiftReport: ...
     def get_skater_summary_rows(self, season: str) -> list[dict[str, Any]]: ...
     def get_skater_realtime_rows(self, season: str) -> list[dict[str, Any]]: ...
     def get_goalie_summary_rows(self, season: str) -> list[dict[str, Any]]: ...
@@ -351,6 +382,8 @@ class NHLSource(Protocol):
     def get_skater_summary_sample(self, season: str) -> FetchedStatsRows: ...
     def get_skater_realtime_sample(self, season: str) -> FetchedStatsRows: ...
     def get_goalie_summary_sample(self, season: str) -> FetchedStatsRows: ...
+    def get_roster(self, team: str) -> FetchedRoster: ...
+    def get_player_landing(self, player_id: int) -> FetchedPlayerLanding: ...
 
 
 class NHLLiveSource:
@@ -377,9 +410,7 @@ class NHLLiveSource:
         data, raw_bytes = self._http.get_json_with_raw(url)
         return FetchedShiftChart(rows=data["data"], raw_bytes=raw_bytes, source_endpoint=url)
 
-    def get_html_shift_report(
-        self, game_id: int, *, season: str, side: str
-    ) -> FetchedHtmlShiftReport:
+    def get_html_shift_report(self, game_id: int, *, season: str, side: str) -> FetchedHtmlShiftReport:
         prefix = "TH" if side == "home" else "TV"
         url = f"{HTML_REPORTS_BASE}/{season}/{prefix}{game_id}.HTM"
         html, raw_bytes = self._http.get_text_with_raw(url)
@@ -478,6 +509,16 @@ class NHLLiveSource:
             rows=rows, raw_bytes=raw_bytes, source_endpoint=url, rows_truncated=total > len(rows)
         )
 
+    def get_roster(self, team: str) -> FetchedRoster:
+        url = f"{API_WEB_BASE}/roster/{team}/current"
+        data, raw_bytes = self._http.get_json_with_raw(url)
+        return FetchedRoster(data=data, raw_bytes=raw_bytes, source_endpoint=url)
+
+    def get_player_landing(self, player_id: int) -> FetchedPlayerLanding:
+        url = f"{API_WEB_BASE}/player/{player_id}/landing"
+        data, raw_bytes = self._http.get_json_with_raw(url)
+        return FetchedPlayerLanding(data=data, raw_bytes=raw_bytes, source_endpoint=url)
+
 
 class NHLFixtureSource:
     """Reads committed fixture files instead of the network. Used by tests
@@ -517,9 +558,7 @@ class NHLFixtureSource:
         source_endpoint = f"{SHIFTCHART_BASE}?cayenneExp=gameId={game_id}"
         return FetchedShiftChart(rows=data["data"], raw_bytes=raw_bytes, source_endpoint=source_endpoint)
 
-    def get_html_shift_report(
-        self, game_id: int, *, season: str, side: str
-    ) -> FetchedHtmlShiftReport:
+    def get_html_shift_report(self, game_id: int, *, season: str, side: str) -> FetchedHtmlShiftReport:
         prefix = "TH" if side == "home" else "TV"
         path = self._dir / f"shiftreport_{prefix}_{game_id}.html"
         raw_bytes = path.read_bytes()
@@ -575,6 +614,20 @@ class NHLFixtureSource:
             rows_truncated=data["total"] > len(data["data"]),
         )
 
+    def get_roster(self, team: str) -> FetchedRoster:
+        path = self._dir / f"roster_{team.lower()}.json"
+        raw_bytes = path.read_bytes()
+        data = json.loads(raw_bytes)
+        source_endpoint = f"{API_WEB_BASE}/roster/{team}/current"
+        return FetchedRoster(data=data, raw_bytes=raw_bytes, source_endpoint=source_endpoint)
+
+    def get_player_landing(self, player_id: int) -> FetchedPlayerLanding:
+        path = self._dir / f"landing_{player_id}.json"
+        raw_bytes = path.read_bytes()
+        data = json.loads(raw_bytes)
+        source_endpoint = f"{API_WEB_BASE}/player/{player_id}/landing"
+        return FetchedPlayerLanding(data=data, raw_bytes=raw_bytes, source_endpoint=source_endpoint)
+
     def _load(self, filename: str) -> Any:
         with (self._dir / filename).open("r", encoding="utf-8") as f:
             return json.load(f)
@@ -588,10 +641,31 @@ def list_finished_games(schedule: dict[str, Any], team: str) -> list[dict[str, A
     games = [
         g
         for g in schedule.get("games", [])
-        if g.get("gameState") == FINISHED_GAME_STATE
-        and g.get("gameType") == REGULAR_SEASON_GAME_TYPE
+        if g.get("gameState") == FINISHED_GAME_STATE and g.get("gameType") == REGULAR_SEASON_GAME_TYPE
     ]
     return sorted(games, key=lambda g: g["gameDate"])
+
+
+def _bio_fields_from_entry(entry: dict[str, Any]) -> BioFields:
+    return BioFields(
+        height_in=entry.get("heightInInches"),
+        weight_lb=entry.get("weightInPounds"),
+        shoots_catches=entry.get("shootsCatches"),
+    )
+
+
+def parse_roster_bio(fetched: FetchedRoster) -> dict[int, BioFields]:
+    """Every player_id -> BioFields found in a roster response, across
+    all three position groups (forwards/defensemen/goalies)."""
+    result: dict[int, BioFields] = {}
+    for group in ("forwards", "defensemen", "goalies"):
+        for entry in fetched.data.get(group, []):
+            result[entry["id"]] = _bio_fields_from_entry(entry)
+    return result
+
+
+def parse_landing_bio(fetched: FetchedPlayerLanding) -> BioFields:
+    return _bio_fields_from_entry(fetched.data)
 
 
 def parse_boxscore(
@@ -622,8 +696,7 @@ def parse_boxscore(
         home_away, opponent, side_key = "away", home_abbrev, "awayTeam"
     else:
         raise ValueError(
-            f"Team {team!r} did not play in game {raw.get('id')} "
-            f"({away_abbrev} @ {home_abbrev})"
+            f"Team {team!r} did not play in game {raw.get('id')} ({away_abbrev} @ {home_abbrev})"
         )
 
     player_stats = raw["playerByGameStats"][side_key]
@@ -672,9 +745,7 @@ def parse_boxscore(
     # 18 games' worth of shots this season showed up with 29 "games" once
     # every game his *backup* dressed for was counted too.
     goalies = [
-        parsed
-        for row in player_stats.get("goalies", [])
-        if (parsed := _parse_goalie_row(row)).toi_seconds
+        parsed for row in player_stats.get("goalies", []) if (parsed := _parse_goalie_row(row)).toi_seconds
     ]
 
     return GamePlayerStatsDocument(
@@ -846,9 +917,7 @@ def parse_play_by_play_shots(
 
         details = play.get("details", {})
         shooter_id = (
-            details.get("scoringPlayerId")
-            if type_desc_key == "goal"
-            else details.get("shootingPlayerId")
+            details.get("scoringPlayerId") if type_desc_key == "goal" else details.get("shootingPlayerId")
         )
         x, y = details.get("xCoord"), details.get("yCoord")
         if shooter_id is None or x is None or y is None:
@@ -1054,9 +1123,7 @@ def parse_html_shift_report(html_text: str) -> list[dict[str, Any]]:
             )
             i += 6
     if players_found == 0:
-        raise HtmlShiftReportParseError(
-            "No player shift tables found at all -- unexpected page shape"
-        )
+        raise HtmlShiftReportParseError("No player shift tables found at all -- unexpected page shape")
     return rows
 
 

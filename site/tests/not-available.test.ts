@@ -60,9 +60,11 @@ describe("PWHL player page — honest 'not available' states, never a silent gap
   });
 });
 
-describe("Clutch (PWHL) home page — not-available cards only for the career-gated sections", () => {
+// Home-page-as-three-sub-pages task (2026-12-23): these four lists moved
+// from the former single home page to /clutch/trending/.
+describe("Clutch (PWHL) Trending page — not-available cards only for the career-gated sections", () => {
   function clutchHomeHtml(): string | null {
-    const file = path.join(distDir, "clutch", "index.html");
+    const file = path.join(distDir, "clutch", "trending", "index.html");
     return fs.existsSync(file) ? fs.readFileSync(file, "utf-8") : null;
   }
 

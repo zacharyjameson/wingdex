@@ -140,8 +140,8 @@ def shrink_rate(
     effective_denominator = denominator_sum + k_denominator_units
     if effective_denominator <= 0:
         return None
-    prior_numerator_equivalent = (prior_rate / scale) * k_denominator_units if scale else (
-        prior_rate * k_denominator_units
+    prior_numerator_equivalent = (
+        (prior_rate / scale) * k_denominator_units if scale else (prior_rate * k_denominator_units)
     )
     return round((numerator_sum + prior_numerator_equivalent) / effective_denominator * scale, 3)
 

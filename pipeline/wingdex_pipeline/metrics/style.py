@@ -467,9 +467,7 @@ def build_skater_style(
         )
     )
     season_games_played = peer_row.get("games_played") or 0
-    season_toi_per_game = (
-        peer_row["toi_seconds"] / season_games_played if season_games_played > 0 else None
-    )
+    season_toi_per_game = peer_row["toi_seconds"] / season_games_played if season_games_played > 0 else None
     # toi_percentile is deliberately NEVER shrunk (see module docstring)
     # -- always the raw value against the established-only pool,
     # regardless of confidence tier.
@@ -510,9 +508,7 @@ def build_skater_style(
     )
     window_toi_seconds = sum(g.get("toi_seconds") or 0 for g in rolling_games)
     rolling_games_count = len(rolling_games)
-    last10_toi_per_game = (
-        window_toi_seconds / rolling_games_count if rolling_games_count > 0 else None
-    )
+    last10_toi_per_game = window_toi_seconds / rolling_games_count if rolling_games_count > 0 else None
     last10_toi_percentile = (
         percentile_rank(last10_toi_per_game, pools["toi_per_game"])
         if last10_toi_per_game is not None and pools.get("toi_per_game")

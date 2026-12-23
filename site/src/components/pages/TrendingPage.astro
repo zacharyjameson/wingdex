@@ -1,0 +1,117 @@
+---
+// Trending sub-page of the home-page-as-three-sub-pages split
+// (2026-12-23) -- /trending/, /clutch/trending/. Heating up / Cooling
+// off / Standout season vs. career / Down year vs. career -- every tag
+// drawn straight from each player's own already-computed headline_form,
+// collected here (see docs/METRICS.md "Home page: team overview" --
+// "no stat logic on the home page" applies here exactly as it always
+// did).
+import Layout from "../Layout.astro";
+import HomeSubNav from "../HomeSubNav.astro";
+import FormList from "../FormList.astro";
+import NotAvailableCard from "../NotAvailableCard.astro";
+import InfoIcon from "../InfoIcon.astro";
+import { loadTeamSummary } from "../../lib/data/loadTeamSummary.js";
+import { loadLabels } from "../../lib/data/loadLabels.js";
+import { leagueEntry } from "../../lib/data/loadLeagueCapabilities.js";
+import { positionLabel } from "../../lib/format/position.js";
+import { windowGamesScopeLabel } from "../../lib/format/windowLabel.js";
+import type { League } from "../../lib/paths.js";
+import type { FormListItem } from "../FormList.astro";
+import type { FormHighlightEntry } from "../../types/teamSummary.js";
+
+export interface Props {
+  league: League;
+}
+const { league } = Astro.props;
+
+const teamSummary = loadTeamSummary(league);
+const labels = loadLabels();
+const { capabilities } = leagueEntry(league);
+const last10ScopeLabel = windowGamesScopeLabel(league);
+
+function toFormItems(entries: FormHighlightEntry[]): FormListItem[] {
+  return entries.map((e) => {
+    const tagText = labels.form[e.scope][e.tag];
+    return {
+      playerId: e.player_id,
+      name: e.name,
+      position: positionLabel(e.position, labels),
+      scopeLabel: e.scope === "last10" ? last10ScopeLabel : "season",
+      tagLabel: tagText.label,
+      tone: e.tag === "on_fire" ? "hot" : "cold",
+    };
+  });
+}
+
+const heatingUpItems = toFormItems(teamSummary.form.heating_up);
+// cooling_off (last10/ice_cold) needs the rate-based percentile+trend
+// path (capabilities.rate_form -- now true for PWHL too, via gameshifts
+// per-game skater TOI). The two season-scope lists are season-vs-CAREER
+// comparisons specifically (capabilities.career -- still false for
+// PWHL: no career-history endpoint wired up yet) -- see metrics/form.py's
+// rate_form_supported/career_supported. heating_up stays a real list
+// either way: its streak-based path (metrics/streaks.py) works for every
+// league.
+const coolingOffItems = capabilities.rate_form ? toFormItems(teamSummary.form.cooling_off) : null;
+const standoutSeasonItems = capabilities.career ? toFormItems(teamSummary.form.standout_season) : null;
+const downYearItems = capabilities.career ? toFormItems(teamSummary.form.down_year) : null;
+// Two different reasons, two different messages (owner copy review):
+// cooling_off's gap is rate_form (no per-game ice time at all for this
+// league) -- unreachable for PWHL today since it has rate_form=true, but
+// kept honest for a hypothetical future league without it, rather than
+// naming "ice time" when PWHL in particular now has real ice-time data.
+// standout_season/down_year's gap is specifically career (no
+// career-history endpoint) -- named as such, not blamed on ice time.
+const RATE_FORM_NOT_AVAILABLE_TEXT =
+  "Not available for this league yet (no per-game ice-time data) -- see a player's own Style section for the full explanation.";
+const CAREER_NOT_AVAILABLE_TEXT =
+  "Career comparison not available (no prior seasons tracked for this league yet) -- see a player's own Career section for the full explanation.";
+---
+<Layout
+  title="Trending"
+  league={league}
+  subpage="trending"
+  lastUpdated={teamSummary.generated_at}
+  isSampleData={teamSummary.data_source === "fixtures"}
+  sampleDataText={labels.sample_data_banner.text}
+>
+  <HomeSubNav league={league} active="trending" />
+  <h1>Trending</h1>
+  <p class="teach">
+    Drawn straight from each player's own page -- the same "on fire" / "ice cold" / "hot season" / "cold
+    season" tags shown there, just collected here. See a player's own page for what triggers each tag.
+  </p>
+  <div class="card-grid">
+    <FormList league={league} title="Heating up" items={heatingUpItems} emptyText={labels.home.no_flags_text} />
+    {
+      coolingOffItems !== null ? (
+        <FormList league={league} title="Cooling off" items={coolingOffItems} emptyText={labels.home.no_flags_text} />
+      ) : (
+        <NotAvailableCard title="Cooling off" text={RATE_FORM_NOT_AVAILABLE_TEXT} />
+      )
+    }
+    {
+      standoutSeasonItems !== null ? (
+        <FormList league={league} title="Standout season vs. career" items={standoutSeasonItems} emptyText={labels.home.no_flags_text} />
+      ) : (
+        <NotAvailableCard title="Standout season vs. career" text={CAREER_NOT_AVAILABLE_TEXT} />
+      )
+    }
+    {
+      downYearItems !== null ? (
+        <FormList league={league} title="Down year vs. career" items={downYearItems} emptyText={labels.home.no_flags_text} />
+      ) : (
+        <NotAvailableCard title="Down year vs. career" text={CAREER_NOT_AVAILABLE_TEXT} />
+      )
+    }
+  </div>
+</Layout>
+
+<style>
+  .teach {
+    font-size: var(--font-size-sm);
+    color: var(--muted);
+    max-width: 42rem;
+  }
+</style>

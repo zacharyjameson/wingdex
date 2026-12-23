@@ -284,9 +284,7 @@ def candidate_forward_trios(
     rather than re-deriving pairwise overlap from scratch).
     """
     aggregated = aggregate_games(games, min_strength_segment_seconds=min_strength_segment_seconds)
-    forwards = sorted(
-        pid for pid in aggregated.own_seconds if position_group_by_player.get(pid) == "forward"
-    )
+    forwards = sorted(pid for pid in aggregated.own_seconds if position_group_by_player.get(pid) == "forward")
     connected: dict[int, set[int]] = {p: set() for p in forwards}
     for pair, seconds in aggregated.overlap_5v5.items():
         if seconds <= 0:
@@ -482,8 +480,7 @@ def build_trio_entry(
     )
 
     players = [
-        {"player_id": pid, **display_by_player.get(pid, {"name": None, "position": None})}
-        for pid in trio
+        {"player_id": pid, **display_by_player.get(pid, {"name": None, "position": None})} for pid in trio
     ]
 
     return {
@@ -569,9 +566,7 @@ def compute_line_effectiveness(
     # all), but is excluded from THIS feature's qualifying set, which
     # depends on shot<->shift attribution being trustworthy. Always
     # True for every NHL game (the field's own honest default).
-    reliable_ids = {
-        gid for gid in (shift_ids & shot_ids) if _line_attribution_reliable(league, team, gid)
-    }
+    reliable_ids = {gid for gid in (shift_ids & shot_ids) if _line_attribution_reliable(league, team, gid)}
     qualifying_ids = shift_ids & shot_ids & reliable_ids
     qualifying_docs = [d for d in game_docs if d["game_id"] in qualifying_ids]
 
@@ -591,7 +586,16 @@ def compute_line_effectiveness(
     if not qualifying_docs:
         return {**base_result, "status": STATUS_INSUFFICIENT_SHARED_ICE_TIME}
 
-    position_group_by_player, display_by_player = position_groups_and_display(game_docs)
+    # position_groups_and_display now returns a 3rd value (a per-game
+    # position map, lines.py's own Borgiel bug fix, 2026-12-23) that
+    # this feature doesn't use -- candidate_forward_trios below still
+    # filters by the single season-wide (majority-vote) label, a known,
+    # narrower version of the same potential mislabeling lines.py now
+    # avoids; not fixed here, out of scope for that task (which was
+    # scoped to the home page's Lines card, not Line Effectiveness).
+    position_group_by_player, display_by_player, _position_group_by_player_game = position_groups_and_display(
+        game_docs
+    )
 
     games = [
         _load_game_record(

@@ -388,8 +388,74 @@ raw play-by-play, zero live calls). Pure bookkeeping bridge again for
 `career_baseline.schema.json` (`migrations.py`'s
 `migrate_any_role_baseline_v18_to_v19`) -- carries none of these
 fields.
+
+v19 -> v20 (player-page rebalance task, 2026-12-23): `player_metrics.
+schema.json` gains a new required top-level `season_games` array --
+every game this player has played WITH THIS TEAM this season
+(own_games, unsliced; same game_entry row shape as the existing
+`last10_games`, which stays scoped to this league's own rolling-window
+size -- 10 for NHL, 3 for PWHL -- and is NOT superseded by this new
+field). The site's game log now shows the most recent 10 of
+`season_games` always, with the rest inside a native `<details>` "Show
+all N games" (no JS) instead of the old plain table that only ever
+showed the rolling window. Pure bookkeeping bridge again for
+`career_baseline.schema.json` (`migrations.py`'s
+`migrate_any_role_baseline_v19_to_v20`) -- carries neither `last10_games`
+nor `season_games`.
+
+v20 -> v21 (bio task, 2026-12-23): `player_metrics.schema.json` gains
+three new required top-level fields -- `height_in`/`weight_lb` (int or
+null) and `shoots_catches` ("L"/"R"/null) -- shown in the player-page
+hero strip. Sourced from a new, write-once `data/<league>/bio/
+<player_id>.json` file per player (metrics/bio.py; NOT itself part of
+the pipeline/site schema contract, same as game_player_stats -- never
+read by the site directly) via NHL's `roster/{team}/current` (bulk) +
+`player/{id}/landing` (per-player fallback, capped) or PWHL's per-player
+`view=player&category=profile` (capped) -- see docs/DATA-SOURCES.md
+1.11/2.16. All three fields are null for a player whose bio hasn't been
+fetched yet; this converges over several nightly runs by design, never
+instantly, given each real endpoint's own small per-run call cap. Pure
+bookkeeping bridge again for `career_baseline.schema.json`
+(`migrations.py`'s `migrate_any_role_baseline_v20_to_v21`) -- a career
+baseline carries no bio data of any kind.
+
+v21 -> v22 (deployment-card new-insights task, 2026-12-23): each
+`player_metrics.schema.json` `deployment_scope` (season/last_n) gains
+three new required fields. (1) `special_teams_rank` -- this player's
+own PP/PK ice time rank among his SAME position group's (forward/
+defense) teammates this scope, never cross-position (`metrics/
+lines.py`'s `_special_teams_rank`). (2) `shift_length_vs_group` -- his
+own average shift length against his group's own pooled (usage-
+weighted) average this scope, labelled longer/shorter/typical past a
+PROPOSED +-5-second threshold (`metrics/lines.py`'s
+`_shift_length_vs_group`, `SHIFT_LENGTH_LABEL_THRESHOLD_SECONDS`). Both
+computed purely from already-aggregated shift data (`AggregatedDeployment`),
+no new data dependency. (3) `impact` -- an `on_ice` (on-ice-vs-off-ice
+5v5 shot-attempt share) and a `with_without_top_linemate` (shift-
+together-vs-shift-apart 5v5 shot-attempt share against this scope's own
+`top_linemates_5v5[0]`) split, both shrunk toward this team's own 5v5
+baseline the same way a line_effectiveness trio already is (new
+`metrics/impact.py`, reusing `metrics/line_effectiveness.py`'s
+`GameRecord`/`TeamBaseline`/`compute_team_baseline`/
+`_line_attribution_reliable`/`_load_game_record` directly -- same
+qualifying-games cut, same shrinkage machinery, n=2 instead of n=3).
+Gated by the SAME `league_config.line_effectiveness_supported` flag
+that feature already uses (identical two data dependencies: shift +
+shot), not a new capability flag; `config/leagues.json` gains a small
+`on_ice_impact` block per league (`min_on_ice_toi_minutes`/
+`established_on_ice_toi_minutes`, PROPOSED, games_per_season-scaled)
+while the with/without split reuses `line_effectiveness`'s own
+`min_shared_toi_minutes`/`established_shared_toi_minutes`/
+`shrinkage_k_minutes`/`settling_exposure_fraction` outright (same "two
+players sharing ice" exposure unit as a trio, n=2 not n=3). Every
+status enum follows the established honest-status-enum convention: the
+SAME key set in every branch, nulled out where not applicable/
+insufficient, never a variable per-status shape. `team_summary.
+schema.json` and `career_baseline.schema.json` are both unaffected --
+pure bookkeeping bridge again for the latter (`migrations.py`'s
+`migrate_any_role_baseline_v21_to_v22`).
 """
 
 from __future__ import annotations
 
-CURRENT_SCHEMA_VERSION = 19
+CURRENT_SCHEMA_VERSION = 22

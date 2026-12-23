@@ -418,3 +418,20 @@ class GameShiftsDocument:
             "reconciliation_max_diff_seconds": self.reconciliation_max_diff_seconds,
             "shifts": [s.to_dict() for s in self.shifts],
         }
+
+
+@dataclass(frozen=True)
+class BioFields:
+    """Height/weight/handedness task (2026-12-23) -- shared by both
+    `sources/nhl.py` (roster/landing, one combined `shootsCatches`
+    field) and `sources/pwhl.py` (`profile`, separate `shoots`/`catches`
+    fields merged into this same one) so `metrics/bio.py` can handle
+    both leagues without caring which source produced a given value.
+    All three are independently nullable -- see each source module's
+    own parsing-function docstring for exactly when/why a field comes
+    back `None` for a real player.
+    """
+
+    height_in: int | None
+    weight_lb: int | None
+    shoots_catches: str | None

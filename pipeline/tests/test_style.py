@@ -105,15 +105,11 @@ class TestClassifyArchetypeOffensiveBlackHoleAndMinded:
         assert _classify(axes) != ARCHETYPE_OFFENSIVE_BLACK_HOLE
 
     def test_moderate_offense_without_black_hole_pattern_is_offensive_minded(self) -> None:
-        axes = StyleAxes(
-            offense=STYLE_MODERATE_PERCENTILE_THRESHOLD, shots=50, hits=20, blocks=20
-        )
+        axes = StyleAxes(offense=STYLE_MODERATE_PERCENTILE_THRESHOLD, shots=50, hits=20, blocks=20)
         assert _classify(axes) == ARCHETYPE_OFFENSIVE_MINDED
 
     def test_offense_just_below_moderate_threshold_is_not_offensive_minded(self) -> None:
-        axes = StyleAxes(
-            offense=STYLE_MODERATE_PERCENTILE_THRESHOLD - 1, shots=50, hits=20, blocks=20
-        )
+        axes = StyleAxes(offense=STYLE_MODERATE_PERCENTILE_THRESHOLD - 1, shots=50, hits=20, blocks=20)
         assert _classify(axes) != ARCHETYPE_OFFENSIVE_MINDED
 
 
@@ -395,9 +391,7 @@ class TestEarlyReadStyle:
             "hits_per_60": 40.0 * 60.0,
             "blocked_shots_per_60": 50.0 * 60.0,
         }
-        peer_row = _peer_row(
-            points_per_60=5.0, toi_seconds=1200, games_played=1
-        )  # one game played, tiny TOI
+        peer_row = _peer_row(points_per_60=5.0, toi_seconds=1200, games_played=1)  # one game played, tiny TOI
         style = _build_style(
             peer_row=peer_row,
             season_tier=TIER_EARLY_READ,

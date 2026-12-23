@@ -124,9 +124,7 @@ class CompletenessError(Exception):
     """
 
 
-def check_schedule_completeness(
-    expected_ids: set[int], *, league: str, team: str
-) -> None:
+def check_schedule_completeness(expected_ids: set[int], *, league: str, team: str) -> None:
     """Raise CompletenessError unless the on-disk games/ directory for
     `team` holds exactly one file per finished, regular-season game id
     in `expected_ids` -- no fewer (a missing game), no more (an orphaned

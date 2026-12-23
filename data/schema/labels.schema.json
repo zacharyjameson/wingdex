@@ -256,7 +256,8 @@
         "confidence_tier",
         "deployment",
         "line_effectiveness",
-        "tier_scaling"
+        "tier_scaling",
+        "on_ice_impact"
       ],
       "additionalProperties": false,
       "properties": {
@@ -315,6 +316,11 @@
           "type": "string",
           "minLength": 1,
           "description": "Added 2026-12-23 (tier-scaling task): the one short, Clutch-pages-only explanation that confidence tiers (early read/settling/established) are scaled to the PWHL's shorter season rather than reusing the NHL's absolute thresholds -- shown via an InfoIcon next to each Clutch page's own title, replacing any per-item 'the PWHL season is short' text that used to need repeating."
+        },
+        "on_ice_impact": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Added 2026-12-23 (deployment-card new-insights task): the first-encounter explanation of the on-ice-vs-off-ice and with/without-top-linemate 5v5 shot-attempt-share splits in the Deployment section's new compact stat grid -- what 'shot-attempt share' means (same Corsi-style concept line_effectiveness already explains, just for one player's own ice time instead of a forward trio) and that both sides are shrunk toward the team's own baseline the same way."
         }
       }
     },
@@ -460,16 +466,18 @@
         },
         "filters": {
           "type": "object",
-          "description": "CSS-only shot-filters task (2026-12-23): text for the Outcome/Strength radio fieldsets and the 'Show zone outlines' checkbox above a shot chart (ShotZoneSection.astro). A goalie page uses goal_against_label in place of goal_label, and never shows miss/block options at all (a block/miss never reaches a goalie).",
+          "description": "CSS-only shot-filters task (2026-12-23): text for the Outcome/Strength radio fieldsets and the 'Show zone outlines' checkbox above a shot chart (ShotZoneSection.astro). A goalie page uses goal_against_label in place of goal_label, and never shows miss/block/sog options at all (a block/miss never reaches a goalie, and every shot that does reach him is already, by definition, a shot on goal -- see player-page shot-chart-fixes task, 2026-12-23).",
           "required": [
             "outcome_legend",
             "strength_legend",
             "all_label",
+            "sog_label",
             "goal_label",
             "goal_against_label",
             "save_label",
             "miss_label",
             "block_label",
+            "block_caveat",
             "ev_label",
             "pp_label",
             "pk_label",
@@ -481,11 +489,21 @@
             "outcome_legend": { "type": "string", "minLength": 1 },
             "strength_legend": { "type": "string", "minLength": 1 },
             "all_label": { "type": "string", "minLength": 1 },
+            "sog_label": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Shot-chart-fixes task (2026-12-23): a skater-only combined outcome filter (goal + save dots -- every shot that reached the net), between All and Goals. Never shown for a goalie, whose shot_zones already only ever contains shots that reached him."
+            },
             "goal_label": { "type": "string", "minLength": 1 },
             "goal_against_label": { "type": "string", "minLength": 1 },
             "save_label": { "type": "string", "minLength": 1 },
             "miss_label": { "type": "string", "minLength": 1 },
             "block_label": { "type": "string", "minLength": 1 },
+            "block_caveat": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Shot-chart-fixes task (2026-12-23): clarifies that this filter/label counts shots this player TOOK that were blocked by an opponent, never a shot this player blocked on defense (a real, easy misread of the bare word 'Blocks') -- shown via an (i) InfoIcon next to the filter option."
+            },
             "ev_label": { "type": "string", "minLength": 1 },
             "pp_label": { "type": "string", "minLength": 1 },
             "pk_label": { "type": "string", "minLength": 1 },
@@ -586,7 +604,28 @@
         "pp_units_heading",
         "last_n_heading_template",
         "season_heading",
-        "stale_window_text"
+        "stale_window_text",
+        "flexible_positions_note",
+        "insights_heading",
+        "special_teams_rank_label",
+        "special_teams_rank_pp_template",
+        "special_teams_rank_pk_template",
+        "special_teams_rank_not_applicable_text",
+        "shift_length_label",
+        "shift_length_template",
+        "shift_length_longer_word",
+        "shift_length_shorter_word",
+        "shift_length_typical_word",
+        "shift_length_insufficient_text",
+        "on_ice_impact_label",
+        "on_ice_impact_template",
+        "on_ice_impact_insufficient_text",
+        "on_ice_impact_not_available_text",
+        "with_without_label_template",
+        "with_without_template",
+        "with_without_not_applicable_text",
+        "with_without_insufficient_text",
+        "with_without_not_available_text"
       ],
       "additionalProperties": false,
       "properties": {
@@ -676,6 +715,98 @@
         },
         "stale_window_text": {
           "type": "string"
+        },
+        "flexible_positions_note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Added 2026-12-23 (line display order/slot assignment task): shown next to a forward line or defense pair whose real position codes didn't cleanly resolve to one player per left/center/right slot (see site lib/format/lineSlots.ts) -- e.g. no center, two wingers on the same side, or (the real PWHL case this was built from) a defenseman whose ice time got clustered into a forward trio."
+        },
+        "insights_heading": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Added 2026-12-23 (deployment-card new-insights task): sub-heading for the compact stat grid of four new per-scope insights (special-teams rank, shift length vs. group, on-ice impact, with/without top linemate) shown below the existing TOI split in DeploymentScopeBlock.astro."
+        },
+        "special_teams_rank_label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "special_teams_rank_pp_template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Placeholders: {rank}, {group_size}."
+        },
+        "special_teams_rank_pk_template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Placeholders: {rank}, {group_size}."
+        },
+        "special_teams_rank_not_applicable_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shift_length_label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shift_length_template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Placeholders: {avg}, {comparison}, {group_avg}."
+        },
+        "shift_length_longer_word": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shift_length_shorter_word": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shift_length_typical_word": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shift_length_insufficient_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "on_ice_impact_label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "on_ice_impact_template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Placeholders: {on_pct}, {off_pct}."
+        },
+        "on_ice_impact_insufficient_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "on_ice_impact_not_available_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "with_without_label_template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Placeholder: {mate_name}."
+        },
+        "with_without_template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Placeholders: {with_pct}, {without_pct}."
+        },
+        "with_without_not_applicable_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "with_without_insufficient_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "with_without_not_available_text": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

@@ -295,9 +295,7 @@ class TestParsePlayByPlayShots:
         # The shooter attribution must still be the actual shooter, not
         # whoever's listed as the blocker.
         shots = self._shots()
-        teammate_blocked = next(
-            s for s in shots if s.outcome == "block" and s.shooter_id == 8481607
-        )
+        teammate_blocked = next(s for s in shots if s.outcome == "block" and s.shooter_id == 8481607)
         assert teammate_blocked.shooter_team == "DET"
         assert teammate_blocked.blocker_id == 8477429
 

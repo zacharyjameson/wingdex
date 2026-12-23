@@ -54,9 +54,7 @@ class TestParseBoxscore:
         return NHLFixtureSource(FIXTURE_DIR).get_boxscore(2026020521)
 
     def test_det_is_home_and_opponent_is_fla(self, fetched) -> None:
-        doc = parse_boxscore(
-            fetched, season="20262027", team="DET", fetched_at="2026-12-15T00:00:00+00:00"
-        )
+        doc = parse_boxscore(fetched, season="20262027", team="DET", fetched_at="2026-12-15T00:00:00+00:00")
         assert doc.home_away == "home"
         assert doc.team == "DET"
         assert doc.opponent == "FLA"
@@ -100,12 +98,8 @@ class TestParseBoxscore:
         assert dach.takeaways is not None
 
     def test_provenance_fields_are_populated(self, fetched) -> None:
-        doc = parse_boxscore(
-            fetched, season="20262027", team="DET", fetched_at="2026-12-15T00:00:00+00:00"
-        )
-        assert doc.source_endpoint == (
-            "https://api-web.nhle.com/v1/gamecenter/2026020521/boxscore"
-        )
+        doc = parse_boxscore(fetched, season="20262027", team="DET", fetched_at="2026-12-15T00:00:00+00:00")
+        assert doc.source_endpoint == ("https://api-web.nhle.com/v1/gamecenter/2026020521/boxscore")
         assert doc.fetched_at == "2026-12-15T00:00:00+00:00"
         assert re.fullmatch(r"[0-9a-f]{64}", doc.raw_response_hash)
 
@@ -137,9 +131,7 @@ class TestParseBoxscore:
         assert dach is not None
 
 
-def _minimal_boxscore(
-    *, det_goalie_rows: list[dict], det_forward_rows: list[dict] | None = None
-) -> dict:
+def _minimal_boxscore(*, det_goalie_rows: list[dict], det_forward_rows: list[dict] | None = None) -> dict:
     """The smallest raw boxscore shape parse_boxscore needs, with DET as
     the home team and a caller-supplied set of raw goalie (and,
     optionally, forward) rows."""
@@ -324,9 +316,7 @@ class TestNonParticipatingSkaterExcluded:
             "hits": 0,
             "toi": "00:00",
         }
-        raw = _minimal_boxscore(
-            det_goalie_rows=[], det_forward_rows=[scratched_row, self.PLAYING_ROW]
-        )
+        raw = _minimal_boxscore(det_goalie_rows=[], det_forward_rows=[scratched_row, self.PLAYING_ROW])
         doc = parse_boxscore(_fetched(raw), season="20262027", team="DET", fetched_at="now")
         assert [s.name for s in doc.skaters] == ["Playing Guy"]
 
@@ -342,9 +332,7 @@ class TestNonParticipatingSkaterExcluded:
             "hits": 0,
         }
         del scratched_row["toi"]
-        raw = _minimal_boxscore(
-            det_goalie_rows=[], det_forward_rows=[scratched_row, self.PLAYING_ROW]
-        )
+        raw = _minimal_boxscore(det_goalie_rows=[], det_forward_rows=[scratched_row, self.PLAYING_ROW])
         doc = parse_boxscore(_fetched(raw), season="20262027", team="DET", fetched_at="now")
         assert [s.name for s in doc.skaters] == ["Playing Guy"]
 
@@ -396,9 +384,7 @@ class TestNonParticipatingSkaterExcluded:
             "toi": "12:00",
             "shifts": 14,
         }
-        raw = _minimal_boxscore(
-            det_goalie_rows=[], det_forward_rows=[quiet_but_played_row, self.PLAYING_ROW]
-        )
+        raw = _minimal_boxscore(det_goalie_rows=[], det_forward_rows=[quiet_but_played_row, self.PLAYING_ROW])
         doc = parse_boxscore(_fetched(raw), season="20262027", team="DET", fetched_at="now")
         assert {s.name for s in doc.skaters} == {"Playing Guy", "Quiet Guy"}
         quiet = next(s for s in doc.skaters if s.name == "Quiet Guy")
@@ -437,9 +423,7 @@ class TestParseShiftChartRows:
         fetched = FetchedShiftChart(rows=raw["data"], raw_bytes=b"{}", source_endpoint="x")
         # 8476434 is Gibson, DET's goalie -- excluding it must remove all
         # of his rows and no one else's.
-        intervals = parse_shift_chart_rows(
-            fetched, tracked_team="DET", exclude_player_ids={8476434}
-        )
+        intervals = parse_shift_chart_rows(fetched, tracked_team="DET", exclude_player_ids={8476434})
         assert all(i.player_id != 8476434 for i in intervals)
         assert any(i.player_id == 8477429 for i in intervals)
 

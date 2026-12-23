@@ -210,4 +210,38 @@
 // site would need to account for (checked: `zoneLabel.ts` already
 // reads a zone's label generically from config, no hardcoded keys to
 // update).
-export const SUPPORTED_SCHEMA_VERSION = 19;
+//
+// Bumped to 20 (player-page rebalance task, 2026-12-23): mirrors
+// pipeline/wingdex_pipeline/schema_version.py's 19 -> 20 bump --
+// player_metrics.schema.json gains a required top-level `season_games`
+// array (types/player.ts's PlayerDoc.season_games, same GameEntry row
+// shape as the existing `last10_games`) -- the player's FULL season
+// game-by-game log, not just the rolling window. Last10GamesTable.astro
+// now reads this instead of last10_games, showing the most recent 10
+// games always and the rest inside a native <details> "Show all N
+// games" element (no JS). last10_games stays exactly as it was (still
+// scoped to the league's own rolling-window size) -- it's what the
+// Last 10 box-score comparison row at the top of the page still
+// measures against; this is a separate, additional field, not a
+// replacement.
+//
+// Bumped to 21 (bio task, 2026-12-23): mirrors pipeline/
+// wingdex_pipeline/schema_version.py's 20 -> 21 bump -- player_metrics.
+// schema.json gains three new required top-level fields, all nullable:
+// `height_in` (inches), `weight_lb` (pounds), `shoots_catches` ("L"/
+// "R"). Shown in the player-page hero strip (e.g. `6'0" - 185 lb -
+// Shoots L`), via lib/format/bio.ts -- any missing piece is omitted,
+// and the whole line is omitted if all three are null (a player whose
+// bio hasn't been fetched yet; see pipeline's metrics/bio.py for why
+// this converges over several nightly runs rather than all at once).
+// Bumped to 22 (deployment-card new-insights task, 2026-12-23): mirrors
+// pipeline/wingdex_pipeline/schema_version.py's 21 -> 22 bump -- each
+// DeploymentScope (season/last_n) gains three new required fields:
+// `special_teams_rank` (this player's own PP/PK ice-time rank among
+// his own position group), `shift_length_vs_group` (his average shift
+// length vs. his group's own pooled average, labelled longer/shorter/
+// typical), and `impact` (on-ice-vs-off-ice and with/without-his-top-
+// linemate 5v5 shot-attempt-share splits, shrunk toward the team's own
+// baseline the same way a line_effectiveness trio already is). See
+// types/player.ts's SpecialTeamsRank/ShiftLengthVsGroup/PlayerImpact.
+export const SUPPORTED_SCHEMA_VERSION = 22;

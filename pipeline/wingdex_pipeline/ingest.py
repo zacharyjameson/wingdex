@@ -121,9 +121,7 @@ def determine_season(schedule: dict) -> str:
     return str(schedule["currentSeason"])
 
 
-def ingest_team_games(
-    source: NHLSource, *, team: str, league: str = "nhl"
-) -> IngestResult:
+def ingest_team_games(source: NHLSource, *, team: str, league: str = "nhl") -> IngestResult:
     schedule = source.get_team_schedule_season(team)
     season = determine_season(schedule)
     finished_games = list_finished_games(schedule, team)
@@ -139,9 +137,7 @@ def ingest_team_games(
             continue
 
         fetched = source.get_boxscore(game_id)
-        document = parse_boxscore(
-            fetched, season=season, team=team, fetched_at=now_iso()
-        )
+        document = parse_boxscore(fetched, season=season, team=team, fetched_at=now_iso())
         document_dict = document.to_dict()
         validate_document(document_dict, "game_player_stats.schema.json")
 
@@ -330,9 +326,7 @@ def ingest_team_shifts(source: NHLSource, *, team: str, league: str = "nhl") -> 
         try:
             chart = source.get_shift_chart(game_id)
             if chart.rows:
-                intervals = parse_shift_chart_rows(
-                    chart, tracked_team=team, exclude_player_ids=exclude_ids
-                )
+                intervals = parse_shift_chart_rows(chart, tracked_team=team, exclude_player_ids=exclude_ids)
                 source_name = "shiftchart_api"
                 source_endpoint = chart.source_endpoint
                 raw_bytes = chart.raw_bytes
@@ -586,9 +580,7 @@ def enrich_pwhl_games_with_shifts(
                 "rather than guessing. This game will NOT be retried automatically "
                 "(see ingest.py's module docstring); delete its file to force a refetch.",
             )
-            merged = merge_shifts_into_game_document(
-                doc, None, source_endpoint=None, raw_response_hash=None
-            )
+            merged = merge_shifts_into_game_document(doc, None, source_endpoint=None, raw_response_hash=None)
             unavailable.append(game_id)
 
         validate_document(merged, "game_player_stats.schema.json")
@@ -630,9 +622,7 @@ def enrich_pwhl_games_with_shifts(
 SCORER_ON_ICE_RELIABILITY_THRESHOLD = 0.5
 
 
-def _scorer_on_ice(
-    shifts: list[ShiftInterval], *, player_id: int, period: int, elapsed_seconds: int
-) -> bool:
+def _scorer_on_ice(shifts: list[ShiftInterval], *, player_id: int, period: int, elapsed_seconds: int) -> bool:
     """Was `player_id` on the ice (per already-ingested shift intervals)
     at this exact (period, elapsed_seconds) moment? Inclusive of a
     shift's own `end_seconds` -- confirmed necessary against real data

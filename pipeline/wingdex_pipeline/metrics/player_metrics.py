@@ -62,8 +62,11 @@ from wingdex_pipeline.league_config import (
     career_supported,
     deployment_supported,
     early_read_config,
+    line_effectiveness_config,
+    line_effectiveness_supported,
     min_sample,
     min_strength_segment_seconds,
+    on_ice_impact_config,
     rate_form_supported,
     shot_zones_config,
     stat_definitions,
@@ -71,6 +74,7 @@ from wingdex_pipeline.league_config import (
     style_supported,
 )
 from wingdex_pipeline.league_config import window_games as league_window_games
+from wingdex_pipeline.metrics.bio import ensure_nhl_bio, ensure_pwhl_bio
 from wingdex_pipeline.metrics.career import (
     CareerResult,
     classify_career_direction,
@@ -90,6 +94,7 @@ from wingdex_pipeline.metrics.form import (
     classify_last10_form,
     classify_season_form,
 )
+from wingdex_pipeline.metrics.impact import compute_player_impact
 from wingdex_pipeline.metrics.lines import TeamLinesAndDeployment, compute_team_lines_and_deployment
 from wingdex_pipeline.metrics.rates import (
     GOALIE_PEER_RATE_SPECS,
@@ -129,7 +134,7 @@ from wingdex_pipeline.metrics.trend import (
     classify_direction,
     rolling_window_noise_estimate,
 )
-from wingdex_pipeline.models import ShotEvent
+from wingdex_pipeline.models import BioFields, ShotEvent
 from wingdex_pipeline.peers import now_iso
 from wingdex_pipeline.schema_validate import validate_document
 from wingdex_pipeline.schema_version import CURRENT_SCHEMA_VERSION
@@ -679,9 +684,7 @@ def _goalie_game_entry(row: dict[str, Any]) -> dict[str, Any]:
 def _min_sample_key_for(stat_defs: list[dict[str, Any]]) -> str:
     keys = {sd["min_sample_key"] for sd in stat_defs}
     if len(keys) != 1:
-        raise ValueError(
-            f"expected exactly one min_sample_key across these stat definitions, got {keys}"
-        )
+        raise ValueError(f"expected exactly one min_sample_key across these stat definitions, got {keys}")
     return keys.pop()
 
 
@@ -928,9 +931,7 @@ def _with_derived_peer_fields(peer_players: list[dict[str, Any]]) -> list[dict[s
         for stat_key, raw_field in PER_GAME_RAW_FIELD.items():
             raw_value = p.get(raw_field)
             row[stat_key] = (
-                round(raw_value / games_played, 3)
-                if games_played > 0 and raw_value is not None
-                else None
+                round(raw_value / games_played, 3) if games_played > 0 and raw_value is not None else None
             )
         augmented.append(row)
     return augmented
@@ -1271,8 +1272,52 @@ def _goalie_stat_entry(
     )
 
 
+def _attach_impact(scope: dict[str, Any] | None, *, league: str, team: str, player_id: int) -> None:
+    """Mutates one deployment scope dict in place, adding its `impact`
+    sub-block (deployment-card new-insights task, 2026-12-23) -- the
+    on-ice-vs-off-ice and with/without-top-linemate shot-attempt splits
+    from metrics/impact.py. A no-op when `scope` is None (no_shift_data_
+    for_player/not_applicable/not_available_for_league callers never
+    reach this) or when `league_config.line_effectiveness_supported` is
+    False for this league (same two data dependencies -- shift + shot --
+    that feature already gates on; no separate capability flag needed).
+    """
+    if scope is None:
+        return
+    if not line_effectiveness_supported(league):
+        scope["impact"] = {
+            "on_ice": {
+                "status": "not_available_for_league",
+                "games_used": None,
+                "confidence_tier": None,
+                "on_ice": None,
+                "off_ice": None,
+            },
+            "with_without_top_linemate": {
+                "status": "not_available_for_league",
+                "games_used": None,
+                "mate_player_id": None,
+                "confidence_tier": None,
+                "with_mate": None,
+                "without_mate": None,
+            },
+        }
+        return
+    top_mate_id = scope["top_linemates_5v5"][0]["player_id"] if scope["top_linemates_5v5"] else None
+    scope["impact"] = compute_player_impact(
+        league,
+        team,
+        player_id,
+        scope["game_ids_with_shift_data"],
+        top_mate_id=top_mate_id,
+        min_strength_segment_seconds=min_strength_segment_seconds(league),
+        impact_config=on_ice_impact_config(league),
+        line_effectiveness_config=line_effectiveness_config(league),
+    )
+
+
 def _deployment_field(
-    *, role: str, player_id: int, lines_result: TeamLinesAndDeployment | None
+    *, role: str, player_id: int, lines_result: TeamLinesAndDeployment | None, league: str, team: str
 ) -> dict[str, Any]:
     """One player's `deployment` field (linemates/role/TOI split from
     metrics/lines.py's shift-based aggregation), in the same honest-
@@ -1339,14 +1384,18 @@ def _deployment_field(
             "season": None,
             "last_n": None,
         }
+    season_scope = entry["season"]
+    last_n_scope = entry.get("last_n")
+    _attach_impact(season_scope, league=league, team=team, player_id=player_id)
+    _attach_impact(last_n_scope, league=league, team=team, player_id=player_id)
     return {
         "status": "ok",
         "games_with_shift_data": entry["games_with_shift_data"],
         "games_played": entry["games_played"],
         "through_date": entry["through_date"],
         "latest_game_date": entry.get("latest_game_date", latest_game_date),
-        "season": entry["season"],
-        "last_n": entry.get("last_n"),
+        "season": season_scope,
+        "last_n": last_n_scope,
     }
 
 
@@ -1371,6 +1420,8 @@ def build_player_document(
     game_docs_by_id: dict[int, dict[str, Any]] | None = None,
     all_team_shots: list[ShotEvent] | None = None,
     lines_result: TeamLinesAndDeployment | None = None,
+    bio: BioFields | None = None,
+    team: str = "DET",
 ) -> dict[str, Any]:
     # Loaded from the real, committed config/labels.json by default --
     # same convention as stat_definitions(league) reading the real
@@ -1409,6 +1460,12 @@ def build_player_document(
     # when he genuinely has none on file for his most recent game (the
     # feed itself didn't report one) or has no own_games at all.
     jersey_number = own_games[-1].get("sweater_number") if own_games else None
+
+    # Bio task (2026-12-23): tests/callers that don't care about bio
+    # (most of the existing suite) can omit it entirely -- an absent
+    # bio behaves exactly like "not fetched yet," the same honest null
+    # state a brand-new player genuinely has (see metrics/bio.py).
+    bio = bio if bio is not None else BioFields(height_in=None, weight_lb=None, shoots_catches=None)
 
     # Season-scope confidence tier (role-level: every stat a skater/
     # goalie has reuses the SAME one qualification metric -- see
@@ -1469,9 +1526,7 @@ def build_player_document(
         shot_zones = _skater_shot_zones(player_id, team_shots, shot_location_ok=shot_location_ok)
         shot_summary = _skater_shot_summary(player_id, team_shots, shot_events_ok=shot_events_ok)
     else:
-        goalie_insight_config = (
-            shot_zones_config(league)["goalie_insight"] if shot_location_ok else {}
-        )
+        goalie_insight_config = shot_zones_config(league)["goalie_insight"] if shot_location_ok else {}
         shot_zones = _goalie_shot_zones(
             player_id,
             team_shots,
@@ -1569,6 +1624,7 @@ def build_player_document(
         last10_totals = _skater_totals_block(rolling_games)
         season_totals_with_team = _skater_totals_block(own_games)
         last10_games = [_skater_game_entry(g) for g in rolling_games]
+        season_games = [_skater_game_entry(g) for g in own_games]
     else:
         streaks_result = not_applicable_streaks()
         last10_style_tier = "not_applicable"
@@ -1599,6 +1655,7 @@ def build_player_document(
         last10_totals = _goalie_totals_block(rolling_games)
         season_totals_with_team = _goalie_totals_block(own_games)
         last10_games = [_goalie_game_entry(g) for g in rolling_games]
+        season_games = [_goalie_game_entry(g) for g in own_games]
 
     min_sample_key = _min_sample_key_for(stat_defs)
 
@@ -1631,6 +1688,9 @@ def build_player_document(
         "player_id": player_id,
         "name": peer_row["name"],
         "jersey_number": jersey_number,
+        "height_in": bio.height_in,
+        "weight_lb": bio.weight_lb,
+        "shoots_catches": bio.shoots_catches,
         "team": peer_row["team"],
         "position": position,
         "position_group": position_group,
@@ -1655,6 +1715,14 @@ def build_player_document(
         "last10_totals": last10_totals,
         "season_totals_with_team": season_totals_with_team,
         "last10_games": last10_games,
+        # Full-season game-by-game log (player-page rebalance task,
+        # 2026-12-23) -- the site shows the most recent 10 of these
+        # always, the rest inside a native <details> "Show all N games"
+        # (no JS). Same _skater_game_entry/_goalie_game_entry row shape
+        # as last10_games, just unsliced (own_games, not
+        # own_games[-window_size:]) -- oldest first, same convention as
+        # last10_games.
+        "season_games": season_games,
         "data_source": data_source,
         "generated_at": generated_at,
         "stats": stats,
@@ -1663,7 +1731,9 @@ def build_player_document(
         "streaks": streaks_result.to_dict(),
         "shot_zones": shot_zones,
         "shot_summary": shot_summary,
-        "deployment": _deployment_field(role=role, player_id=player_id, lines_result=lines_result),
+        "deployment": _deployment_field(
+            role=role, player_id=player_id, lines_result=lines_result, league=league, team=team
+        ),
     }
 
 
@@ -1776,12 +1846,8 @@ def compute_and_write_player_metrics(
     goalie_min_key = _min_sample_key_for(goalie_stat_defs) if goalie_stat_defs else None
     skater_min_value = samples.get(skater_min_key) if skater_min_key else None
     goalie_min_value = samples.get(goalie_min_key) if goalie_min_key else None
-    skater_min_field = (
-        MIN_SAMPLE_KEY_TO_PEER_FIELD[skater_min_key] if skater_min_key else "toi_seconds"
-    )
-    goalie_min_field = (
-        MIN_SAMPLE_KEY_TO_PEER_FIELD[goalie_min_key] if goalie_min_key else "shots_against"
-    )
+    skater_min_field = MIN_SAMPLE_KEY_TO_PEER_FIELD[skater_min_key] if skater_min_key else "toi_seconds"
+    goalie_min_field = MIN_SAMPLE_KEY_TO_PEER_FIELD[goalie_min_key] if goalie_min_key else "shots_against"
     skater_early_floor = early_cfg["min_exposure"].get(skater_min_key) if skater_min_key else None
     goalie_early_floor = early_cfg["min_exposure"].get(goalie_min_key) if goalie_min_key else None
     early_min_games = early_cfg["min_games_played"]
@@ -1933,6 +1999,21 @@ def compute_and_write_player_metrics(
     else:
         career_docs = {}
         career_failed_ids = set()
+
+    # Bio task (2026-12-23): same non-blocking, write-once-and-reuse
+    # shape as career above, just never gated by a capability flag --
+    # every league gets bio, both already fetched by now for every
+    # player this pipeline has ever tracked (see metrics/bio.py's
+    # module docstring for why coverage converges over several runs
+    # rather than all at once for a brand-new player).
+    tracked_ids = list(skater_rows) + list(goalie_rows)
+    if league == "nhl":
+        bio_by_player_id = ensure_nhl_bio(
+            source, team=team, tracked_player_ids=tracked_ids, fetched_at=generated_at
+        )
+    else:
+        bio_by_player_id = ensure_pwhl_bio(source, tracked_player_ids=tracked_ids, fetched_at=generated_at)
+
     skater_count = 0
     goalie_count = 0
 
@@ -1965,6 +2046,8 @@ def compute_and_write_player_metrics(
             game_docs_by_id=game_docs_by_id,
             all_team_shots=all_team_shots,
             lines_result=lines_result,
+            bio=bio_by_player_id.get(player_id),
+            team=team,
         )
         validate_document(doc, "player_metrics.schema.json")
         _write_json(player_doc_path(league, player_id), doc)
@@ -1996,6 +2079,8 @@ def compute_and_write_player_metrics(
             labels_config=labels_config,
             all_team_shots=all_team_shots,
             lines_result=lines_result,
+            bio=bio_by_player_id.get(player_id),
+            team=team,
         )
         validate_document(doc, "player_metrics.schema.json")
         _write_json(player_doc_path(league, player_id), doc)

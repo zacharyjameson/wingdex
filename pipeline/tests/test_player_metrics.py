@@ -148,17 +148,11 @@ class TestCollectPlayerGameRows:
 class TestBuildPool:
     def test_filters_by_position_group_and_threshold(self) -> None:
         peers = [
-            _skater_peer_row(
-                player_id=1, position_group="forward", toi_seconds=9000, points_per_60=1.0
-            ),
+            _skater_peer_row(player_id=1, position_group="forward", toi_seconds=9000, points_per_60=1.0),
             # below threshold:
-            _skater_peer_row(
-                player_id=2, position_group="forward", toi_seconds=5000, points_per_60=9.0
-            ),
+            _skater_peer_row(player_id=2, position_group="forward", toi_seconds=5000, points_per_60=9.0),
             # wrong position group:
-            _skater_peer_row(
-                player_id=3, position_group="defense", toi_seconds=9000, points_per_60=5.0
-            ),
+            _skater_peer_row(player_id=3, position_group="defense", toi_seconds=9000, points_per_60=5.0),
         ]
         pool = build_pool(
             peers,
@@ -174,9 +168,7 @@ class TestBuildPool:
             _skater_peer_row(
                 player_id=1, position_group="forward", toi_seconds=9000, hits_blocks_per_60=None
             ),
-            _skater_peer_row(
-                player_id=2, position_group="forward", toi_seconds=9000, hits_blocks_per_60=4.0
-            ),
+            _skater_peer_row(player_id=2, position_group="forward", toi_seconds=9000, hits_blocks_per_60=4.0),
         ]
         pool = build_pool(
             peers,
@@ -356,9 +348,7 @@ class TestBuildPlayerDocumentSkater:
         # 15 games, each with a different point total -- only the LAST
         # 10 (by chronological order already enforced by the orchestration
         # layer) should feed the rolling calculation.
-        games = [
-            _game(1, i, f"2026-10-{i:02d}", points=1, toi_seconds=600) for i in range(1, 16)
-        ]
+        games = [_game(1, i, f"2026-10-{i:02d}", points=1, toi_seconds=600) for i in range(1, 16)]
         peer_row = _skater_peer_row(toi_seconds=20000)
         doc = build_player_document(
             league="nhl",
@@ -908,16 +898,52 @@ class TestLast10TotalsAndGames:
         # games -> avg 1000.0.
         own_games = [
             _game(
-                1, 1, "2026-11-01", goals=1, assists=0, points=1, shots_on_goal=2, hits=1,
-                blocked_shots=0, plus_minus=1, pim=0, toi_seconds=1000, opponent="TOR", home_away="home",
+                1,
+                1,
+                "2026-11-01",
+                goals=1,
+                assists=0,
+                points=1,
+                shots_on_goal=2,
+                hits=1,
+                blocked_shots=0,
+                plus_minus=1,
+                pim=0,
+                toi_seconds=1000,
+                opponent="TOR",
+                home_away="home",
             ),
             _game(
-                1, 2, "2026-11-03", goals=0, assists=1, points=1, shots_on_goal=3, hits=2,
-                blocked_shots=1, plus_minus=-1, pim=2, toi_seconds=1100, opponent="CHI", home_away="away",
+                1,
+                2,
+                "2026-11-03",
+                goals=0,
+                assists=1,
+                points=1,
+                shots_on_goal=3,
+                hits=2,
+                blocked_shots=1,
+                plus_minus=-1,
+                pim=2,
+                toi_seconds=1100,
+                opponent="CHI",
+                home_away="away",
             ),
             _game(
-                1, 3, "2026-11-05", goals=2, assists=1, points=3, shots_on_goal=4, hits=0,
-                blocked_shots=1, plus_minus=2, pim=0, toi_seconds=900, opponent="BOS", home_away="home",
+                1,
+                3,
+                "2026-11-05",
+                goals=2,
+                assists=1,
+                points=3,
+                shots_on_goal=4,
+                hits=0,
+                blocked_shots=1,
+                plus_minus=2,
+                pim=0,
+                toi_seconds=900,
+                opponent="BOS",
+                home_away="home",
             ),
         ]
         doc = build_player_document(
@@ -1023,12 +1049,28 @@ class TestLast10TotalsAndGames:
         # 3600+3500=7100 over 2 games -> avg 3550.0.
         own_games = [
             TestBuildPlayerDocumentGoalie()._goalie_game(
-                50, 1, "2026-12-01", shots_against=25, saves=23, goals_against=2,
-                save_pct=0.92, toi_seconds=3600, opponent="TOR", home_away="home",
+                50,
+                1,
+                "2026-12-01",
+                shots_against=25,
+                saves=23,
+                goals_against=2,
+                save_pct=0.92,
+                toi_seconds=3600,
+                opponent="TOR",
+                home_away="home",
             ),
             TestBuildPlayerDocumentGoalie()._goalie_game(
-                50, 2, "2026-12-03", shots_against=30, saves=28, goals_against=2,
-                save_pct=0.9333, toi_seconds=3500, opponent="CHI", home_away="away",
+                50,
+                2,
+                "2026-12-03",
+                shots_against=30,
+                saves=28,
+                goals_against=2,
+                save_pct=0.9333,
+                toi_seconds=3500,
+                opponent="CHI",
+                home_away="away",
             ),
         ]
 

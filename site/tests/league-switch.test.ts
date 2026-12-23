@@ -66,8 +66,56 @@ describe("League switch — present on every page, correct per-page state", () =
     expect(switchHtml).not.toMatch(new RegExp(`href="/clutch/players/${first.name}/`));
   });
 
+  // Home-page-as-three-sub-pages task (2026-12-23): switching league from
+  // /lines/ or /trending/ must land on that OTHER league's matching
+  // sub-page, not always back to its Leaders/home page -- see
+  // Header.astro's leagueHomeHref.
+  it("switching league from /lines/ goes to the other league's own Lines page", () => {
+    const html = readDist("lines/index.html");
+    if (!html) return;
+    const switchHtml = extractSwitch(html);
+    expect(switchHtml).toMatch(/<a class="league-option" href="\/lines\/" aria-current="page"[^>]*>Red Wings<\/a>/);
+    expect(switchHtml).toMatch(/<a class="league-option" href="\/clutch\/lines\/"[^>]*>Clutch<\/a>/);
+  });
+
+  it("switching league from /trending/ goes to the other league's own Trending page", () => {
+    const html = readDist("trending/index.html");
+    if (!html) return;
+    const switchHtml = extractSwitch(html);
+    expect(switchHtml).toMatch(
+      /<a class="league-option" href="\/trending\/" aria-current="page"[^>]*>Red Wings<\/a>/,
+    );
+    expect(switchHtml).toMatch(/<a class="league-option" href="\/clutch\/trending\/"[^>]*>Clutch<\/a>/);
+  });
+
+  it("switching league from /clutch/lines/ goes back to the Wings' own Lines page", () => {
+    const html = readDist("clutch/lines/index.html");
+    if (!html) return;
+    const switchHtml = extractSwitch(html);
+    expect(switchHtml).toMatch(/<a class="league-option" href="\/lines\/"[^>]*>Red Wings<\/a>/);
+    expect(switchHtml).toMatch(
+      /<a class="league-option" href="\/clutch\/lines\/" aria-current="page"[^>]*>Clutch<\/a>/,
+    );
+  });
+
+  it("switching league from the Leaders/home page still goes to the other league's Leaders/home page (no sub-page prop)", () => {
+    const html = readDist("index.html");
+    if (!html) return;
+    const switchHtml = extractSwitch(html);
+    expect(switchHtml).toMatch(/<a class="league-option" href="\/clutch\/"[^>]*>Clutch<\/a>/);
+  });
+
   it("is in the same place (inside the site header) on every route", () => {
-    for (const rel of ["index.html", "players/index.html", "clutch/index.html", "clutch/players/index.html"]) {
+    for (const rel of [
+      "index.html",
+      "lines/index.html",
+      "trending/index.html",
+      "players/index.html",
+      "clutch/index.html",
+      "clutch/lines/index.html",
+      "clutch/trending/index.html",
+      "clutch/players/index.html",
+    ]) {
       const html = readDist(rel);
       if (!html) continue;
       const headerMatch = html.match(/<header class="site-header"[\s\S]*?<\/header>/);

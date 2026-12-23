@@ -153,6 +153,11 @@ function peerGroupLabel(stat: StatEntry): string {
 <style>
   .stats-table {
     padding: var(--space-3) 0 var(--space-4);
+    /* Player-page rebalance task (2026-12-23): this table now sits
+       full width directly under the hero section (previously it was
+       first inside a two-column layout's own right-hand column, which
+       is why it never needed its own top spacing before). */
+    margin-top: var(--space-4);
   }
   .stats-table h2 {
     padding: 0 var(--space-4);
@@ -169,12 +174,12 @@ function peerGroupLabel(stat: StatEntry): string {
   .table-scroll {
     overflow-x: auto;
     background:
-      linear-gradient(to right, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 0 0,
-      linear-gradient(to left, var(--color-bg-card) 50%, rgba(0, 0, 0, 0)) 100% 0,
-      linear-gradient(to right, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 0 0,
-      linear-gradient(to left, var(--color-scroll-shadow), rgba(0, 0, 0, 0)) 100% 0;
+      linear-gradient(to right, var(--surface) 50%, rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--surface) 50%, rgba(0, 0, 0, 0)) 100% 0,
+      linear-gradient(to right, var(--scroll-shadow), rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--scroll-shadow), rgba(0, 0, 0, 0)) 100% 0;
     background-repeat: no-repeat;
-    background-color: var(--color-bg-card);
+    background-color: var(--surface);
     background-size: 1.5rem 100%, 1.5rem 100%, 0.75rem 100%, 0.75rem 100%;
     background-position: 0 0, 100% 0, 0 0, 100% 0;
     background-attachment: local, local, scroll, scroll;
@@ -186,14 +191,14 @@ function peerGroupLabel(stat: StatEntry): string {
   }
   th,
   td {
-    padding: var(--space-2);
+    padding: var(--space-3) var(--space-2);
     text-align: right;
     vertical-align: top;
-    border-top: 1px solid var(--color-border);
+    border-top: 1px solid var(--border);
   }
   thead th {
     border-top: none;
-    color: var(--color-text-muted);
+    color: var(--muted);
     font-weight: 600;
     font-size: var(--font-size-xs);
     text-transform: uppercase;
@@ -209,19 +214,19 @@ function peerGroupLabel(stat: StatEntry): string {
   th.col-stat {
     text-align: left;
     font-weight: 600;
-    /* Allowed to wrap (not nowrap) -- the longest labels ("Blocked
-       shots per game") would otherwise force this column wider than
-       it needs to be, which on the two-column desktop layout pushes
-       the whole table into scrolling even though there's room to
-       spare if the label just wraps to a second line. */
-    max-width: 11rem;
+    /* Widened from 11rem (player-page rebalance task, 2026-12-23) --
+       the stats table is now full-width on its own row (no longer
+       squeezed into a two-column layout's right-hand half), so there's
+       room to let most real stat labels sit on one line with their
+       (i) icon trailing inline instead of wrapping onto a 3rd line. */
+    max-width: 16rem;
     /* Pinned while the rest of the row scrolls horizontally -- six
        columns don't fit a 375px screen, and without this the stat
        name itself (the one thing you need in view to read any other
        column) would be the first thing to scroll out of sight. */
     position: sticky;
     left: 0;
-    background: var(--color-bg-card);
+    background: var(--surface);
     z-index: 1;
   }
   .num {
@@ -250,7 +255,7 @@ function peerGroupLabel(stat: StatEntry): string {
     width: 3.5rem;
     height: 0.5rem;
     border-radius: 999px;
-    background: var(--color-chip-bg);
+    background: var(--chip-bg);
     overflow: hidden;
     flex-shrink: 0;
   }
@@ -263,10 +268,10 @@ function peerGroupLabel(stat: StatEntry): string {
     font-variant-numeric: tabular-nums;
     min-width: 2.4rem;
     text-align: right;
-    color: var(--color-text-muted);
+    color: var(--muted);
   }
   .muted {
-    color: var(--color-text-muted);
+    color: var(--muted);
     font-style: italic;
     white-space: nowrap;
   }
@@ -275,7 +280,7 @@ function peerGroupLabel(stat: StatEntry): string {
     white-space: normal;
     min-width: 8rem;
     max-width: 12rem;
-    color: var(--color-text-muted);
+    color: var(--muted);
     font-size: var(--font-size-xs);
   }
 </style>

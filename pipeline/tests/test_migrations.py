@@ -380,21 +380,21 @@ class TestMigrateCareerBaselineFile:
         assert result is None
 
     def test_a_v11_doc_now_bridges_straight_to_current(self) -> None:
-        # CURRENT_SCHEMA_VERSION is 19 (real-rink-graphic + CSS-only
-        # shot-filters task); the 11 -> 12, 12 -> 13, 13 -> 14, 14 -> 15,
-        # 15 -> 16, 16 -> 17, 17 -> 18, and 18 -> 19 bridges are all pure
-        # bookkeeping (see migrations.py's
+        # CURRENT_SCHEMA_VERSION is 22 (deployment-card new-insights
+        # task); the 11 -> 12, 12 -> 13, 13 -> 14, 14 -> 15, 15 -> 16,
+        # 16 -> 17, 17 -> 18, 18 -> 19, 19 -> 20, 20 -> 21, and 21 -> 22
+        # bridges are all pure bookkeeping (see migrations.py's
         # migrate_any_role_baseline_v11_to_v12/_v12_to_v13/_v13_to_v14/
-        # _v14_to_v15/_v15_to_v16/_v16_to_v17/_v17_to_v18/_v18_to_v19),
-        # so a real v11 career file -- the normal case for every file
-        # written before any of the eight bumps -- lands at exactly
-        # CURRENT_SCHEMA_VERSION via eight chained bridges, not
-        # needs_refetch.
+        # _v14_to_v15/_v15_to_v16/_v16_to_v17/_v17_to_v18/_v18_to_v19/
+        # _v19_to_v20/_v20_to_v21/_v21_to_v22), so a real v11 career
+        # file -- the normal case for every file written before any of
+        # the eleven bumps -- lands at exactly CURRENT_SCHEMA_VERSION
+        # via eleven chained bridges, not needs_refetch.
         doc = _v4_skater_doc(schema_version=11)
         result, action = migrate_career_baseline_file(doc)
         assert action == "migrated"
         assert result is not None
-        assert result["schema_version"] == CURRENT_SCHEMA_VERSION == 19
+        assert result["schema_version"] == CURRENT_SCHEMA_VERSION == 22
 
     def test_migrating_up_to_v6_still_validates_against_the_v6_shape(self) -> None:
         # The bridges THEMSELVES (4->5->6) are still correct and still
@@ -410,9 +410,7 @@ class TestMigrateCareerBaselineFile:
 
 
 class TestMigrateCareerBaselinesOnDisk:
-    def test_v4_files_now_have_no_complete_bridge_and_need_refetch(
-        self, tmp_data_dir: Path
-    ) -> None:
+    def test_v4_files_now_have_no_complete_bridge_and_need_refetch(self, tmp_data_dir: Path) -> None:
         # Since schema_version 7 (2026-12-18, see migrations.py's module
         # docstring on why there's deliberately no 6->7 bridge), a v4
         # file's chain runs out at v6 and is left untouched, to be
@@ -458,9 +456,7 @@ class TestMigrateCareerBaselinesOnDisk:
         # run.
         assert second[0].action == "needs_refetch"
 
-    def test_a_v6_file_also_has_no_further_bridge_and_needs_refetch(
-        self, tmp_data_dir: Path
-    ) -> None:
+    def test_a_v6_file_also_has_no_further_bridge_and_needs_refetch(self, tmp_data_dir: Path) -> None:
         path = career_doc_path("nhl", "20262027", 8482078)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(_v5_doc()))  # bridges to v6, then stops
@@ -475,9 +471,7 @@ class TestMigrateCareerBaselinesOnDisk:
     def test_missing_directory_returns_empty_list(self, tmp_data_dir: Path) -> None:
         assert migrate_career_baselines_on_disk("nhl", "99999999") == []
 
-    def test_a_file_with_no_known_migration_path_is_left_untouched(
-        self, tmp_data_dir: Path
-    ) -> None:
+    def test_a_file_with_no_known_migration_path_is_left_untouched(self, tmp_data_dir: Path) -> None:
         path = career_doc_path("nhl", "20262027", 1)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(_v4_skater_doc(player_id=1, schema_version=1)))

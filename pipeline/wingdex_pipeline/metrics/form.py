@@ -139,9 +139,7 @@ class FormResult:
     basis: str | None = None
 
 
-def _percentile_vs_pool(
-    value: float | None, pool: list[float], *, higher_is_better: bool
-) -> float | None:
+def _percentile_vs_pool(value: float | None, pool: list[float], *, higher_is_better: bool) -> float | None:
     if value is None or not pool:
         return None
     raw = percentile_rank(value, pool)

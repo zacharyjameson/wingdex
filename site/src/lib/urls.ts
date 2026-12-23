@@ -28,3 +28,17 @@ export function playersIndexHref(league: League = "nhl"): string {
 export function homeHref(league: League = "nhl"): string {
   return `${import.meta.env.BASE_URL}${leaguePrefix(league)}`;
 }
+
+// Home-page-as-three-sub-pages task (2026-12-23): the former single home
+// page (leaders + lines + trending, all on one page) is now three real
+// routes under the same league prefix -- homeHref() stays the Leaders
+// page (so every existing link to "the home page" keeps working
+// unchanged), with linesHref/trendingHref as its siblings. See
+// components/HomeSubNav.astro for the tab strip that links all three.
+export function linesHref(league: League = "nhl"): string {
+  return `${import.meta.env.BASE_URL}${leaguePrefix(league)}lines/`;
+}
+
+export function trendingHref(league: League = "nhl"): string {
+  return `${import.meta.env.BASE_URL}${leaguePrefix(league)}trending/`;
+}

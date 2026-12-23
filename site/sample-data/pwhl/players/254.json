@@ -1,10 +1,13 @@
 {
-  "schema_version": 19,
+  "schema_version": 22,
   "league": "pwhl",
   "season": "11",
   "player_id": 254,
   "name": "Mia Biotti",
   "jersey_number": 4,
+  "height_in": null,
+  "weight_lb": null,
+  "shoots_catches": null,
   "team": "DET",
   "position": "LD",
   "position_group": "defense",
@@ -87,8 +90,29 @@
       "save_pct": null
     }
   ],
+  "season_games": [
+    {
+      "game_id": 373,
+      "game_date": "2026-12-12",
+      "opponent": "NY",
+      "home_away": "home",
+      "goals": 0,
+      "assists": 0,
+      "points": 0,
+      "shots": 0,
+      "hits": 0,
+      "blocked_shots": 1,
+      "plus_minus": 0,
+      "pim": 0,
+      "toi_seconds": 259,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    }
+  ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T14:39:40+00:00",
+  "generated_at": "2026-12-23T17:40:38+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -653,8 +677,39 @@
       "game_ids_with_shift_data": [
         373
       ],
+      "special_teams_rank": {
+        "status": "ok",
+        "pp_rank": 3,
+        "pp_group_size": 3,
+        "pk_rank": 1,
+        "pk_group_size": 1
+      },
+      "shift_length_vs_group": {
+        "status": "ok",
+        "avg_shift_seconds": 51.8,
+        "group_avg_shift_seconds": 67.7,
+        "diff_seconds": -15.9,
+        "label": "shorter"
+      },
       "since_date": "2026-12-12",
-      "through_date": "2026-12-12"
+      "through_date": "2026-12-12",
+      "impact": {
+        "on_ice": {
+          "status": "insufficient_data",
+          "games_used": 1,
+          "confidence_tier": null,
+          "on_ice": null,
+          "off_ice": null
+        },
+        "with_without_top_linemate": {
+          "status": "insufficient_data",
+          "games_used": 1,
+          "mate_player_id": 219,
+          "confidence_tier": null,
+          "with_mate": null,
+          "without_mate": null
+        }
+      }
     },
     "last_n": null
   }

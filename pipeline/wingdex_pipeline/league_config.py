@@ -40,10 +40,7 @@ def league_entry(league: str) -> dict[str, Any]:
     try:
         return config["leagues"][league]
     except KeyError as exc:
-        raise KeyError(
-            f"Unknown league {league!r}; known leagues: "
-            f"{sorted(config['leagues'])}"
-        ) from exc
+        raise KeyError(f"Unknown league {league!r}; known leagues: {sorted(config['leagues'])}") from exc
 
 
 def position_group_for(league: str, position_code: str) -> str:
@@ -193,6 +190,15 @@ def line_effectiveness_config(league: str) -> dict[str, Any]:
     against real data (see that key's own `_comment`).
     """
     return league_entry(league)["line_effectiveness"]
+
+
+def on_ice_impact_config(league: str) -> dict[str, Any]:
+    """This league's `on_ice_impact` block (`config/leagues.json`): the
+    floor/established bar for a single player's own 5v5 on-ice minutes
+    -- see `metrics/impact.py`. PROPOSED, not yet owner-locked against
+    real data (see that key's own `_comment`).
+    """
+    return league_entry(league)["on_ice_impact"]
 
 
 def min_strength_segment_seconds(league: str) -> int:

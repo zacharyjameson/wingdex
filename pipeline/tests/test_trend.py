@@ -248,9 +248,7 @@ class TestClassifyDirection:
         assert result.direction is None
 
     def test_no_noise_gives_no_data_status(self) -> None:
-        result = classify_direction(
-            100.0, 1.0, noise=None, category="production", rolling_games_count=10
-        )
+        result = classify_direction(100.0, 1.0, noise=None, category="production", rolling_games_count=10)
         assert result.status == "no_data"
         assert result.direction is None
 
@@ -283,9 +281,7 @@ class TestClassifyDirection:
         # Both conditions hold at once (short window AND no noise) --
         # the "not enough games yet" status should win, since that's the
         # more informative/actionable explanation for the site to show.
-        result = classify_direction(
-            None, None, noise=None, category="production", rolling_games_count=2
-        )
+        result = classify_direction(None, None, noise=None, category="production", rolling_games_count=2)
         assert result.status == "insufficient_games"
         assert result.direction_label == NOT_ENOUGH_GAMES_LABEL
 

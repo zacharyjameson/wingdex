@@ -183,6 +183,9 @@ def _player_doc(
         "player_id": player_id,
         "name": name,
         "jersey_number": jersey_number,
+        "height_in": None,
+        "weight_lb": None,
+        "shoots_catches": None,
         "team": team,
         "position": position,
         "position_group": position_group,
@@ -213,6 +216,7 @@ def _player_doc(
         "last10_totals": totals,
         "season_totals_with_team": totals,
         "last10_games": [],
+        "season_games": [],
         "data_source": "fixtures",
         "generated_at": "2026-12-01T00:00:00+00:00",
         "stats": resolved_stats,
@@ -223,9 +227,7 @@ def _player_doc(
             {
                 "stat_key": headline_stat["key"],
                 "stat_label": (
-                    "Scoring form"
-                    if headline_stat["key"] == "points_per_60"
-                    else "Save percentage form"
+                    "Scoring form" if headline_stat["key"] == "points_per_60" else "Save percentage form"
                 ),
                 "last10": headline_stat["form"]["last10"],
                 "season": headline_stat["form"]["season"],

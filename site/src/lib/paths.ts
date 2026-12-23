@@ -64,6 +64,14 @@ export function schemaDir(): string {
 // team code the same way for either league).
 export type League = "nhl" | "pwhl";
 
+// Home-page-as-three-sub-pages task (2026-12-23): which of the three real
+// routes under a league's home prefix the current page is -- "leaders" is
+// the league's bare home route (homeHref), so it's also the default for
+// any page/component that doesn't pass this explicitly (every existing
+// non-home page keeps compiling without threading it through). See
+// lib/urls.ts's linesHref/trendingHref and components/HomeSubNav.astro.
+export type HomeSubpage = "leaders" | "lines" | "trending";
+
 export function playersDir(league: League): string {
   return path.join(dataDir(), league, "players");
 }

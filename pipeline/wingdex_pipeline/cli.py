@@ -209,8 +209,7 @@ def run_pwhl(*, team: str, source_name: str, max_calls: int | None = None) -> in
         )
 
     print(
-        f"[wingdex-pipeline] ingesting shot events for finished PWHL {team} games "
-        "(1 extra call/new game)..."
+        f"[wingdex-pipeline] ingesting shot events for finished PWHL {team} games (1 extra call/new game)..."
     )
     shots_result = ingest_pwhl_team_shots(
         source,
@@ -437,9 +436,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    run_parser = subparsers.add_parser(
-        "run", help="fetch games + peers and compute per-player metrics"
-    )
+    run_parser = subparsers.add_parser("run", help="fetch games + peers and compute per-player metrics")
     run_parser.add_argument(
         "--source",
         choices=["fixtures", "live"],
@@ -504,9 +501,7 @@ def main(argv: list[str] | None = None) -> int:
         default="Daniil Tarasov",
         help="goalie's real full name, for the name-filtered career checks (default: Daniil Tarasov)",
     )
-    canary_parser.add_argument(
-        "--game-id", type=int, default=2026020521, help="a completed game id to probe"
-    )
+    canary_parser.add_argument("--game-id", type=int, default=2026020521, help="a completed game id to probe")
     canary_parser.add_argument(
         "--season", default="20262027", help="season id for the league-wide shape checks"
     )
@@ -583,9 +578,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.inspect_command == "player":
             return inspect_player(args.query, league=args.league, as_json=args.as_json)
         if args.inspect_command == "compare":
-            return inspect_compare(
-                args.query_a, args.query_b, league=args.league, as_json=args.as_json
-            )
+            return inspect_compare(args.query_a, args.query_b, league=args.league, as_json=args.as_json)
         parser.error(f"Unknown inspect subcommand {args.inspect_command!r}")  # pragma: no cover
 
     parser.error(f"Unknown command {args.command!r}")  # pragma: no cover

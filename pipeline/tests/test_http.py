@@ -86,9 +86,7 @@ class TestCircuitBreaker:
             session.get_json("https://example.test/flaky")
         assert calls == []
 
-    def test_successful_call_resets_consecutive_failure_count(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_successful_call_resets_consecutive_failure_count(self, monkeypatch: pytest.MonkeyPatch) -> None:
         session = _no_wait_session(max_retries=5, max_consecutive_failures=3)
         monkeypatch.setattr("time.sleep", lambda *_: None)
         responses = iter([FakeResponse(status_code=503), FakeResponse(json_data={"ok": True})])
@@ -202,9 +200,7 @@ class TestTimeoutsAndRawBytes:
 
 
 class TestPoliteMinimumInterval:
-    def test_waits_at_least_min_interval_between_calls(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_waits_at_least_min_interval_between_calls(self, monkeypatch: pytest.MonkeyPatch) -> None:
         session = RateLimitedSession(min_interval_seconds=5.0)
         fake_get = lambda *a, **k: FakeResponse(json_data={"ok": True})  # noqa: E731
         monkeypatch.setattr(session._session, "get", fake_get)

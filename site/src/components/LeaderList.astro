@@ -11,6 +11,11 @@ export interface LeaderListItem {
   playerId: number;
   name: string;
   position: string;
+  // Team-themes task (2026-12-23): which color group the position pill
+  // renders as (see lib/format/position.ts's positionPillGroup) --
+  // optional so an older caller that doesn't set it just gets the
+  // default neutral (forward-style) pill, never a crash.
+  posGroup?: "forward" | "defense" | "goalie";
   // Already has its unit baked in by the caller (e.g. "34 pts", ".905",
   // "19:52/gm") -- this component does no stat logic or formatting of
   // its own, matching the "no analysis on the home page" rule.
@@ -60,7 +65,7 @@ const { title, items, emptyText, league = "nhl" } = Astro.props;
                   separation -- a screen reader or copy-pasted text must
                   read "Lucas Raymond LW 34 pts", never "Lucas RaymondLW34". */}
               <span class="name">{item.name}</span>{" "}
-              <span class="pos-pill">{item.position}</span>{" "}
+              <span class="pos-pill" data-pos-group={item.posGroup}>{item.position}</span>{" "}
               <span class="value">
                 {item.displayValue}
                 {item.secondaryNote && <span class="secondary">{" "}{item.secondaryNote}</span>}
@@ -85,7 +90,7 @@ const { title, items, emptyText, league = "nhl" } = Astro.props;
     padding: 0;
   }
   .row {
-    border-top: 1px solid var(--color-border);
+    border-top: 1px solid var(--border);
   }
   .row:first-child {
     border-top: none;
@@ -97,14 +102,14 @@ const { title, items, emptyText, league = "nhl" } = Astro.props;
     gap: var(--space-2);
     padding: var(--space-2) 0;
     text-decoration: none;
-    color: var(--color-text);
+    color: var(--text);
     min-width: 0;
   }
   .row-link:hover .name {
-    color: var(--color-accent);
+    color: var(--link);
   }
   .rank {
-    color: var(--color-text-muted);
+    color: var(--muted);
     font-size: var(--font-size-sm);
     font-variant-numeric: tabular-nums;
   }
@@ -123,8 +128,8 @@ const { title, items, emptyText, league = "nhl" } = Astro.props;
     min-width: 2.25rem;
     padding: 0.1rem var(--space-2);
     border-radius: 999px;
-    background: var(--color-chip-bg);
-    color: var(--color-text-muted);
+    background: var(--chip-bg);
+    color: var(--muted);
     font-size: var(--font-size-xs);
     font-weight: 700;
     text-align: center;
@@ -138,10 +143,10 @@ const { title, items, emptyText, league = "nhl" } = Astro.props;
   .secondary {
     font-weight: 400;
     font-size: 0.8rem;
-    color: var(--color-text-muted);
+    color: var(--muted);
   }
   .empty {
-    color: var(--color-text-muted);
+    color: var(--muted);
     font-size: 0.9rem;
   }
 </style>

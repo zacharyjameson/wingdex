@@ -102,7 +102,9 @@ const linematesHeading =
           heading={t.season_heading}
           linematesHeading={linematesHeading}
           t={t}
+          labels={labels}
           linemateLabel={linemateLabel}
+          scopeKey="season"
         />
         {dep.last_n && (
           <Fragment>
@@ -114,7 +116,9 @@ const linematesHeading =
                 .replace("{through_date}", dep.last_n.through_date ?? "—")}
               linematesHeading={linematesHeading}
               t={t}
+              labels={labels}
               linemateLabel={linemateLabel}
+              scopeKey="last_n"
             />
             {staleWindowNote(dep.last_n.through_date) && (
               <p class="cut-note stale-note">{staleWindowNote(dep.last_n.through_date)}</p>
@@ -135,11 +139,11 @@ const linematesHeading =
   }
   .cut-note {
     font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
+    color: var(--muted);
     margin: 0 0 var(--space-3);
   }
   .muted {
-    color: var(--color-text-muted);
+    color: var(--muted);
     font-size: var(--font-size-sm);
   }
   /* "Last N games with shift data" can run well behind the team's
@@ -147,9 +151,9 @@ const linematesHeading =
      -- flagged with the same warning palette the sample-data banner
      uses, never silently left to look current. */
   .stale-note {
-    color: var(--color-warning-text);
-    background: var(--color-warning-bg);
-    border: 1px solid var(--color-warning-border);
+    color: var(--warning-text);
+    background: var(--warning-bg);
+    border: 1px solid var(--warning-border);
     border-radius: var(--radius-sm, 4px);
     padding: var(--space-2);
   }

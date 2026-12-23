@@ -67,6 +67,7 @@ class TestBuildSource:
         source = build_source("fixtures", max_calls=70)
         assert not hasattr(source, "_http")
 
+
 def test_defaults_to_fixtures_source_and_det_team(tmp_data_dir: Path) -> None:
     exit_code = main(["run"])
     assert exit_code == 0
@@ -157,9 +158,7 @@ class TestCanaryCommand:
         assert "every checked endpoint matches the expected shape" in out
 
     def test_unknown_player_id_fails_loudly_with_nonzero_exit(self, capsys) -> None:
-        exit_code = main(
-            ["canary", "--source", "fixtures", "--player-id", "999999999"]
-        )
+        exit_code = main(["canary", "--source", "fixtures", "--player-id", "999999999"])
         captured = capsys.readouterr()
         assert exit_code == 1
         # Only the career (playerId-filtered) checks use --player-id --
@@ -242,9 +241,7 @@ class TestInspectCommands:
         assert doc["name"] == "Kirby Dach"
         assert "stats" in doc
 
-    def test_player_not_found_prints_error_and_exits_nonzero(
-        self, tmp_data_dir: Path, capsys
-    ) -> None:
+    def test_player_not_found_prints_error_and_exits_nonzero(self, tmp_data_dir: Path, capsys) -> None:
         main(["run", "--source", "fixtures", "--team", "DET"])
         capsys.readouterr()
         exit_code = main(["inspect", "player", "Nobody Real"])
@@ -272,9 +269,7 @@ class TestInspectCommands:
 
 
 class TestMigrateCareerBaselinesCommand:
-    def test_reports_no_files_for_an_empty_season_directory(
-        self, tmp_data_dir: Path, capsys
-    ) -> None:
+    def test_reports_no_files_for_an_empty_season_directory(self, tmp_data_dir: Path, capsys) -> None:
         exit_code = main(["migrate-career-baselines", "--season", "99999999"])
         out = capsys.readouterr().out
         assert exit_code == 0

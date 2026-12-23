@@ -782,6 +782,54 @@ served entirely from the Phase 0 probe's cached raw responses in
 
 ---
 
+### 1.11 Bio task, 2026-12-23 — height, weight, handedness (confirmed live)
+
+**`GET https://api-web.nhle.com/v1/roster/{team}/current`** (no
+key/auth; same endpoint already used elsewhere for roster-level work)
+carries real bio fields directly on every roster entry, confirmed live
+(DET roster, captured 2026-12-15, cached at `.cache/det-roster.json`
+from an earlier, unrelated probe and reused here at zero additional
+call cost):
+
+```json
+{
+  "id": 8477429, "firstName": {"default": "Andrew"},
+  "lastName": {"default": "Copp"}, "sweaterNumber": 18,
+  "positionCode": "C", "shootsCatches": "L",
+  "heightInInches": 73, "weightInPounds": 200,
+  "heightInCentimeters": 185, "weightInKilograms": 91,
+  "birthDate": "1994-07-08", "birthCity": {"default": "Ann Arbor"},
+  "birthCountry": "USA", "birthStateProvince": {"default": "MI"}
+}
+```
+
+under each of the `forwards`/`defensemen`/`goalies` top-level arrays.
+One call resolves bio for every tracked player still on the team's
+current roster -- the normal case.
+
+**`GET https://api-web.nhle.com/v1/player/{id}/landing`** carries the
+exact same three field names (`heightInInches`/`weightInPounds`/
+`shootsCatches`) at the top level of its own, much larger response.
+Confirmed live 2026-12-23 against all 6 tracked DET players who'd left
+the current roster since being tracked (traded/waived) -- this is the
+per-player fallback `metrics/bio.py`'s `ensure_nhl_bio` uses for anyone
+the roster call didn't resolve, capped at a small number of calls per
+run (see that module's docstring for why).
+
+Both height/weight/handedness are treated as effectively permanent --
+unlike a career baseline, a bio file is never re-fetched once written,
+only re-derived if a future schema change requires rewriting its shape.
+
+**Calls used this probe: 7 of the session's 8 NHL budget** (1 live
+roster call, plus 6 live landing calls -- one per tracked player not
+found on the current roster). All 30 tracked NHL players resolved to
+real bio this round. (The test fixture `roster_det.json` was built
+from a separate, already-cached `.cache/det-roster.json` -- from an
+earlier, unrelated Dec 15 probe, not this one -- at zero additional
+call cost; see `pipeline/tests/fixtures/nhl/README.md`.)
+
+---
+
 ## 2. PWHL / HockeyTech (LeagueStat) feed
 
 Base URL: `https://lscluster.hockeytech.com/feed/index.php`. Two
@@ -1646,6 +1694,70 @@ section) — together, the unit-to-feet conversion and the retiling mean
 the one real PWHL goal that used to land in `neutral_other` (game 370,
 period 1) now lands in a proper named zone, and all 9 real PWHL goals
 across the 3 games on file land in named zones, none in a catch-all.
+
+---
+
+### 2.16 Bio task, 2026-12-23 — height, weight, handedness (confirmed live)
+
+Same `?feed=modulekit&view=player&player_id=<id>` base shape already
+confirmed live for career stats (2.11.3/2.11.4), with a different
+`category`. Two guesses at the category name failed before the real
+one was found, all three confirmed live 2026-12-23 against player_id
+196 (Cayla Barnes):
+
+- `category=bio` and `category=playercard` **both fail** -- the
+  response body is `"737: Statview category error."` followed by
+  non-JSON text (not wrapped the way a real error response from this
+  feed usually is), confirming neither category name exists on this
+  feed.
+- `category=profile` **succeeds**, real shape:
+
+```json
+{
+  "SiteKit": {
+    "Player": {
+      "first_name": "Cayla", "last_name": "Barnes",
+      "jersey_number": "3", "position": "RD",
+      "height": "5'2\"", "weight": "0",
+      "birthdate": "1999-01-07",
+      "shoots": "R", "catches": "",
+      "bio": "<p>... long HTML bio text ...</p>"
+    }
+  }
+}
+```
+
+Three real quirks, all confirmed from this one response and handled by
+`sources/pwhl.py`'s `parse_profile_bio`:
+
+- **`height` is a feet-inches STRING** (`"5'2\""`), not a pre-computed
+  inches integer the way NHL's `heightInInches` is -- parsed with a
+  small regex into total inches (62 here).
+- **`weight` of `"0"` is a sentinel for "not recorded," not a real
+  0lb weight.** Treated as `null`, never published as a nonsense
+  value.
+- **Handedness is split into two separate fields**, `shoots` (skaters)
+  and `catches` (goalies), where NHL uses one shared `shootsCatches`
+  for both roles -- confirmed exactly one of the two is ever non-empty
+  for a given real player (Barnes: `shoots: "R"`, `catches: ""`), so
+  `parse_profile_bio` picks whichever one is set.
+
+No roster-level bulk bio endpoint exists on this feed the way NHL's
+`roster/{team}/current` does -- confirmed by checking the already-cached
+bulk `statviewfeed&view=players` response (used for the league peer
+table) for any `height`/`weight`/`shoots` keys: zero matches. Every
+tracked PWHL player needs her own per-player `profile` call;
+`metrics/bio.py`'s `ensure_pwhl_bio` caps this at a small number of
+calls per run, same shape as NHL's landing fallback, just for every
+tracked player instead of a handful of off-roster ones -- see that
+module's docstring for why this converges over several nightly runs
+rather than all at once.
+
+**Calls used this probe: 3 of the session's 3 PWHL budget** (2 failed
+category guesses, 1 success) -- 0 remaining. Only one PWHL player
+(196, Cayla Barnes) has real bio on file this round; the other 20
+tracked players stay `null` until a future run's own capped fetch
+reaches them.
 
 ---
 

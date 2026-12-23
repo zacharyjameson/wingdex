@@ -28,9 +28,7 @@ class TestMergeSkaterPeers:
         realtime = _load("skater_realtime.json")["data"]
         peers = merge_skater_peers(summary, realtime, league="nhl")
         assert len(peers) == 5
-        assert {p.player_id for p in peers} == {
-            8481523, 8477429, 8482078, 8475279, 8481607
-        }
+        assert {p.player_id for p in peers} == {8481523, 8477429, 8482078, 8475279, 8481607}
 
     def test_toi_seconds_derived_from_per_game_times_games_played(self) -> None:
         dach = self._dach()

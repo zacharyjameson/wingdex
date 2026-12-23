@@ -1,0 +1,76 @@
+---
+// Home-page-as-three-sub-pages task (2026-12-23): a tab strip linking the
+// three real routes a league's home page is now split across (Leaders,
+// Lines, Trending) -- see lib/urls.ts's homeHref/linesHref/trendingHref
+// and docs/ARCHITECTURE.md's "Routes" section. Plain <a> elements (no
+// JS, same convention as Header.astro's league switch); the active tab
+// carries aria-current="page" the same way the league switch's active
+// option does.
+import { homeHref, linesHref, trendingHref } from "../lib/urls.js";
+import type { League, HomeSubpage } from "../lib/paths.js";
+
+export interface Props {
+  league: League;
+  active: HomeSubpage;
+}
+const { league, active } = Astro.props;
+
+const TABS: Array<{ key: HomeSubpage; label: string; href: string }> = [
+  { key: "leaders", label: "Leaders", href: homeHref(league) },
+  { key: "lines", label: "Lines", href: linesHref(league) },
+  { key: "trending", label: "Trending", href: trendingHref(league) },
+];
+---
+<nav class="home-subnav" aria-label="Team overview sections">
+  <ul>
+    {
+      TABS.map((tab) => (
+        <li>
+          <a href={tab.href} aria-current={tab.key === active ? "page" : undefined}>
+            {tab.label}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</nav>
+
+<style>
+  .home-subnav {
+    margin-bottom: var(--space-5);
+    border-bottom: 1px solid var(--border);
+  }
+  .home-subnav ul {
+    display: flex;
+    flex-wrap: wrap;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    gap: var(--space-2);
+  }
+  .home-subnav a {
+    display: inline-block;
+    padding: var(--space-2) var(--space-3);
+    margin-bottom: -1px;
+    border-bottom: 3px solid transparent;
+    color: var(--muted);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: var(--font-size-sm);
+  }
+  .home-subnav a:hover {
+    color: var(--text);
+  }
+  .home-subnav a[aria-current="page"] {
+    /* A highlight treatment (surface-2/accent-2), not the primary --accent
+       fill -- this is a persistent tab indicator sitting right under the
+       page title, not a button, so it uses the SECONDARY accent (see
+       global.css's team-themes block: "borders, badges ... highlights"). */
+    color: var(--text);
+    border-bottom-color: var(--accent-2);
+  }
+  .home-subnav a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+</style>

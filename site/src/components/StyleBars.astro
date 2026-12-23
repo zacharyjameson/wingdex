@@ -94,8 +94,8 @@ const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
   .style-block {
     margin: var(--space-3) 0 var(--space-4);
     padding: var(--space-4);
-    background: var(--color-bg-card);
-    border: 1px solid var(--color-border);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: var(--radius-md);
   }
   .style-label {
@@ -103,13 +103,13 @@ const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
   }
   .style-label .scope {
     font-weight: 400;
-    color: var(--color-text-muted);
+    color: var(--muted);
   }
   .provisional-note {
     margin: 0 0 var(--space-2);
     font-size: var(--font-size-xs);
     font-style: italic;
-    color: var(--color-text-muted);
+    color: var(--muted);
   }
   .axes {
     list-style: none;
@@ -125,24 +125,24 @@ const AXES: Array<{ key: keyof typeof style.axes; label: string }> = [
     font-size: var(--font-size-sm);
   }
   .bar-track {
-    background: var(--color-chip-bg);
+    background: var(--chip-bg);
     border-radius: 999px;
     height: 0.5rem;
     overflow: hidden;
   }
   .bar-fill {
-    background: var(--color-accent);
+    background: var(--accent);
     height: 100%;
     border-radius: 999px;
   }
   .axis-value {
     text-align: right;
-    color: var(--color-text-muted);
+    color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
   .rel-plusminus {
     font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
+    color: var(--muted);
   }
   @media (max-width: 30rem) {
     .axes li {

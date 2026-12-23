@@ -73,6 +73,7 @@ from wingdex_pipeline.http import RateLimitedSession
 from wingdex_pipeline.league_config import UnknownPositionCodeError, position_group_for
 from wingdex_pipeline.metrics.shots import zone_for
 from wingdex_pipeline.models import (
+    BioFields,
     GamePlayerStatsDocument,
     GoalieGameStat,
     ShiftInterval,
@@ -191,6 +192,10 @@ def build_goalie_season_url(season_id: str) -> str:
     )
 
 
+def build_player_profile_url(player_id: str) -> str:
+    return _build_url({"feed": "modulekit", "view": "player", "category": "profile", "player_id": player_id})
+
+
 def latest_regular_season(seasons: list[dict[str, Any]]) -> dict[str, Any]:
     """The current regular season row from `?feed=modulekit&view=seasons`
     -- the row with the highest `season_id` among those whose
@@ -267,6 +272,22 @@ class FetchedPlayByPlay:
 
 
 @dataclass(frozen=True)
+class FetchedPlayerProfile:
+    """`?feed=modulekit&view=player&category=profile&player_id=<id>` --
+    bio task (2026-12-23). `category=seasonstats` on this same
+    `view=player` feed was already confirmed live (docs/DATA-SOURCES.md
+    2.11.3) for career baselines; `category=bio` and `category=
+    playercard` both 404'd with a "Statview category error" body
+    (confirmed live 2026-12-23) -- `category=profile` is the one that
+    actually returns bio data. See docs/DATA-SOURCES.md 2.16 for the
+    full real shape observed (Cayla Barnes, player_id 196)."""
+
+    data: dict[str, Any]
+    raw_bytes: bytes
+    source_endpoint: str
+
+
+@dataclass(frozen=True)
 class SkaterShiftSummary:
     """One skater's shift totals for one game, from `parse_game_shifts`."""
 
@@ -297,6 +318,7 @@ class PWHLSource(Protocol):
     def get_play_by_play(self, game_id: int) -> FetchedPlayByPlay: ...
     def get_skater_season_rows(self, season_id: str) -> FetchedSeasonRows: ...
     def get_goalie_season_rows(self, season_id: str) -> FetchedSeasonRows: ...
+    def get_player_profile(self, player_id: str) -> FetchedPlayerProfile: ...
 
 
 def _flatten_statviewfeed_rows(payload: list[Any]) -> list[dict[str, Any]]:
@@ -370,6 +392,12 @@ class PWHLLiveSource:
         rows = _flatten_statviewfeed_rows(payload)
         return FetchedSeasonRows(rows=rows, raw_bytes=raw_bytes, source_endpoint=url)
 
+    def get_player_profile(self, player_id: str) -> FetchedPlayerProfile:
+        url = build_player_profile_url(player_id)
+        text, raw_bytes = self._http.get_text_with_raw(url)
+        data = strip_jsonp(text)
+        return FetchedPlayerProfile(data=data, raw_bytes=raw_bytes, source_endpoint=url)
+
 
 class PWHLFixtureSource:
     """Reads committed fixture files instead of the network. Used by
@@ -423,6 +451,14 @@ class PWHLFixtureSource:
     def get_goalie_season_rows(self, season_id: str) -> FetchedSeasonRows:
         return self._load_rows("goalies_season.json", build_goalie_season_url(season_id))
 
+    def get_player_profile(self, player_id: str) -> FetchedPlayerProfile:
+        path = self._dir / f"profile_{player_id}.json"
+        raw_bytes = path.read_bytes()
+        data = json.loads(raw_bytes)
+        return FetchedPlayerProfile(
+            data=data, raw_bytes=raw_bytes, source_endpoint=build_player_profile_url(player_id)
+        )
+
     def _load_rows(self, filename: str, source_endpoint: str) -> FetchedSeasonRows:
         path = self._dir / filename
         raw_bytes = path.read_bytes()
@@ -445,6 +481,58 @@ def _float_or_none(value: Any) -> float | None:
     if value is None or value == "":
         return None
     return float(value)
+
+
+_HEIGHT_FEET_INCHES_RE = re.compile(r"^(\d+)'\s*(\d+)\"?$")
+
+
+def _parse_height_to_inches(height: Any) -> int | None:
+    """`"5'2\""` (feet-inches, the real `profile` bio shape -- see
+    docs/DATA-SOURCES.md 2.16) -> 62. Never a pure-inches int the way
+    NHL's `heightInInches` already is -- this parses the string
+    ourselves rather than assuming a numeric field exists. `None` for
+    anything that doesn't match (missing, empty, or an unexpected
+    shape) -- a nullable bio field left unresolved is honest; a wrong
+    guess at parsing it would not be.
+    """
+    if not isinstance(height, str):
+        return None
+    match = _HEIGHT_FEET_INCHES_RE.match(height.strip())
+    if not match:
+        return None
+    feet, inches = int(match.group(1)), int(match.group(2))
+    return feet * 12 + inches
+
+
+def _parse_weight_lb(weight: Any) -> int | None:
+    """Confirmed live 2026-12-23 (Cayla Barnes, player_id 196): the
+    `profile` feed's own `weight` field is the literal string `"0"`
+    when a player's weight isn't on file -- a real sentinel for "not
+    recorded," not an actual 0lb weight, so it's treated as null here
+    rather than published as a nonsense number.
+    """
+    if weight in (None, "", "0", 0):
+        return None
+    try:
+        return int(weight)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_profile_bio(fetched: FetchedPlayerProfile) -> BioFields:
+    """`category=profile`'s `Player` object splits handedness into two
+    separate fields -- `shoots` (skaters) and `catches` (goalies) --
+    unlike NHL's one shared `shootsCatches`; exactly one of the two is
+    ever non-empty for a given player (confirmed live 2026-12-23), so
+    this picks whichever one is set."""
+    player = fetched.data.get("SiteKit", {}).get("Player") or {}
+    shoots = player.get("shoots") or None
+    catches = player.get("catches") or None
+    return BioFields(
+        height_in=_parse_height_to_inches(player.get("height")),
+        weight_lb=_parse_weight_lb(player.get("weight")),
+        shoots_catches=shoots or catches,
+    )
 
 
 def _parse_pwhl_skater_row(row: dict[str, Any]) -> SkaterGameStat:
@@ -619,9 +707,7 @@ def parse_game_shifts(fetched: FetchedGameShifts) -> dict[int, SkaterShiftSummar
         home = sections["home"]
         visitor = sections["visitor"]
     except (KeyError, TypeError) as exc:
-        raise ValueError(
-            f"Unexpected gameshifts envelope shape: {fetched.data!r}"
-        ) from exc
+        raise ValueError(f"Unexpected gameshifts envelope shape: {fetched.data!r}") from exc
 
     totals: dict[int, SkaterShiftSummary] = {}
     for side_name, side_players in (("home", home), ("visitor", visitor)):
@@ -1238,9 +1324,7 @@ def parse_play_by_play_shots(
                 )
                 zone = zone_for(x_norm, y_norm, zones_config)
 
-        tracked_state = (
-            state_lookup(period, row["elapsed_seconds"]) if state_lookup is not None else None
-        )
+        tracked_state = state_lookup(period, row["elapsed_seconds"]) if state_lookup is not None else None
         strength_state = _shooter_relative_strength_state(
             tracked_state, shooter_is_tracked_team=shooter_is_tracked
         )
@@ -1296,9 +1380,7 @@ def extract_goal_scorer_checks(fetched: FetchedPlayByPlay) -> list[GoalScorerChe
             scorer_id = int(ev["goal_player_id"])
         except (KeyError, TypeError, ValueError):
             continue
-        checks.append(
-            GoalScorerCheck(period=period, elapsed_seconds=elapsed_seconds, scorer_id=scorer_id)
-        )
+        checks.append(GoalScorerCheck(period=period, elapsed_seconds=elapsed_seconds, scorer_id=scorer_id))
     return checks
 
 

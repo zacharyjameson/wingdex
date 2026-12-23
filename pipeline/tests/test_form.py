@@ -28,9 +28,7 @@ _OK_DOWN_CAREER = CareerResult("ok", "down", "below his career norm")
 _OK_NO_CHANGE_CAREER = CareerResult("ok", "no_clear_change", "in line with his career norm")
 _NO_PRIOR_SEASONS_CAREER = CareerResult("no_prior_seasons", None, "no prior NHL seasons")
 _NOT_ENOUGH_CAREER_DATA = CareerResult("not_enough_career_data", None, "not enough career data yet")
-_CAREER_UNAVAILABLE = CareerResult(
-    "career_baseline_unavailable", None, "career data temporarily unavailable"
-)
+_CAREER_UNAVAILABLE = CareerResult("career_baseline_unavailable", None, "career data temporarily unavailable")
 _CAREER_INSUFFICIENT_POWER = CareerResult(
     "insufficient_power", None, "too few events to compare to his career", "season_thin"
 )
@@ -192,9 +190,7 @@ class TestClassifyLast10FormStreakBasis:
         assert result.basis == "streak"
 
     def test_streak_qualifies_overrides_insufficient_window_toi(self) -> None:
-        result = _last10(
-            window_toi_seconds=MIN_FORM_WINDOW_TOI_SECONDS - 1, streak_qualifies=True
-        )
+        result = _last10(window_toi_seconds=MIN_FORM_WINDOW_TOI_SECONDS - 1, streak_qualifies=True)
         assert result.status == "ok"
         assert result.tag == TAG_ON_FIRE
         assert result.basis == "streak"

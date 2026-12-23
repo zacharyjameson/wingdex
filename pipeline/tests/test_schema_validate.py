@@ -35,9 +35,7 @@ def test_valid_skater_peer_document_passes_validation() -> None:
     summary = _load("skater_summary.json")["data"]
     realtime = _load("skater_realtime.json")["data"]
     peers = merge_skater_peers(summary, realtime, league="nhl")
-    doc = build_skater_peer_document(
-        league="nhl", season="20262027", min_toi_seconds=9000, peers=peers
-    )
+    doc = build_skater_peer_document(league="nhl", season="20262027", min_toi_seconds=9000, peers=peers)
     validate_document(doc, "skater_season_peer.schema.json")  # should not raise
 
 

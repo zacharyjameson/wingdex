@@ -83,9 +83,7 @@ class _StubSource:
 
     def get_html_shift_report(self, game_id: int, *, season: str, side: str) -> FetchedHtmlShiftReport:
         html = self._html_reports[(game_id, side)]
-        return FetchedHtmlShiftReport(
-            html=html, raw_bytes=html.encode(), source_endpoint=f"html-{side}-url"
-        )
+        return FetchedHtmlShiftReport(html=html, raw_bytes=html.encode(), source_endpoint=f"html-{side}-url")
 
 
 def _html_player_block(jersey: int, last: str, first: str, *, shifts: list[tuple[int, str, str, str]]) -> str:
@@ -162,9 +160,7 @@ class TestIngestTeamShiftsViaHtmlFallback:
             goalies=[],
         )
         home_html = _html_player_block(8, "CHIAROT", "BEN", shifts=[(1, "0:00", "10:00", "10:00")])
-        visitor_html = _html_player_block(
-            99, "OPPONENT", "PLAYER", shifts=[(1, "0:00", "10:00", "10:00")]
-        )
+        visitor_html = _html_player_block(99, "OPPONENT", "PLAYER", shifts=[(1, "0:00", "10:00", "10:00")])
         source = _StubSource(
             chart_rows=[],
             html_reports={
@@ -228,9 +224,7 @@ class TestIngestTeamShiftsHttpErrors:
         assert result.unavailable_game_ids == [GAME_ID]
         assert not shifts_file_path("nhl", TEAM, GAME_ID).exists()
 
-    def test_connection_error_on_shift_chart_marks_unavailable_not_crash(
-        self, tmp_data_dir: Path
-    ) -> None:
+    def test_connection_error_on_shift_chart_marks_unavailable_not_crash(self, tmp_data_dir: Path) -> None:
         _write_game_doc(
             tmp_data_dir,
             skaters=[{"player_id": 1, "sweater_number": 8, "toi_seconds": 600}],

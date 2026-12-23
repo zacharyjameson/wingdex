@@ -233,9 +233,7 @@ def _save_pct_leaders(
     qualifying = [
         r
         for r in goalie_rows
-        if r["player_id"] in roster_ids
-        and r.get("save_pct") is not None
-        and r.get("games_played", 0) >= 1
+        if r["player_id"] in roster_ids and r.get("save_pct") is not None and r.get("games_played", 0) >= 1
     ]
     qualifying.sort(key=lambda r: r["save_pct"], reverse=True)
     return [
@@ -303,9 +301,7 @@ def _form_entries(player_docs: list[dict[str, Any]], *, scope: str, tag: str) ->
     ]
 
 
-def _streak_games_if_basis_includes_streak(
-    doc: dict[str, Any], *, scope: str, tag: str
-) -> int | None:
+def _streak_games_if_basis_includes_streak(doc: dict[str, Any], *, scope: str, tag: str) -> int | None:
     """Phase A, point streaks: the current point streak's length, ONLY
     for a last10/on_fire entry whose basis is 'streak' or 'both' (see
     metrics/form.py/streaks.py) -- None for every other scope/tag
@@ -342,9 +338,7 @@ def _active_point_streaks(
         if doc.get("streaks", {}).get("status") == "ok"
         and doc["streaks"]["current_point_streak"]["games"] >= show_streak_min_games
     ]
-    qualifying.sort(
-        key=lambda doc: (-doc["streaks"]["current_point_streak"]["games"], doc["name"])
-    )
+    qualifying.sort(key=lambda doc: (-doc["streaks"]["current_point_streak"]["games"], doc["name"]))
     return [
         {
             "player_id": doc["player_id"],
@@ -487,22 +481,17 @@ def build_team_summary_document(
         "ice_time": _ice_time_leaders(
             skater_rows, roster_ids=roster_ids, min_games=min_games_played_for_leaders
         ),
-        "hits": _hits_leaders(
-            skater_rows, roster_ids=roster_ids, min_games=min_games_played_for_leaders
-        ),
+        "hits": _hits_leaders(skater_rows, roster_ids=roster_ids, min_games=min_games_played_for_leaders),
         "save_pct": _save_pct_leaders(
             goalie_rows, roster_ids=roster_ids, confidence_tier_by_player_id=confidence_tier_by_player_id
         ),
     }
 
     form = {
-        list_key: _form_entries(player_docs, scope=scope, tag=tag)
-        for list_key, scope, tag in FORM_LIST_SPECS
+        list_key: _form_entries(player_docs, scope=scope, tag=tag) for list_key, scope, tag in FORM_LIST_SPECS
     }
 
-    active_point_streaks = _active_point_streaks(
-        player_docs, show_streak_min_games=show_streak_min_games
-    )
+    active_point_streaks = _active_point_streaks(player_docs, show_streak_min_games=show_streak_min_games)
 
     return {
         "schema_version": CURRENT_SCHEMA_VERSION,

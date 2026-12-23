@@ -6,6 +6,7 @@
 // (linemates/lines, 2026-12-22).
 import type { LinesScope, LinePlayerEntry } from "../types/teamSummary.js";
 import type { DeploymentLabels } from "../types/labels.js";
+import { orderForwardLine, orderDefensePair } from "../lib/format/lineSlots.js";
 
 export interface Props {
   title: string;
@@ -26,11 +27,26 @@ function unitLabel(unit: LinePlayerEntry[]): string {
       <Fragment>
         <p class="lines-heading">{t.forward_lines_heading}</p>
         <ol class="lines-list">
-          {scope.forward_lines.map((line, i) => (
-            <li>
-              <span class="line-tag">L{i + 1}</span> {unitLabel(line)}
-            </li>
-          ))}
+          {scope.forward_lines.map((line, i) => {
+            const { players, flexible } = orderForwardLine(line);
+            return (
+              <li>
+                <span class="line-tag">L{i + 1}</span>
+                {players.map((p, j) => (
+                  <Fragment>
+                    {j > 0 && <span class="sep" aria-hidden="true">{" \u2013 "}</span>}
+                    <span class="player-name">{p.name ?? `Player ${p.player_id}`}</span>
+                    {p.position && (
+                      <span class="pos-pill" data-pos-group="forward">
+                        {p.position}
+                      </span>
+                    )}
+                  </Fragment>
+                ))}
+                {flexible && <span class="flexible-note">{t.flexible_positions_note}</span>}
+              </li>
+            );
+          })}
         </ol>
       </Fragment>
     )
@@ -41,11 +57,26 @@ function unitLabel(unit: LinePlayerEntry[]): string {
       <Fragment>
         <p class="lines-heading">{t.defense_pairs_heading}</p>
         <ol class="lines-list">
-          {scope.defense_pairs.map((pair, i) => (
-            <li>
-              <span class="line-tag">D{i + 1}</span> {unitLabel(pair)}
-            </li>
-          ))}
+          {scope.defense_pairs.map((pair, i) => {
+            const { players, flexible } = orderDefensePair(pair);
+            return (
+              <li>
+                <span class="line-tag">D{i + 1}</span>
+                {players.map((p, j) => (
+                  <Fragment>
+                    {j > 0 && <span class="sep" aria-hidden="true">{" \u2013 "}</span>}
+                    <span class="player-name">{p.name ?? `Player ${p.player_id}`}</span>
+                    {p.position && (
+                      <span class="pos-pill" data-pos-group="defense">
+                        {p.position}
+                      </span>
+                    )}
+                  </Fragment>
+                ))}
+                {flexible && <span class="flexible-note">{t.flexible_positions_note}</span>}
+              </li>
+            );
+          })}
         </ol>
       </Fragment>
     )
@@ -82,7 +113,7 @@ function unitLabel(unit: LinePlayerEntry[]): string {
     font-size: var(--font-size-xs);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--color-text-muted);
+    color: var(--muted);
     margin: var(--space-3) 0 var(--space-1);
   }
   .lines-heading:first-of-type {
@@ -96,7 +127,7 @@ function unitLabel(unit: LinePlayerEntry[]): string {
   }
   .lines-list li {
     padding: var(--space-1) 0;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--border);
   }
   .lines-list li:last-child {
     border-bottom: none;
@@ -105,10 +136,38 @@ function unitLabel(unit: LinePlayerEntry[]): string {
     display: inline-block;
     min-width: 1.75rem;
     font-weight: 700;
-    color: var(--color-text-muted);
+    color: var(--muted);
+  }
+  .player-name {
+    font-weight: 500;
+  }
+  .sep {
+    color: var(--muted);
+  }
+  /* A smaller, inline variant of the shared .pos-pill[data-pos-group]
+     rule (global.css) -- same color semantics (forward = neutral,
+     defense = --accent-2), just sized to sit inline in a dense list
+     row instead of a table cell. */
+  .pos-pill {
+    display: inline-block;
+    margin-left: 0.25em;
+    padding: 0 0.35em;
+    border-radius: 999px;
+    background: var(--chip-bg);
+    color: var(--muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    vertical-align: middle;
+  }
+  .flexible-note {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: var(--font-size-xs);
+    color: var(--muted);
+    font-style: italic;
   }
   .muted {
-    color: var(--color-text-muted);
+    color: var(--muted);
     font-size: var(--font-size-sm);
   }
 </style>

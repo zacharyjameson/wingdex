@@ -129,9 +129,7 @@ def format_list_table(players: list[dict[str, Any]]) -> str:
     rows = []
     for p in players:
         sample = "ok" if p["meets_min_sample"] else "limited"
-        rows.append(
-            [p["name"], p["position"], p["team"], str(p["games_played_with_team"]), sample]
-        )
+        rows.append([p["name"], p["position"], p["team"], str(p["games_played_with_team"]), sample])
     return _render_table(headers, rows)
 
 

@@ -1,0 +1,157 @@
+---
+// Leaders sub-page of the home-page-as-three-sub-pages split (2026-12-23)
+// -- the league's bare home route (/, /clutch/). Season leaderboards
+// (points/goals/assists/ice time/hits/save %) plus active point streaks,
+// read straight from data/<league>/<team>/team_summary.json -- no stat
+// logic happens here, same "no analysis on the home page" rule the
+// former single HomePage.astro always followed (see docs/METRICS.md
+// "Home page: team overview"). Lines/line-effectiveness live on
+// LinesPage.astro; the four form-highlight lists live on
+// TrendingPage.astro.
+import Layout from "../Layout.astro";
+import HomeSubNav from "../HomeSubNav.astro";
+import LeaderList from "../LeaderList.astro";
+import InfoIcon from "../InfoIcon.astro";
+import { loadTeamSummary } from "../../lib/data/loadTeamSummary.js";
+import { loadLabels } from "../../lib/data/loadLabels.js";
+import { leagueEntry } from "../../lib/data/loadLeagueCapabilities.js";
+import { formatToiPerGame, formatSavePct } from "../../lib/format/toi.js";
+import { confidenceBadgeText } from "../../lib/format/confidenceTier.js";
+import { positionLabel, positionPillGroup } from "../../lib/format/position.js";
+import { activePointStreakDisplayValue, activePointStreakSecondaryNote } from "../../lib/format/streaks.js";
+import { countWithUnit } from "../../lib/format/pluralize.js";
+import type { League } from "../../lib/paths.js";
+import type { LeaderListItem } from "../LeaderList.astro";
+
+export interface Props {
+  league: League;
+}
+const { league } = Astro.props;
+
+const teamSummary = loadTeamSummary(league);
+const labels = loadLabels();
+const { position_groups: positionGroups } = leagueEntry(league);
+
+const minGP = teamSummary.min_games_played_for_leaders;
+const gpFloorSuffix = minGP !== null ? ` (min ${minGP} GP)` : "";
+function titleWithFloor(title: string): string {
+  return `${title}${gpFloorSuffix}`;
+}
+
+function toLeaderItems(
+  entries: { player_id: number; name: string; position: string; value: number; games_played: number }[],
+  formatValue: (value: number) => string,
+): LeaderListItem[] {
+  return entries.map((e) => ({
+    playerId: e.player_id,
+    name: e.name,
+    position: positionLabel(e.position, labels),
+    posGroup: positionPillGroup(e.position, positionGroups),
+    displayValue: formatValue(e.value),
+  }));
+}
+
+const pointsItems = toLeaderItems(teamSummary.leaders.points, (v) => countWithUnit(v, "pt", "pts"));
+const goalsItems = toLeaderItems(teamSummary.leaders.goals, (v) => `${v} G`);
+const assistsItems = toLeaderItems(teamSummary.leaders.assists, (v) => `${v} A`);
+const iceTimeItems = toLeaderItems(teamSummary.leaders.ice_time, (v) => `${formatToiPerGame(v)}/gm`);
+const hitsItems: LeaderListItem[] = teamSummary.leaders.hits.map((e) => ({
+  playerId: e.player_id,
+  name: e.name,
+  position: positionLabel(e.position, labels),
+  posGroup: positionPillGroup(e.position, positionGroups),
+  displayValue: countWithUnit(e.value, "hit", "hits"),
+  secondaryNote: e.per_game !== null ? `${e.per_game}/gm` : null,
+}));
+// No games-played or shots-against floor as of schema v13 (early-read
+// task) -- every goalie who has appeared shows, with his own confidence
+// badge standing in for the floor this title used to name.
+const savePctTitle = "Save percentage";
+const savePctItems: LeaderListItem[] = teamSummary.leaders.save_pct.map((e) => ({
+  playerId: e.player_id,
+  name: e.name,
+  position: positionLabel(e.position, labels),
+  posGroup: positionPillGroup(e.position, positionGroups),
+  displayValue: formatSavePct(e.value),
+  secondaryNote: countWithUnit(e.shots_against, "shot faced", "shots faced"),
+  badge: confidenceBadgeText(e.confidence_tier, e.games_played, labels),
+}));
+
+// Active point streaks (Phase A): a direct read of team_summary.json's
+// already-sorted/floored active_point_streaks list.
+const activeStreakItems: LeaderListItem[] = teamSummary.active_point_streaks.map((e) => ({
+  playerId: e.player_id,
+  name: e.name,
+  position: positionLabel(e.position, labels),
+  posGroup: positionPillGroup(e.position, positionGroups),
+  displayValue: activePointStreakDisplayValue(e),
+  secondaryNote: activePointStreakSecondaryNote(e),
+}));
+---
+<Layout
+  title="Leaders"
+  league={league}
+  subpage="leaders"
+  lastUpdated={teamSummary.generated_at}
+  isSampleData={teamSummary.data_source === "fixtures"}
+  sampleDataText={labels.sample_data_banner.text}
+>
+  <HomeSubNav league={league} active="leaders" />
+  <h1>
+    Leaders
+    {
+      league === "pwhl" && (
+        <InfoIcon id="tier-scaling" text={labels.info.tier_scaling} label="Why do tiers show up faster here?" />
+      )
+    }
+  </h1>
+  <p class="teach">
+    Season leaders, for the {teamSummary.team} roster. Straight season totals -- no ranking or analysis
+    happens here; click through to a player's own page for percentiles, trends, and career comparisons.
+    <InfoIcon id="data-limitations" text={labels.info.data_limitations} label="What are the data limitations?" />
+  </p>
+
+  <h2 class="card-title">
+    Leaders
+    <InfoIcon id="leader-minimums" text={labels.info.leader_minimums} label="Why is there a minimum games played?" />
+    <span class="based-on-note">Based on {countWithUnit(teamSummary.team_games_played, "game")}</span>
+  </h2>
+  <div class="card-grid">
+    <LeaderList league={league} title={titleWithFloor("Points")} items={pointsItems} emptyText="No qualifying players yet." />
+    <LeaderList league={league} title={titleWithFloor("Goals")} items={goalsItems} emptyText="No qualifying players yet." />
+    <LeaderList league={league} title={titleWithFloor("Assists")} items={assistsItems} emptyText="No qualifying players yet." />
+    <LeaderList league={league}
+      title={titleWithFloor("Ice time (per game)")}
+      items={iceTimeItems}
+      emptyText="No qualifying players yet."
+    />
+    <LeaderList league={league} title={titleWithFloor("Hits")} items={hitsItems} emptyText="No qualifying players yet." />
+    <LeaderList league={league}
+      title={savePctTitle}
+      items={savePctItems}
+      emptyText="No goalie has appeared yet."
+    />
+  </div>
+
+  <h2 class="card-title">
+    Active point streaks
+    <InfoIcon id="streak-home" text={labels.info.streak} label="What counts as a point streak?" />
+  </h2>
+  <div class="card-grid">
+    <LeaderList league={league} title="Current point streaks" items={activeStreakItems} emptyText="No one on a notable point streak right now." />
+  </div>
+</Layout>
+
+<style>
+  .teach {
+    font-size: var(--font-size-sm);
+    color: var(--muted);
+    max-width: 42rem;
+  }
+  .based-on-note {
+    font-size: var(--font-size-sm);
+    font-weight: 400;
+    color: var(--muted);
+    margin-left: auto;
+  }
+</style>

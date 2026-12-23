@@ -1,11 +1,23 @@
 ---
 // One scope's (season, or a last-N window) worth of a player's
-// deployment -- role/PP unit/PK partner/top linemates/TOI split.
-// Factored out of DeploymentSection.astro so the season and last_n
-// scopes render identically without duplicating markup.
+// deployment -- role/PP unit/PK partner/top linemates/TOI split, plus
+// (deployment-card new-insights task, 2026-12-23) a compact stat grid
+// of four further reads: special-teams rank, shift length vs. his
+// position group, on-ice-vs-off-ice shot-attempt share, and with/
+// without his top 5v5 linemate. Factored out of DeploymentSection.astro
+// so the season and last_n scopes render identically without
+// duplicating markup.
 import type { DeploymentScope, LinemateEntry } from "../types/player.js";
-import type { DeploymentLabels } from "../types/labels.js";
+import type { DeploymentLabels, LabelsDoc } from "../types/labels.js";
 import { formatToiPerGame } from "../lib/format/toi.js";
+import { confidenceBadgeText } from "../lib/format/confidenceTier.js";
+import {
+  findTopMate,
+  formatShotSharePct,
+  shiftLengthComparisonPhrase,
+  withWithoutHeading,
+} from "../lib/format/impactGrid.js";
+import InfoIcon from "./InfoIcon.astro";
 
 export interface Props {
   scope: DeploymentScope;
@@ -16,9 +28,34 @@ export interface Props {
   // (linemates bug fix, 2026-12-23).
   linematesHeading: string;
   t: DeploymentLabels;
+  labels: LabelsDoc;
   linemateLabel: (entry: LinemateEntry) => string;
+  // "season" or "last_n" -- this component renders twice per page, so
+  // InfoIcon's own id (a real DOM id, must be page-unique) needs a
+  // scope-qualified suffix.
+  scopeKey: string;
 }
-const { scope, heading, linematesHeading, t, linemateLabel } = Astro.props;
+const { scope, heading, linematesHeading, t, labels, linemateLabel, scopeKey } = Astro.props;
+
+const pct = formatShotSharePct;
+const str = scope.special_teams_rank;
+const sl = scope.shift_length_vs_group;
+const onIce = scope.impact.on_ice;
+const withoutTop = scope.impact.with_without_top_linemate;
+const shiftLengthComparison = shiftLengthComparisonPhrase(sl.label, t);
+const topMate = findTopMate(withoutTop, scope.top_linemates_5v5);
+const topMateName = topMate ? linemateLabel(topMate) : null;
+const withoutLabel = withWithoutHeading(topMateName, t.with_without_label_template);
+// confidenceBadgeText returns null for "established"/"not_applicable"
+// tiers (no badge at all, by design -- see confidenceTier.ts) -- guard
+// on its RESULT, not just on confidence_tier being non-null, so an
+// established read never renders an empty badge element.
+const onIceBadge = onIce.confidence_tier
+  ? confidenceBadgeText(onIce.confidence_tier, onIce.games_used ?? 0, labels)
+  : null;
+const withoutBadge = withoutTop.confidence_tier
+  ? confidenceBadgeText(withoutTop.confidence_tier, withoutTop.games_used ?? 0, labels)
+  : null;
 ---
 <div class="deployment-scope">
   <h3>{heading}</h3>
@@ -77,6 +114,100 @@ const { scope, heading, linematesHeading, t, linemateLabel } = Astro.props;
       <dd>{formatToiPerGame(scope.toi_pk_seconds)}</dd>
     </div>
   </dl>
+
+  <p class="muted insights-heading">
+    {t.insights_heading}
+    <InfoIcon
+      id={`on-ice-impact-${scopeKey}`}
+      text={labels.info.on_ice_impact}
+      label="How is on-ice impact measured?"
+    />
+  </p>
+  <div class="insights-grid">
+    <div class="insight-cell">
+      <p class="insight-label">{t.special_teams_rank_label}</p>
+      {
+        str.status === "ok" ? (
+          <p class="insight-value">
+            {str.pp_rank !== null && (
+              <span>
+                {t.special_teams_rank_pp_template
+                  .replace("{rank}", String(str.pp_rank))
+                  .replace("{group_size}", String(str.pp_group_size))}
+              </span>
+            )}
+            {str.pk_rank !== null && (
+              <span>
+                {t.special_teams_rank_pk_template
+                  .replace("{rank}", String(str.pk_rank))
+                  .replace("{group_size}", String(str.pk_group_size))}
+              </span>
+            )}
+          </p>
+        ) : (
+          <p class="insight-muted">{t.special_teams_rank_not_applicable_text}</p>
+        )
+      }
+    </div>
+
+    <div class="insight-cell">
+      <p class="insight-label">{t.shift_length_label}</p>
+      {
+        sl.status === "ok" ? (
+          <p class="insight-value">
+            {t.shift_length_template
+              .replace("{avg}", String(sl.avg_shift_seconds))
+              .replace("{comparison}", shiftLengthComparison)
+              .replace("{group_avg}", String(sl.group_avg_shift_seconds))}
+          </p>
+        ) : (
+          <p class="insight-muted">{t.shift_length_insufficient_text}</p>
+        )
+      }
+    </div>
+
+    <div class="insight-cell">
+      <p class="insight-label">{t.on_ice_impact_label}</p>
+      {
+        onIce.status === "ok" && onIce.on_ice && onIce.off_ice ? (
+          <Fragment>
+            <p class="insight-value">
+              {t.on_ice_impact_template
+                .replace("{on_pct}", pct(onIce.on_ice.shrunk_attempt_share))
+                .replace("{off_pct}", pct(onIce.off_ice.shrunk_attempt_share))}
+            </p>
+            {onIceBadge && <p class="confidence-badge">{onIceBadge}</p>}
+          </Fragment>
+        ) : onIce.status === "not_available_for_league" ? (
+          <p class="insight-muted">{t.on_ice_impact_not_available_text}</p>
+        ) : (
+          <p class="insight-muted">{t.on_ice_impact_insufficient_text}</p>
+        )
+      }
+    </div>
+
+    <div class="insight-cell">
+      <p class="insight-label">{withoutLabel}</p>
+      {
+        withoutTop.status === "ok" && withoutTop.with_mate && withoutTop.without_mate ? (
+          <Fragment>
+            <p class="insight-value">
+              {t.with_without_template
+                .replace("{with_pct}", pct(withoutTop.with_mate.shrunk_attempt_share))
+                .replace("{without_pct}", pct(withoutTop.without_mate.shrunk_attempt_share))}
+            </p>
+            {withoutBadge && <p class="confidence-badge">{withoutBadge}</p>}
+          </Fragment>
+        ) : withoutTop.status === "not_applicable" ? (
+          <p class="insight-muted">{t.with_without_not_applicable_text}</p>
+        ) : withoutTop.status === "not_available_for_league" ? (
+          <p class="insight-muted">{t.with_without_not_available_text}</p>
+        ) : (
+          <p class="insight-muted">{t.with_without_insufficient_text}</p>
+        )
+      }
+    </div>
+  </div>
 </div>
 
 <style>
@@ -90,7 +221,7 @@ const { scope, heading, linematesHeading, t, linemateLabel } = Astro.props;
     font-size: var(--font-size-sm);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--color-text-muted);
+    color: var(--muted);
     margin: 0 0 var(--space-2);
   }
   .deployment-facts {
@@ -102,7 +233,7 @@ const { scope, heading, linematesHeading, t, linemateLabel } = Astro.props;
   }
   .deployment-facts dt {
     display: inline;
-    color: var(--color-text-muted);
+    color: var(--muted);
   }
   .deployment-facts dd {
     display: inline;
@@ -120,13 +251,13 @@ const { scope, heading, linematesHeading, t, linemateLabel } = Astro.props;
     justify-content: space-between;
     gap: var(--space-2);
     padding: var(--space-1) 0;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--border);
   }
   .linemates-list li:last-child {
     border-bottom: none;
   }
   .linemate-share {
-    color: var(--color-text-muted);
+    color: var(--muted);
     white-space: nowrap;
   }
   .toi-split {
@@ -135,7 +266,7 @@ const { scope, heading, linematesHeading, t, linemateLabel } = Astro.props;
     font-size: var(--font-size-sm);
   }
   .toi-split dt {
-    color: var(--color-text-muted);
+    color: var(--muted);
   }
   .toi-split dd {
     margin: 0;
@@ -143,7 +274,47 @@ const { scope, heading, linematesHeading, t, linemateLabel } = Astro.props;
     font-variant-numeric: tabular-nums;
   }
   .muted {
-    color: var(--color-text-muted);
+    color: var(--muted);
     font-size: var(--font-size-sm);
+  }
+  .insights-heading {
+    margin-top: var(--space-3);
+    display: flex;
+    align-items: center;
+  }
+  .insights-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: var(--space-3);
+  }
+  .insight-cell {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm, 4px);
+    padding: var(--space-2) var(--space-3);
+  }
+  .insight-label {
+    margin: 0 0 var(--space-1);
+    font-size: var(--font-size-xs);
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .insight-value {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .insight-value span {
+    display: block;
+  }
+  .insight-muted {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--muted);
+  }
+  .insight-cell .confidence-badge {
+    margin-top: var(--space-1);
   }
 </style>

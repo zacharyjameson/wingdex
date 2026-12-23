@@ -118,6 +118,21 @@ API.
   above; these three exist only to keep the CLI integration tests
   running, not to test parsing correctness.
 
+- `roster_det.json` -- bio task (2026-12-23): a trimmed
+  `roster/DET/current` response, real data (captured 2026-12-15, cached
+  at `.cache/det-roster.json` from an earlier, unrelated probe --
+  reused here rather than spending a fresh live call), down to exactly
+  the 7 DET players this fixture set's `skater_summary.json`/
+  `goalie_summary.json` already track (Chiarot, Copp, Dach, A.
+  Johansson, Raymond, Tarasov, Postava) -- every `heightInInches`/
+  `weightInPounds`/`shootsCatches` value here is real, observed data,
+  not invented. Markstrom (8474593, the one FLA goalie in
+  `goalie_summary.json`) is deliberately absent: he's an opponent, not
+  a DET roster player, and `metrics/bio.py`'s `ensure_nhl_bio` is only
+  ever called with this team's own tracked skater/goalie ids (from
+  `skater_rows`/`goalie_rows`, themselves DET-only), so a landing-call
+  fallback fixture for him was never needed.
+
 If the NHL changes a field name or response shape, re-probe (see
 `docs/DATA-SOURCES.md`) and regenerate these rather than hand-editing
 them -- they should always be traceable to a real response.

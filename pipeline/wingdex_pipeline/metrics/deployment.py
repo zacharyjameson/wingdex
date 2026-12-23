@@ -177,9 +177,7 @@ def _state_for_counts(tracked_count: int, opp_count: int) -> StrengthState:
     return "pp" if tracked_count > opp_count else "pk"
 
 
-def strength_segments_for_period(
-    shifts: list[ShiftInterval], *, period: int
-) -> list[StrengthSegment]:
+def strength_segments_for_period(shifts: list[ShiftInterval], *, period: int) -> list[StrengthSegment]:
     """Sweep-line over one period's shifts (both teams): break the
     period into maximal segments where the tracked team's on-ice skater
     count and the opponent's are both constant. Segments where the
@@ -295,9 +293,7 @@ def smooth_strength_segments(
     return out
 
 
-def _smooth_one_period(
-    segments: list[StrengthSegment], min_segment_seconds: int
-) -> list[StrengthSegment]:
+def _smooth_one_period(segments: list[StrengthSegment], min_segment_seconds: int) -> list[StrengthSegment]:
     if not segments:
         return []
     period = segments[0].period
@@ -396,7 +392,30 @@ def own_strength_seconds(
     return totals
 
 
-def _shift_overlap_intervals(
+def own_shift_intervals_by_state(
+    shifts: list[ShiftInterval], segments: list[StrengthSegment], *, player_id: int, state: StrengthState
+) -> list[tuple[int, int, int]]:
+    """One tracked player's own (period, start, end) on-ice stretches
+    at a single strength state -- the interval-list sibling of
+    `own_strength_seconds` (which only returns a total). Deployment-
+    impact task (2026-12-23): used to decide, per shot event, whether
+    this one player (not a trio -- see `triple_shift_overlap_intervals`
+    for that) was on the ice at the moment it happened.
+    """
+    out: list[tuple[int, int, int]] = []
+    own_shifts = [s for s in shifts if s.player_id == player_id]
+    for shift in own_shifts:
+        for seg in segments:
+            if seg.period != shift.period or seg.state != state:
+                continue
+            overlap_start = max(shift.start_seconds, seg.start_seconds)
+            overlap_end = min(shift.end_seconds, seg.end_seconds)
+            if overlap_end > overlap_start:
+                out.append((shift.period, overlap_start, overlap_end))
+    return out
+
+
+def pairwise_shift_overlap_intervals(
     shifts_a: list[ShiftInterval], shifts_b: list[ShiftInterval]
 ) -> list[tuple[int, int, int]]:
     """Every (period, start, end) stretch during which both players'
@@ -421,7 +440,7 @@ def triple_shift_overlap_intervals(
 ) -> list[tuple[int, int, int]]:
     """Every (period, start, end) stretch during which all THREE players'
     own shifts overlapped simultaneously -- generalizes
-    `_shift_overlap_intervals` (pairwise) by intersecting its result
+    `pairwise_shift_overlap_intervals` (pairwise) by intersecting its result
     against a third player's shifts. "All three on the ice together"
     can't be derived from the three pairwise overlaps alone (A+B and
     B+C can each be real overlaps at different moments without A, B,
@@ -429,7 +448,7 @@ def triple_shift_overlap_intervals(
     shared-ice-time (metrics/line_effectiveness.py), the one place this
     module needs a three-way intersection rather than a two-way one.
     """
-    ab = _shift_overlap_intervals(shifts_a, shifts_b)
+    ab = pairwise_shift_overlap_intervals(shifts_a, shifts_b)
     out: list[tuple[int, int, int]] = []
     for period, start, end in ab:
         for c in shifts_c:
@@ -476,9 +495,7 @@ def seconds_in_intervals(intervals: list[tuple[int, int, int]]) -> int:
     return sum(end - start for _, start, end in intervals)
 
 
-def is_within_intervals(
-    intervals: list[tuple[int, int, int]], *, period: int, elapsed_seconds: int
-) -> bool:
+def is_within_intervals(intervals: list[tuple[int, int, int]], *, period: int, elapsed_seconds: int) -> bool:
     """Whether one exact (period, elapsed-seconds) moment falls inside
     any of `intervals` -- used to decide whether a single shot event
     happened while a given trio was on the ice together (see
@@ -504,7 +521,7 @@ def pairwise_overlap_by_state(
     shifts_a = [s for s in shifts if s.player_id == player_a]
     shifts_b = [s for s in shifts if s.player_id == player_b]
     totals: dict[StrengthState, int] = {"ev": 0, "pp": 0, "pk": 0}
-    for period, start, end in _shift_overlap_intervals(shifts_a, shifts_b):
+    for period, start, end in pairwise_shift_overlap_intervals(shifts_a, shifts_b):
         for seg in segments:
             if seg.period != period:
                 continue

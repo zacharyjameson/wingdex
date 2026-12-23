@@ -84,6 +84,21 @@ function starPath(cx: number, cy: number, outerR: number, innerR: number): strin
 }
 ---
 <svg viewBox={viewBox} class="shot-rink" role="img" aria-label={ariaLabel}>
+  <defs>
+    {/* Shot-chart-fixes task (2026-12-23): the goal line and blue line
+        are drawn as straight, full-width lines, but the rink surface
+        itself has a real 28ft-radius ROUNDED corner near the boards
+        (rinkSurfacePath()) -- a straight line at the goal line's x
+        (89ft, inside that rounded corner's span) is narrower than
+        RINK_HALF_WIDTH there, so without clipping, the line's own ends
+        poked out past the boards outline. Reusing the exact same path
+        as a clipPath (not a second, hand-maintained approximation)
+        guarantees the clip boundary can never drift from the drawn
+        boards. */}
+    <clipPath id="rink-boards-clip">
+      <path d={rinkSurfacePath()} />
+    </clipPath>
+  </defs>
   <g transform="rotate(-90)">
     <path d={rinkSurfacePath()} class="rink-surface" />
     <g class="zone-outlines">
@@ -101,9 +116,15 @@ function starPath(cx: number, cy: number, outerR: number, innerR: number): strin
         ))
       }
     </g>
-    <line x1={BLUE_LINE_X} y1={-RINK_HALF_WIDTH} x2={BLUE_LINE_X} y2={RINK_HALF_WIDTH} class="blue-line" />
+    <g clip-path="url(#rink-boards-clip)">
+      <line x1={BLUE_LINE_X} y1={-RINK_HALF_WIDTH} x2={BLUE_LINE_X} y2={RINK_HALF_WIDTH} class="blue-line" />
+      <line x1={GOAL_LINE_X} y1={-RINK_HALF_WIDTH} x2={GOAL_LINE_X} y2={RINK_HALF_WIDTH} class="goal-line" />
+      <path d={creasePath()} class="crease" />
+      {[FACEOFF_CIRCLE_Y, -FACEOFF_CIRCLE_Y].map((cy) =>
+        hashMarksFor(cy).map((h) => <line x1={h.x1} y1={h.y1} x2={h.x2} y2={h.y2} class="hash-mark" />)
+      )}
+    </g>
     <path d={trapezoidPath()} class="trapezoid" />
-    <line x1={GOAL_LINE_X} y1={-RINK_HALF_WIDTH} x2={GOAL_LINE_X} y2={RINK_HALF_WIDTH} class="goal-line" />
     <rect
       x={GOAL_LINE_X}
       y={-NET_HALF_WIDTH}
@@ -111,14 +132,10 @@ function starPath(cx: number, cy: number, outerR: number, innerR: number): strin
       height={NET_HALF_WIDTH * 2}
       class="net"
     />
-    <path d={creasePath()} class="crease" />
     {[FACEOFF_CIRCLE_Y, -FACEOFF_CIRCLE_Y].map((cy) => (
       <Fragment>
         <circle cx={FACEOFF_CIRCLE_X} cy={cy} r={FACEOFF_CIRCLE_RADIUS} class="faceoff-circle" />
         <circle cx={FACEOFF_CIRCLE_X} cy={cy} r={FACEOFF_DOT_RADIUS} class="faceoff-dot" />
-        {hashMarksFor(cy).map((h) => (
-          <line x1={h.x1} y1={h.y1} x2={h.x2} y2={h.y2} class="hash-mark" />
-        ))}
       </Fragment>
     ))}
     {[NEUTRAL_FACEOFF_DOT_Y, -NEUTRAL_FACEOFF_DOT_Y].map((cy) => (
@@ -176,58 +193,58 @@ function starPath(cx: number, cy: number, outerR: number, innerR: number): strin
     margin: 0 auto;
   }
   .rink-surface {
-    fill: var(--color-bg-card);
-    stroke: var(--color-text);
+    fill: var(--surface);
+    stroke: var(--text);
     stroke-width: 0.6;
   }
   .blue-line {
-    stroke: var(--color-rink-blue-line, #2b6cb0);
+    stroke: var(--rink-blue-line, #2b6cb0);
     stroke-width: 0.8;
   }
   .goal-line {
-    stroke: var(--color-rink-goal-line, #c53030);
+    stroke: var(--rink-goal-line, #c53030);
     stroke-width: 0.6;
   }
   .net {
     fill: none;
-    stroke: var(--color-text-muted);
+    stroke: var(--muted);
     stroke-width: 0.5;
   }
   .crease {
-    fill: var(--color-rink-goal-line, #c53030);
+    fill: var(--rink-goal-line, #c53030);
     opacity: 0.15;
-    stroke: var(--color-rink-goal-line, #c53030);
+    stroke: var(--rink-goal-line, #c53030);
     stroke-width: 0.3;
   }
   .trapezoid {
     fill: none;
-    stroke: var(--color-rink-goal-line, #c53030);
+    stroke: var(--rink-goal-line, #c53030);
     stroke-width: 0.3;
     opacity: 0.6;
   }
   .faceoff-circle {
     fill: none;
-    stroke: var(--color-rink-goal-line, #c53030);
+    stroke: var(--rink-goal-line, #c53030);
     stroke-width: 0.3;
     opacity: 0.6;
   }
   .faceoff-dot {
-    fill: var(--color-rink-goal-line, #c53030);
+    fill: var(--rink-goal-line, #c53030);
     opacity: 0.6;
   }
   .hash-mark {
-    stroke: var(--color-rink-goal-line, #c53030);
+    stroke: var(--rink-goal-line, #c53030);
     stroke-width: 0.3;
     opacity: 0.6;
   }
   .rink-label {
-    fill: var(--color-text-muted);
+    fill: var(--muted);
     font-size: 3px;
     text-anchor: middle;
   }
   .zone-outline-rect {
     fill: none;
-    stroke: var(--color-text-muted);
+    stroke: var(--muted);
     stroke-width: 0.25;
     stroke-dasharray: 1 1;
     /* Hidden unless the "Show zone outlines" checkbox is checked --
@@ -239,20 +256,20 @@ function starPath(cx: number, cy: number, outerR: number, innerR: number): strin
     stroke: none;
   }
   .o-goal {
-    fill: var(--color-accent);
+    fill: var(--accent);
   }
   .o-save {
-    fill: var(--color-text);
+    fill: var(--text);
     opacity: 0.6;
   }
   .o-miss {
     fill: none;
-    stroke: var(--color-text-muted);
+    stroke: var(--muted);
     stroke-width: 0.3;
     opacity: 0.6;
   }
   .o-block {
-    fill: var(--color-text-muted);
+    fill: var(--muted);
     opacity: 0.4;
   }
   .legend {
@@ -263,7 +280,7 @@ function starPath(cx: number, cy: number, outerR: number, innerR: number): strin
     margin: var(--space-2) 0 0;
     padding: 0;
     font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
+    color: var(--muted);
     justify-content: center;
   }
   .legend-item {
@@ -277,21 +294,21 @@ function starPath(cx: number, cy: number, outerR: number, innerR: number): strin
     height: 0.8em;
   }
   .legend-item.o-goal .legend-swatch {
-    background: var(--color-accent);
+    background: var(--accent);
     clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
   }
   .legend-item.o-save .legend-swatch {
-    background: var(--color-text);
+    background: var(--text);
     opacity: 0.6;
     border-radius: 50%;
   }
   .legend-item.o-miss .legend-swatch {
-    border: 1px solid var(--color-text-muted);
+    border: 1px solid var(--muted);
     border-radius: 50%;
     opacity: 0.6;
   }
   .legend-item.o-block .legend-swatch {
-    background: var(--color-text-muted);
+    background: var(--muted);
     opacity: 0.4;
   }
 </style>

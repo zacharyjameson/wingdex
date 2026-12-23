@@ -500,3 +500,61 @@ npm test        # build + vitest + external-ref scan
   left/right-point simplification at x∈[25,54]ft (two zones, not
   three) is a deliberate simplification, not exhaustively validated
   against broadcast convention.
+- Eight-task UI-cleanup session (2026-12-23): team themes, a CSS-only
+  league-switch pill, the home page split into three real sub-pages
+  (`/`, `/lines/`, `/trending/` -- NHL; `/clutch/` + the same two under
+  it -- PWHL; `pages/*.astro` are now thin per-league route wrappers
+  only, the real content lives in `components/pages/LeadersPage`/
+  `LinesPage`/`TrendingPage`/`PlayersIndexPage`/`PlayerPage.astro`; no
+  analysis on the leaders page still holds), a real line-display-order
+  bug fix (Borgiel), a player-page layout rebalance (owner chose to
+  keep the new balanced layout even though it runs ~400px taller for a
+  data-heavy skater), shot-chart fixes (SOG filter, a missing "shot
+  blocked" + caveat icon, a rink-boundary clipPath fix), real player
+  bio fields (height/weight/handedness -- NHL via `roster/{team}/
+  current` + a capped per-player `landing` fallback, PWHL via a capped
+  per-player `profile` fetch; write-once, converges over several
+  nightly runs, `CURRENT_SCHEMA_VERSION` 20->21), and new deployment-
+  card insights (Task 8, `CURRENT_SCHEMA_VERSION` 21->22): each
+  deployment scope gains `special_teams_rank`/`shift_length_vs_group`
+  (cheap, computed in `metrics/lines.py` from data already aggregated
+  there) and `impact` (`metrics/impact.py`, new -- on-ice-vs-off-ice and
+  with/without-his-top-linemate 5v5 shot-attempt-share splits, reusing
+  `metrics/line_effectiveness.py`'s GameRecord/TeamBaseline/shrink-
+  toward-baseline machinery at n=2 instead of n=3, gated by the same
+  `line_effectiveness_supported` flag, no new capability added). A real
+  bug was caught and fixed before this shipped: the first draft showed
+  a shrunk number next to a "too few games yet" badge for an on-ice/
+  with-without sample below its own floor, instead of hiding the number
+  entirely the way every other `TIER_INSUFFICIENT` read in this
+  codebase already does -- fixed to match that convention (see
+  `metrics/impact.py`'s own note on this). Site: a new "Deeper look"
+  compact stat grid on every skater's Deployment section
+  (`DeploymentScopeBlock.astro`, one `(i)` icon covering both shot-
+  share insights, honest per-cell "not enough yet" states, reusing the
+  existing confidence-badge component). NHL ≤8/PWHL ≤3 live-call budget
+  for the whole 8-task session (bio task only) came in at 7 NHL / 3
+  PWHL, both now fully spent; every other task's data work (including
+  all of Task 8) was done from already-on-disk games/shifts/shots/
+  peers, zero further live calls. `config/leagues.json` gained a small
+  per-league `on_ice_impact` block (`min_on_ice_toi_minutes`/
+  `established_on_ice_toi_minutes`, PROPOSED, games_per_season-scaled);
+  the with/without split deliberately reuses `line_effectiveness`'s own
+  constants rather than adding duplicates. `SHIFT_LENGTH_LABEL_
+  THRESHOLD_SECONDS` (+-5s, `metrics/lines.py`) is a first guess, not
+  validated against real data the way the style/form thresholds are.
+  Real NHL/PWHL data recomputed end-to-end offline (career baselines
+  bridged, player-metrics/team-summary recomputed from already-on-disk
+  data); `site/sample-data/`/`site/tests/fixtures/` regenerated the
+  same way as every prior round. Pipeline 769 tests passed/ruff clean,
+  site 233 tests passed (up from 225, new `tests/impact-grid-format.
+  test.ts` for the new pure formatting helpers) as of this session's
+  end; Playwright screenshots (`.qa-screenshots/task8-*`) confirmed the
+  new grid at 1440/768/1024/375px with zero reproducible console/CSP
+  issues. **Note on this round's own hygiene:** a broad `ruff format`
+  pass (meant to clean up only this session's touched files) ended up
+  reformatting ~30 files across the pipeline that this session never
+  otherwise touched -- all confirmed whitespace/line-wrap only (full
+  test suite stayed green throughout), but it's a larger diff than this
+  task strictly needed; worth a look before committing if a tighter
+  diff is preferred.

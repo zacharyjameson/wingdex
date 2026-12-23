@@ -131,9 +131,7 @@ SKATER_RATE_SPECS: dict[str, RatioStatSpec] = {
     "points_per_game": RatioStatSpec("points_per_game", ("points",), "game_count", 1.0),
     "shots_per_game": RatioStatSpec("shots_per_game", ("shots_on_goal",), "game_count", 1.0),
     "hits_per_game": RatioStatSpec("hits_per_game", ("hits",), "game_count", 1.0),
-    "blocked_shots_per_game": RatioStatSpec(
-        "blocked_shots_per_game", ("blocked_shots",), "game_count", 1.0
-    ),
+    "blocked_shots_per_game": RatioStatSpec("blocked_shots_per_game", ("blocked_shots",), "game_count", 1.0),
     # Added for PWHL (Phase B), which has no per-60 stats at all -- goals
     # and assists per game are tracked as their own separately-ranked
     # stats there (unlike NHL, which only breaks out points/shots/hits/
@@ -148,9 +146,7 @@ GOALIE_RATE_SPECS: dict[str, RatioStatSpec] = {
     # save_pct's "rate" is just saves/shots faced -- no time scaling, and
     # it's a hit-or-miss proportion (binomial), not a count of rare
     # events -- see RatioStatSpec.noise_model.
-    "save_pct": RatioStatSpec(
-        "save_pct", ("saves",), "shots_against", 1.0, noise_model="binomial"
-    ),
+    "save_pct": RatioStatSpec("save_pct", ("saves",), "shots_against", 1.0, noise_model="binomial"),
     # GAA is already "goals per 60 minutes" by definition.
     "gaa": RatioStatSpec("gaa", ("goals_against",), "toi_seconds", SECONDS_PER_HOUR),
 }
@@ -199,8 +195,6 @@ PEER_RATE_SPECS: dict[str, RatioStatSpec] = {
 }
 
 GOALIE_PEER_RATE_SPECS: dict[str, RatioStatSpec] = {
-    "save_pct": RatioStatSpec(
-        "save_pct", ("saves",), "shots_against", 1.0, noise_model="binomial"
-    ),
+    "save_pct": RatioStatSpec("save_pct", ("saves",), "shots_against", 1.0, noise_model="binomial"),
     "gaa": RatioStatSpec("gaa", ("goals_against",), "toi_seconds", SECONDS_PER_HOUR),
 }

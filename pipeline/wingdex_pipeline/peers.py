@@ -73,9 +73,7 @@ def merge_skater_peers(
         takeaways = realtime.get("takeaways")
 
         takeaway_giveaway_diff = (
-            takeaways - giveaways
-            if takeaways is not None and giveaways is not None
-            else None
+            takeaways - giveaways if takeaways is not None and giveaways is not None else None
         )
 
         position = summary["positionCode"]
@@ -227,9 +225,7 @@ def refresh_league_peers(source: NHLSource, *, season: str, league: str = "nhl")
     _write_json(skater_peers_path(league, season), skater_doc)
     _write_json(goalie_peers_path(league, season), goalie_doc)
 
-    return PeersResult(
-        season=season, skater_count=len(skater_peers), goalie_count=len(goalie_peers)
-    )
+    return PeersResult(season=season, skater_count=len(skater_peers), goalie_count=len(goalie_peers))
 
 
 def _write_json(path: Path, document: dict[str, Any]) -> None:
@@ -408,6 +404,4 @@ def refresh_pwhl_league_peers(source: PWHLSource, *, season_id: str) -> PeersRes
     _write_json(skater_peers_path(PWHL_LEAGUE, season_id), skater_doc)
     _write_json(goalie_peers_path(PWHL_LEAGUE, season_id), goalie_doc)
 
-    return PeersResult(
-        season=season_id, skater_count=len(skater_peers), goalie_count=len(goalie_peers)
-    )
+    return PeersResult(season=season_id, skater_count=len(skater_peers), goalie_count=len(goalie_peers))

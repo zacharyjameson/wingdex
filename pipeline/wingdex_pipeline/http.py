@@ -35,10 +35,7 @@ from typing import Any
 
 import requests
 
-USER_AGENT = (
-    "wingdex-fan-analytics/0.1 "
-    "(+https://github.com/wingdex/wingdex; nightly fan analytics pipeline)"
-)
+USER_AGENT = "wingdex-fan-analytics/0.1 (+https://github.com/wingdex/wingdex; nightly fan analytics pipeline)"
 
 DEFAULT_MIN_INTERVAL_SECONDS = 1.0
 DEFAULT_TIMEOUT_SECONDS = 15.0
@@ -105,9 +102,7 @@ class RateLimitedSession:
         data, _raw_bytes = self._get(url, params)
         return data
 
-    def get_json_with_raw(
-        self, url: str, params: dict[str, Any] | None = None
-    ) -> tuple[Any, bytes]:
+    def get_json_with_raw(self, url: str, params: dict[str, Any] | None = None) -> tuple[Any, bytes]:
         """Like `get_json`, but also returns the exact raw response bytes
         as received (before JSON parsing) -- used wherever a caller needs
         to hash the raw response for provenance (see
@@ -130,9 +125,7 @@ class RateLimitedSession:
         text, raw_bytes = self._get(url, params, parse_json=False)
         return text, raw_bytes
 
-    def _get(
-        self, url: str, params: dict[str, Any] | None, *, parse_json: bool = True
-    ) -> tuple[Any, bytes]:
+    def _get(self, url: str, params: dict[str, Any] | None, *, parse_json: bool = True) -> tuple[Any, bytes]:
         if self._circuit_open:
             raise CircuitBreakerOpenError(
                 f"Circuit breaker already open after {self._consecutive_failures} "
@@ -158,9 +151,7 @@ class RateLimitedSession:
             self._last_request_at = time.monotonic()
 
             if response.status_code in RETRYABLE_STATUS_CODES:
-                last_exc = requests.HTTPError(
-                    f"{response.status_code} from {url}", response=response
-                )
+                last_exc = requests.HTTPError(f"{response.status_code} from {url}", response=response)
                 retry_after = _parse_retry_after(response.headers.get("Retry-After"))
                 self._register_failure(attempt, last_exc, retry_after=retry_after)
                 continue
@@ -176,13 +167,9 @@ class RateLimitedSession:
 
     def _check_budget(self) -> None:
         if self._call_count >= self._max_calls_per_run:
-            raise CallBudgetExceededError(
-                f"Per-run call budget of {self._max_calls_per_run} exceeded."
-            )
+            raise CallBudgetExceededError(f"Per-run call budget of {self._max_calls_per_run} exceeded.")
 
-    def _register_failure(
-        self, attempt: int, exc: Exception, *, retry_after: float | None
-    ) -> None:
+    def _register_failure(self, attempt: int, exc: Exception, *, retry_after: float | None) -> None:
         self._consecutive_failures += 1
         if self._consecutive_failures >= self._max_consecutive_failures:
             self._circuit_open = True

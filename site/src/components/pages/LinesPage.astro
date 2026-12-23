@@ -1,0 +1,189 @@
+---
+// Lines sub-page of the home-page-as-three-sub-pages split (2026-12-23)
+// -- /lines/, /clutch/lines/. Real, shift-derived forward lines/defense
+// pairs/PP units (metrics/lines.py) plus the forward-trio shot-attempt
+// effectiveness cards (metrics/line_effectiveness.py) -- see
+// docs/METRICS.md's "Deployment / linemates" and "Line effectiveness"
+// sections. Season and last-N lines sit in two columns side by side
+// (global.css's .two-col-layout, already used for exactly this kind of
+// "two comparable blocks" pairing elsewhere on the site); the
+// effectiveness cards sit beneath in the normal card-grid.
+import Layout from "../Layout.astro";
+import HomeSubNav from "../HomeSubNav.astro";
+import NotAvailableCard from "../NotAvailableCard.astro";
+import LinesCard from "../LinesCard.astro";
+import LineEffectivenessCard from "../LineEffectivenessCard.astro";
+import InfoIcon from "../InfoIcon.astro";
+import { loadTeamSummary } from "../../lib/data/loadTeamSummary.js";
+import { loadLabels } from "../../lib/data/loadLabels.js";
+import type { League } from "../../lib/paths.js";
+
+export interface Props {
+  league: League;
+}
+const { league } = Astro.props;
+
+const teamSummary = loadTeamSummary(league);
+const labels = loadLabels();
+
+// Lines (Phase 3, linemates/lines, 2026-12-22, see metrics/lines.py).
+// season.games_with_shift_data/games_played/through_date is ALWAYS shown
+// alongside real lines -- "based on N of M games with shift data,
+// through <date>" -- since NHL coverage right now is well under every
+// game played (docs/DATA-SOURCES.md 1.10.5); never implied as tonight's
+// or the full season's lines.
+const lines = teamSummary.lines;
+function linesCutLine(): string {
+  if (lines.season === null) return "";
+  return labels.deployment.cut_template
+    .replace("{games_with_shift_data}", String(lines.season.games_with_shift_data))
+    .replace("{games_played}", String(lines.season.games_played))
+    .replace("{since_date}", lines.season.since_date ?? "—")
+    .replace("{through_date}", lines.season.through_date ?? "—");
+}
+
+function linesLastNHeading(): string {
+  if (lines.last_n === null) return "";
+  return labels.deployment.last_n_heading_template
+    .replace("{window_games}", String(lines.window_games))
+    .replace("{since_date}", lines.last_n.since_date ?? "—")
+    .replace("{through_date}", lines.last_n.through_date ?? "—");
+}
+
+// "Last N games" means the last N games THAT HAVE shift data, which can
+// be well before the team's actual most recent game given NHL's
+// scattered shift-coverage gaps -- flag it explicitly (schema_version 16
+// fix).
+function linesStaleWindowNote(): string | null {
+  if (lines.last_n === null || lines.latest_game_date === null) return null;
+  const throughDate = lines.last_n.through_date;
+  if (throughDate === null || throughDate >= lines.latest_game_date) return null;
+  return labels.deployment.stale_window_text.replace("{through_date}", throughDate);
+}
+
+// Forward-trio effectiveness (the "most/least effective line of the
+// season" cards) -- see metrics/line_effectiveness.py. Both leagues as of
+// 2026-12-23 (PWHL Phase 1+2 shot-event task): PWHL now has real shot
+// events, so capabilities.line_effectiveness is true there too -- its
+// trio cards simply omit the slot-zone row (no zone/orientation data
+// yet, see LineEffectivenessCard.astro) rather than showing it.
+const lineEffectiveness = teamSummary.line_effectiveness;
+function lineEffectivenessCutLine(): string {
+  return labels.line_effectiveness.cut_template
+    .replace("{games_with_shift_and_shot_data}", String(lineEffectiveness.games_with_shift_and_shot_data))
+    .replace("{games_played}", String(lineEffectiveness.games_played))
+    .replace("{since_date}", lineEffectiveness.since_date ?? "—")
+    .replace("{through_date}", lineEffectiveness.through_date ?? "—");
+}
+---
+<Layout
+  title="Lines"
+  league={league}
+  subpage="lines"
+  lastUpdated={teamSummary.generated_at}
+  isSampleData={teamSummary.data_source === "fixtures"}
+  sampleDataText={labels.sample_data_banner.text}
+>
+  <HomeSubNav league={league} active="lines" />
+  <h1>Lines</h1>
+
+  <h2 class="card-title">
+    {labels.deployment.team_heading}
+    <InfoIcon id="deployment-team" text={labels.info.deployment} label="How are lines built?" />
+  </h2>
+  {
+    lines.status === "not_available_for_league" && (
+      <NotAvailableCard title={labels.deployment.team_heading} text={labels.deployment.not_available_text} />
+    )
+  }
+  {
+    lines.status === "no_games_with_shift_data" && (
+      <NotAvailableCard title={labels.deployment.team_heading} text={labels.deployment.no_games_team_text} />
+    )
+  }
+  {
+    lines.status === "ok" && lines.season && (
+      <Fragment>
+        <p class="teach">{linesCutLine()}</p>
+        <div class="two-col-layout">
+          <LinesCard title={labels.deployment.season_heading} scope={lines.season} t={labels.deployment} />
+          {
+            lines.last_n ? (
+              <LinesCard title={linesLastNHeading()} scope={lines.last_n} t={labels.deployment} />
+            ) : (
+              <NotAvailableCard
+                title={linesLastNHeading() || "Recent lines"}
+                text="Not enough recent games with shift data yet to show a separate recent-games window -- see Season above."
+              />
+            )
+          }
+        </div>
+        {
+          linesStaleWindowNote() && <p class="teach stale-note">{linesStaleWindowNote()}</p>
+        }
+      </Fragment>
+    )
+  }
+
+  <h2 class="card-title">
+    {labels.line_effectiveness.team_heading}
+    <InfoIcon
+      id="line-effectiveness"
+      text={labels.info.line_effectiveness}
+      label="How is line effectiveness measured?"
+    />
+  </h2>
+  {
+    lineEffectiveness.status === "not_available_for_league" && (
+      <NotAvailableCard
+        title={labels.line_effectiveness.team_heading}
+        text={labels.line_effectiveness.not_available_text}
+      />
+    )
+  }
+  {
+    lineEffectiveness.status === "insufficient_shared_ice_time" && (
+      <NotAvailableCard
+        title={labels.line_effectiveness.team_heading}
+        text={labels.line_effectiveness.insufficient_text}
+      />
+    )
+  }
+  {
+    lineEffectiveness.status === "ok" && lineEffectiveness.most_effective && lineEffectiveness.least_effective && (
+      <Fragment>
+        <p class="teach">{lineEffectivenessCutLine()}</p>
+        <div class="card-grid">
+          <LineEffectivenessCard
+            title={labels.line_effectiveness.most_effective_heading}
+            entry={lineEffectiveness.most_effective}
+            t={labels.line_effectiveness}
+            labels={labels}
+          />
+          <LineEffectivenessCard
+            title={labels.line_effectiveness.least_effective_heading}
+            entry={lineEffectiveness.least_effective}
+            t={labels.line_effectiveness}
+            labels={labels}
+          />
+        </div>
+      </Fragment>
+    )
+  }
+</Layout>
+
+<style>
+  .teach {
+    font-size: var(--font-size-sm);
+    color: var(--muted);
+    max-width: 42rem;
+  }
+  .stale-note {
+    color: var(--warning-text);
+    background: var(--warning-bg);
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-sm, 4px);
+    padding: var(--space-2);
+    max-width: none;
+  }
+</style>

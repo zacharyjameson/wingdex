@@ -1,10 +1,13 @@
 {
-  "schema_version": 19,
+  "schema_version": 22,
   "league": "pwhl",
   "season": "11",
   "player_id": 13,
   "name": "Hilary Knight",
   "jersey_number": 21,
+  "height_in": null,
+  "weight_lb": null,
+  "shoots_catches": null,
   "team": "DET",
   "position": "RW",
   "position_group": "forward",
@@ -125,8 +128,67 @@
       "save_pct": null
     }
   ],
+  "season_games": [
+    {
+      "game_id": 370,
+      "game_date": "2026-12-06",
+      "opponent": "VGS",
+      "home_away": "away",
+      "goals": 1,
+      "assists": 0,
+      "points": 1,
+      "shots": 2,
+      "hits": 0,
+      "blocked_shots": 0,
+      "plus_minus": 2,
+      "pim": 0,
+      "toi_seconds": 1537,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    },
+    {
+      "game_id": 373,
+      "game_date": "2026-12-12",
+      "opponent": "NY",
+      "home_away": "home",
+      "goals": 0,
+      "assists": 1,
+      "points": 1,
+      "shots": 1,
+      "hits": 1,
+      "blocked_shots": 2,
+      "plus_minus": 2,
+      "pim": 0,
+      "toi_seconds": 1484,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    },
+    {
+      "game_id": 386,
+      "game_date": "2026-12-19",
+      "opponent": "VAN",
+      "home_away": "home",
+      "goals": 0,
+      "assists": 1,
+      "points": 1,
+      "shots": 2,
+      "hits": 0,
+      "blocked_shots": 1,
+      "plus_minus": 0,
+      "pim": 0,
+      "toi_seconds": 1330,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    }
+  ],
   "data_source": "live",
-  "generated_at": "2026-12-23T14:35:52+00:00",
+  "generated_at": "2026-12-23T17:40:26+00:00",
   "stats": [
     {
       "key": "points_per_game",
@@ -795,8 +857,63 @@
         373,
         386
       ],
+      "special_teams_rank": {
+        "status": "ok",
+        "pp_rank": 1,
+        "pp_group_size": 12,
+        "pk_rank": 1,
+        "pk_group_size": 12
+      },
+      "shift_length_vs_group": {
+        "status": "ok",
+        "avg_shift_seconds": 55.1,
+        "group_avg_shift_seconds": 46.6,
+        "diff_seconds": 8.5,
+        "label": "longer"
+      },
       "since_date": "2026-12-06",
-      "through_date": "2026-12-19"
+      "through_date": "2026-12-19",
+      "impact": {
+        "on_ice": {
+          "status": "ok",
+          "games_used": 3,
+          "confidence_tier": "settling",
+          "on_ice": {
+            "toi_seconds": 3040,
+            "attempts_for": 32,
+            "attempts_against": 31,
+            "attempt_share": 0.508,
+            "shrunk_attempt_share": 0.498
+          },
+          "off_ice": {
+            "toi_seconds": 5103,
+            "attempts_for": 41,
+            "attempts_against": 60,
+            "attempt_share": 0.406,
+            "shrunk_attempt_share": 0.41
+          }
+        },
+        "with_without_top_linemate": {
+          "status": "ok",
+          "games_used": 3,
+          "mate_player_id": 63,
+          "confidence_tier": "established",
+          "with_mate": {
+            "toi_seconds": 2664,
+            "attempts_for": 30,
+            "attempts_against": 24,
+            "attempt_share": 0.556,
+            "shrunk_attempt_share": 0.535
+          },
+          "without_mate": {
+            "toi_seconds": 376,
+            "attempts_for": 2,
+            "attempts_against": 7,
+            "attempt_share": 0.222,
+            "shrunk_attempt_share": 0.35
+          }
+        }
+      }
     },
     "last_n": null
   }

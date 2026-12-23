@@ -95,8 +95,16 @@ def check_skater_summary_rows(rows: list[dict[str, Any]]) -> None:
     _require(
         rows[0],
         [
-            "playerId", "seasonId", "gamesPlayed", "points", "shots", "goals", "assists",
-            "positionCode", "skaterFullName", "teamAbbrevs",
+            "playerId",
+            "seasonId",
+            "gamesPlayed",
+            "points",
+            "shots",
+            "goals",
+            "assists",
+            "positionCode",
+            "skaterFullName",
+            "teamAbbrevs",
         ],
         context="skater/summary row",
     )
@@ -172,8 +180,17 @@ def check_goalie_summary_rows(rows: list[dict[str, Any]]) -> None:
     _require(
         rows[0],
         [
-            "playerId", "seasonId", "goalieFullName", "teamAbbrevs", "gamesPlayed",
-            "wins", "losses", "shotsAgainst", "saves", "goalsAgainst", "shutouts",
+            "playerId",
+            "seasonId",
+            "goalieFullName",
+            "teamAbbrevs",
+            "gamesPlayed",
+            "wins",
+            "losses",
+            "shotsAgainst",
+            "saves",
+            "goalsAgainst",
+            "shutouts",
         ],
         context="goalie/summary row",
     )
@@ -341,9 +358,7 @@ def check_pwhl_game_summary(data: dict[str, Any]) -> None:
             f"pwhl gamesummary: missing GC.Gamesummary (had: {sorted(data.keys())})"
         ) from exc
     _require(gs, ["meta", "home_team_lineup", "visitor_team_lineup"], context="pwhl gamesummary")
-    _require(
-        gs["meta"], ["id", "home_team", "visiting_team", "date_played"], context="pwhl gamesummary.meta"
-    )
+    _require(gs["meta"], ["id", "home_team", "visiting_team", "date_played"], context="pwhl gamesummary.meta")
     for key in ("home_team_lineup", "visitor_team_lineup"):
         _require(gs[key], ["players", "goalies"], context=f"pwhl gamesummary.{key}")
 
@@ -387,8 +402,14 @@ def check_pwhl_goalie_season_rows(rows: list[dict[str, Any]]) -> None:
     _require(
         rows[0],
         [
-            "player_id", "name", "team_code", "games_played", "shots", "saves",
-            "goals_against", "save_percentage",
+            "player_id",
+            "name",
+            "team_code",
+            "games_played",
+            "shots",
+            "saves",
+            "goals_against",
+            "save_percentage",
         ],
         context="pwhl goalie season row",
     )

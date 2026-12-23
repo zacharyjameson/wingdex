@@ -57,10 +57,24 @@ export interface LeagueShotZones {
   zones: ShotZoneDef[];
 }
 
+// Which raw position codes (as stored on a player doc / peer-table row)
+// belong to which group -- used for percentile-pool grouping on the
+// pipeline side, and on the site side (team-themes task, 2026-12-23) to
+// decide a position pill's color group (see lib/format/position.ts's
+// positionPillGroup). Forwards (C/L/R for NHL, C/LW/RW for PWHL) are
+// never split further here; see CLAUDE.md "Percentiles within position
+// pools."
+export interface LeaguePositionGroups {
+  forward: string[];
+  defense: string[];
+  goalie: string[];
+}
+
 export interface LeagueEntry {
   display_name: string;
   status: "active" | "probed_only";
   capabilities: LeagueCapabilities;
+  position_groups: LeaguePositionGroups;
   window_games: number;
   streak_form: LeagueStreakForm;
   shot_zones?: LeagueShotZones;

@@ -32,6 +32,48 @@ describe("Routes — both leagues, the actual npm test build", () => {
     expect(exists("clutch/players/index.html")).toBe(true);
   });
 
+  // Home-page-as-three-sub-pages task (2026-12-23): the former single
+  // home page is now three real routes per league -- / (Leaders, unchanged
+  // route), /lines/, /trending/ for the Wings; /clutch/, /clutch/lines/,
+  // /clutch/trending/ for the Clutch. See lib/urls.ts's
+  // linesHref/trendingHref and docs/ARCHITECTURE.md's "Routes" section.
+  it("the NHL's Lines and Trending sub-pages exist as real routes", () => {
+    if (!fs.existsSync(distDir)) return;
+    expect(exists("lines/index.html")).toBe(true);
+    expect(exists("trending/index.html")).toBe(true);
+  });
+
+  it("the Clutch's Lines and Trending sub-pages exist as real routes", () => {
+    if (!fs.existsSync(distDir)) return;
+    expect(exists("clutch/lines/index.html")).toBe(true);
+    expect(exists("clutch/trending/index.html")).toBe(true);
+  });
+
+  it("every home sub-page carries a sub-nav with all three tabs and the right one marked current", () => {
+    if (!fs.existsSync(distDir)) return;
+    const cases: Array<[string, string]> = [
+      ["index.html", "Leaders"],
+      ["lines/index.html", "Lines"],
+      ["trending/index.html", "Trending"],
+      ["clutch/index.html", "Leaders"],
+      ["clutch/lines/index.html", "Lines"],
+      ["clutch/trending/index.html", "Trending"],
+    ];
+    for (const [rel, activeLabel] of cases) {
+      const file = path.join(distDir, rel);
+      if (!fs.existsSync(file)) continue;
+      const html = fs.readFileSync(file, "utf-8");
+      const nav = html.match(/<nav class="home-subnav"[\s\S]*?<\/nav>/);
+      expect(nav, `${rel} should have a home-subnav`).not.toBeNull();
+      for (const label of ["Leaders", "Lines", "Trending"]) {
+        expect(nav![0]).toContain(`>${label}</a>`);
+      }
+      const activeMatch = nav![0].match(/aria-current="page"[^>]*>([^<]+)<\/a>/);
+      expect(activeMatch, `${rel} should mark exactly one tab aria-current`).not.toBeNull();
+      expect(activeMatch![1]).toBe(activeLabel);
+    }
+  });
+
   it("every PWHL player gets a /clutch/players/<id>/ page", () => {
     const clutchPlayersDir = path.join(distDir, "clutch", "players");
     if (!fs.existsSync(clutchPlayersDir)) return;

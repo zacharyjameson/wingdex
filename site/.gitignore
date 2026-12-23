@@ -12,3 +12,4 @@ node_modules/
 # throwaway PNGs for eyeballing responsive breakpoints, never shipped,
 # never committed.
 .screenshots/
+.qa-shots.mjs

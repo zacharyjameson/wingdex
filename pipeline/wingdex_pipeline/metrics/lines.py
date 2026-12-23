@@ -40,6 +40,7 @@ recent available window still runs behind the team's real schedule.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -87,6 +88,14 @@ MIN_PP_TOI_SECONDS_FOR_UNIT_ELIGIBILITY = 60
 # owner's own copy for this feature.
 TOP_LINEMATES_LIMIT = 2
 
+# Deployment-card new-insights task (2026-12-23): how far a player's
+# own average shift length must differ from his position group's own
+# (pooled total-seconds/total-shifts) average, THIS scope, before it
+# earns a "longer"/"shorter" label instead of "typical" -- PROPOSED,
+# not owner-locked against real data, same status as several other
+# not-yet-validated constants in this codebase.
+SHIFT_LENGTH_LABEL_THRESHOLD_SECONDS = 5.0
+
 
 def shift_interval_from_dict(d: dict[str, Any]) -> ShiftInterval:
     """Reconstructs a `ShiftInterval` from the plain dict a
@@ -122,7 +131,11 @@ class AggregatedDeployment:
 
 
 def aggregate_games(
-    games: list[list[dict[str, Any]]], *, min_strength_segment_seconds: int
+    games: list[list[dict[str, Any]]],
+    *,
+    min_strength_segment_seconds: int,
+    position_group_by_player_game: dict[tuple[int, int], str] | None = None,
+    group_filter: str | None = None,
 ) -> AggregatedDeployment:
     """`games` is a list of already-loaded `GameShiftsDocument.shifts`
     lists (plain dicts, as read from disk) -- one entry per game to
@@ -132,6 +145,32 @@ def aggregate_games(
     both sides) but are discarded afterward -- this module never
     computes an opponent's own linemates (see deployment.py's module
     docstring).
+
+    **Position-group filtering (Borgiel bug fix, 2026-12-23):** when
+    `group_filter` is given (with `position_group_by_player_game`,
+    keyed `(game_id, player_id) -> "forward"|"defense"|"goalie"`), a
+    player only enters this aggregate's `own_seconds`/overlap tallies
+    for a given game if THAT GAME's own recorded position group matches
+    `group_filter` -- never a season-wide/last-write-wins label applied
+    blindly to every game. Strength-state reconstruction
+    (`all_strength_segments`) still runs on the FULL unfiltered shift
+    list first (it needs every skater, both teams, to count who's
+    really on the ice), so the segments themselves are always real;
+    only the question "which players' own TOI/overlap count toward
+    THIS pool" is filtered, and only after that reconstruction. This is
+    the fix for a real, observed bug: Casey Borgiel (PWHL, DET) is
+    listed as a defenseman (RD) in two games but was used as a forward
+    (RW) in a third -- the old code picked ONE position label for her
+    entire season (whichever game's `skaters[]` entry the loop visited
+    last) and then summed ALL her games' ice time into that one pool,
+    so her two real D-games' ice time got misattributed into the
+    forward pool (or vice versa), producing a defenseman inside a
+    rendered forward line. Filtering per game means each of her games
+    contributes to the pool it actually belongs to; see
+    `compute_team_lines_and_deployment`'s docstring for how the
+    season-long position label shown next to her name is decided
+    separately (by majority vote across her own games, not by this
+    filter).
     """
     own_seconds: dict[int, dict[str, int]] = {}
     overlap_5v5: dict[frozenset[int], int] = {}
@@ -148,9 +187,15 @@ def aggregate_games(
         segments = smooth_strength_segments(
             all_strength_segments(shifts), min_segment_seconds=min_strength_segment_seconds
         )
-        tracked_ids = sorted(
-            {s.player_id for s in shifts if s.is_tracked_team and s.player_id is not None}
-        )
+        tracked_ids = sorted({s.player_id for s in shifts if s.is_tracked_team and s.player_id is not None})
+        if group_filter is not None:
+            game_id = shifts[0].game_id
+            tracked_ids = [
+                pid
+                for pid in tracked_ids
+                if position_group_by_player_game is not None
+                and position_group_by_player_game.get((game_id, pid)) == group_filter
+            ]
         for pid in tracked_ids:
             own = own_strength_seconds(shifts, segments, player_id=pid)
             bucket = own_seconds.setdefault(pid, {"ev": 0, "pp": 0, "pk": 0})
@@ -191,7 +236,9 @@ class TeamLines:
 
 
 def build_team_lines(
-    aggregated: AggregatedDeployment, position_group_by_player: dict[int, str]
+    forward_aggregated: AggregatedDeployment,
+    defense_aggregated: AggregatedDeployment,
+    pp_aggregated: AggregatedDeployment,
 ) -> TeamLines:
     """Cluster forwards into trios and defense into pairs from 5v5
     overlap (`cluster_into_units`'s own docstring has the full,
@@ -201,33 +248,43 @@ def build_team_lines(
     (`best_pk_partner`), not a unit, since most teams roll PK skaters
     in overlapping pairs/trios far less rigidly than 5v5 lines or a PP
     unit.
+
+    **Three separate aggregates, not one (Borgiel bug fix, 2026-12-23):**
+    `forward_aggregated`/`defense_aggregated` must already be built via
+    `aggregate_games`'s own `group_filter="forward"`/`"defense"` (each
+    game's own real position group decides eligibility per game, not a
+    single season-wide label) -- see that function's docstring for the
+    real bug this replaced. `pp_aggregated` is the plain, unfiltered
+    aggregate (PP units are deliberately a mixed forward/defense pool,
+    same as before). A caller building all three from the SAME games
+    with no position mixing at all (e.g. a synthetic all-forward test
+    fixture) can just pass the same unfiltered aggregate for all three
+    arguments -- filtering with a uniform position group is a no-op.
     """
     forwards_toi = {
         pid: seconds["ev"]
-        for pid, seconds in aggregated.own_seconds.items()
-        if position_group_by_player.get(pid) == "forward"
-        and seconds["ev"] >= MIN_5V5_TOI_SECONDS_FOR_LINE_ELIGIBILITY
+        for pid, seconds in forward_aggregated.own_seconds.items()
+        if seconds["ev"] >= MIN_5V5_TOI_SECONDS_FOR_LINE_ELIGIBILITY
     }
     defense_toi = {
         pid: seconds["ev"]
-        for pid, seconds in aggregated.own_seconds.items()
-        if position_group_by_player.get(pid) == "defense"
-        and seconds["ev"] >= MIN_5V5_TOI_SECONDS_FOR_LINE_ELIGIBILITY
+        for pid, seconds in defense_aggregated.own_seconds.items()
+        if seconds["ev"] >= MIN_5V5_TOI_SECONDS_FOR_LINE_ELIGIBILITY
     }
     pp_toi = {
         pid: seconds["pp"]
-        for pid, seconds in aggregated.own_seconds.items()
+        for pid, seconds in pp_aggregated.own_seconds.items()
         if seconds["pp"] >= MIN_PP_TOI_SECONDS_FOR_UNIT_ELIGIBILITY
     }
 
     forward_lines = cluster_into_units(
-        aggregated.overlap_5v5, forwards_toi, unit_size=FORWARD_LINE_SIZE, max_units=MAX_FORWARD_LINES
+        forward_aggregated.overlap_5v5, forwards_toi, unit_size=FORWARD_LINE_SIZE, max_units=MAX_FORWARD_LINES
     )
     defense_pairs = cluster_into_units(
-        aggregated.overlap_5v5, defense_toi, unit_size=DEFENSE_PAIR_SIZE, max_units=MAX_DEFENSE_PAIRS
+        defense_aggregated.overlap_5v5, defense_toi, unit_size=DEFENSE_PAIR_SIZE, max_units=MAX_DEFENSE_PAIRS
     )
     pp_units = cluster_into_units(
-        aggregated.overlap_pp, pp_toi, unit_size=PP_UNIT_SIZE, max_units=MAX_PP_UNITS
+        pp_aggregated.overlap_pp, pp_toi, unit_size=PP_UNIT_SIZE, max_units=MAX_PP_UNITS
     )
     return TeamLines(forward_lines=forward_lines, defense_pairs=defense_pairs, pp_units=pp_units)
 
@@ -302,6 +359,123 @@ def build_player_deployment_block(
         "shifts_per_game": (shift_count / games) if games else None,
         "games_with_shift_data": games,
         "game_ids_with_shift_data": aggregated.game_ids_included,
+        "special_teams_rank": _special_teams_rank(aggregated, position_group_by_player, player_id=player_id),
+        "shift_length_vs_group": _shift_length_vs_group(
+            aggregated, position_group_by_player, player_id=player_id
+        ),
+    }
+
+
+def _rank_within_group(
+    aggregated: AggregatedDeployment,
+    position_group_by_player: dict[int, str],
+    *,
+    player_id: int,
+    group: str,
+    key: str,
+) -> tuple[int | None, int | None]:
+    """1-indexed rank (descending, ties broken by player_id for a fully
+    deterministic order) of `player_id`'s own `own_seconds[key]` among
+    every SAME-position-group teammate with ANY of that key's ice time
+    this scope, plus that group's size -- `(None, None)` when this
+    player himself has none (no PP/PK role at all this scope, not a
+    rank of last).
+    """
+    own_value = aggregated.own_seconds.get(player_id, {}).get(key, 0)
+    if own_value <= 0:
+        return None, None
+    group_values = [
+        (pid, seconds[key])
+        for pid, seconds in aggregated.own_seconds.items()
+        if position_group_by_player.get(pid) == group and seconds[key] > 0
+    ]
+    if not group_values:
+        return None, None
+    ordered = sorted(group_values, key=lambda pair: (-pair[1], pair[0]))
+    rank = next(i for i, (pid, _) in enumerate(ordered, start=1) if pid == player_id)
+    return rank, len(group_values)
+
+
+def _special_teams_rank(
+    aggregated: AggregatedDeployment, position_group_by_player: dict[int, str], *, player_id: int
+) -> dict[str, Any]:
+    """Deployment-card new-insights task (2026-12-23): where this
+    player's own PP/PK ice time ranks among his SAME position group's
+    (forward/defense) teammates this scope -- "4th most PP time among
+    forwards," never a cross-position comparison (a defenseman's PP
+    time is not compared to a forward's). `status` is `not_applicable`
+    only when this player has neither PP nor PK time at all this scope
+    (never a forced 'rank 1 of 1').
+    """
+    group = position_group_by_player.get(player_id)
+    pp_rank, pp_group_size = _rank_within_group(
+        aggregated, position_group_by_player, player_id=player_id, group=group, key="pp"
+    )
+    pk_rank, pk_group_size = _rank_within_group(
+        aggregated, position_group_by_player, player_id=player_id, group=group, key="pk"
+    )
+    if pp_rank is None and pk_rank is None:
+        return {
+            "status": "not_applicable",
+            "pp_rank": None,
+            "pp_group_size": None,
+            "pk_rank": None,
+            "pk_group_size": None,
+        }
+    return {
+        "status": "ok",
+        "pp_rank": pp_rank,
+        "pp_group_size": pp_group_size,
+        "pk_rank": pk_rank,
+        "pk_group_size": pk_group_size,
+    }
+
+
+def _shift_length_vs_group(
+    aggregated: AggregatedDeployment, position_group_by_player: dict[int, str], *, player_id: int
+) -> dict[str, Any]:
+    """Deployment-card new-insights task (2026-12-23): this player's own
+    average shift length against his SAME position group's own pooled
+    average (total shift-seconds / total shifts across every group
+    teammate with shift data this scope -- a usage-weighted mean, not
+    an unweighted average of individual averages, so a handful of
+    extra-short-shift call-ups don't swing it as much as the group's
+    real aggregate ice time does).
+    """
+    not_available = {
+        "status": "insufficient_data",
+        "avg_shift_seconds": None,
+        "group_avg_shift_seconds": None,
+        "diff_seconds": None,
+        "label": None,
+    }
+    own_count, own_total = aggregated.shift_counts.get(player_id, (0, 0))
+    if own_count == 0:
+        return not_available
+    group = position_group_by_player.get(player_id)
+    group_count = 0
+    group_total = 0
+    for pid, (count, total) in aggregated.shift_counts.items():
+        if position_group_by_player.get(pid) == group and count > 0:
+            group_count += count
+            group_total += total
+    if group_count == 0:
+        return not_available
+    own_avg = own_total / own_count
+    group_avg = group_total / group_count
+    diff = own_avg - group_avg
+    if diff > SHIFT_LENGTH_LABEL_THRESHOLD_SECONDS:
+        label = "longer"
+    elif diff < -SHIFT_LENGTH_LABEL_THRESHOLD_SECONDS:
+        label = "shorter"
+    else:
+        label = "typical"
+    return {
+        "status": "ok",
+        "avg_shift_seconds": round(own_avg, 1),
+        "group_avg_shift_seconds": round(group_avg, 1),
+        "diff_seconds": round(diff, 1),
+        "label": label,
     }
 
 
@@ -351,15 +525,81 @@ def load_team_game_docs(league: str, team: str) -> list[dict[str, Any]]:
 
 def position_groups_and_display(
     game_docs: list[dict[str, Any]],
-) -> tuple[dict[int, str], dict[int, dict[str, str]]]:
-    position_group_by_player: dict[int, str] = {}
-    display_by_player: dict[int, dict[str, str]] = {}
+) -> tuple[dict[int, str], dict[int, dict[str, str]], dict[tuple[int, int], str]]:
+    """Returns `(position_group_by_player, display_by_player,
+    position_group_by_player_game)`.
+
+    **Majority vote, not last-game-wins (Borgiel bug fix, 2026-12-23):**
+    the first two are each still ONE value per player for the whole
+    scope (used for display, and for `filter_overlap_to_group`'s
+    linemate scoping), but are now the player's MOST COMMON position/
+    group across the games in scope, ties broken by the most recently
+    observed value -- not simply whichever game the loop happened to
+    visit last. A real player can change position between games (PWHL
+    rosters are small enough that an emergency forward call-up for a
+    defenseman, or vice versa, really happens -- Casey Borgiel, DET,
+    dressed as a defenseman (RD) in two games and a forward (RW) in a
+    third); last-game-wins could silently relabel her for the whole
+    season off a single outlier appearance. The third return value is
+    the REAL per-game truth (never voted/averaged) -- `aggregate_games`
+    uses it via its own `group_filter` to decide, game by game, which
+    pool a player's ice time counts toward when CLUSTERING lines (see
+    that function's docstring); this is what actually keeps a
+    defenseman's D-game ice time out of the forward pool, not the
+    majority-vote label, which is display-only.
+
+    **Name disambiguation:** two players can share the same abbreviated
+    "F. Last" display name (a real example: Anton Johansson #42 and
+    Albert Johansson #20, both "A. Johansson" on the Wings' own D
+    corps) -- when a collision is detected across this team's roster,
+    every colliding name gets a jersey-number suffix (`"A. Johansson
+    (#42)"`), applied once here so it's consistent everywhere a line/
+    pair/linemate display name is read, not just within one rendered
+    line.
+    """
+    group_counts: dict[int, Counter[str]] = {}
+    display_counts: dict[int, Counter[tuple[str, str]]] = {}
+    jersey_by_player: dict[int, int | None] = {}
+    last_seen_group: dict[int, str] = {}
+    last_seen_display: dict[int, tuple[str, str]] = {}
+    position_group_by_player_game: dict[tuple[int, int], str] = {}
+
     for doc in game_docs:
+        game_id = doc["game_id"]
         for skater in doc.get("skaters", []):
             pid = skater["player_id"]
-            position_group_by_player[pid] = skater["position_group"]
-            display_by_player[pid] = {"name": skater["name"], "position": skater["position"]}
-    return position_group_by_player, display_by_player
+            group = skater["position_group"]
+            name = skater["name"]
+            position = skater["position"]
+
+            position_group_by_player_game[(game_id, pid)] = group
+            group_counts.setdefault(pid, Counter())[group] += 1
+            display_counts.setdefault(pid, Counter())[(name, position)] += 1
+            jersey_by_player[pid] = skater.get("sweater_number")
+            last_seen_group[pid] = group
+            last_seen_display[pid] = (name, position)
+
+    position_group_by_player: dict[int, str] = {}
+    for pid, counts in group_counts.items():
+        max_count = max(counts.values())
+        candidates = [g for g, c in counts.items() if c == max_count]
+        position_group_by_player[pid] = candidates[0] if len(candidates) == 1 else last_seen_group[pid]
+
+    display_by_player: dict[int, dict[str, str]] = {}
+    for pid, counts in display_counts.items():
+        max_count = max(counts.values())
+        candidates = [d for d, c in counts.items() if c == max_count]
+        name, position = candidates[0] if len(candidates) == 1 else last_seen_display[pid]
+        display_by_player[pid] = {"name": name, "position": position}
+
+    name_counts = Counter(d["name"] for d in display_by_player.values())
+    for pid, d in display_by_player.items():
+        if name_counts[d["name"]] > 1:
+            jersey = jersey_by_player.get(pid)
+            if jersey is not None:
+                d["name"] = f"{d['name']} (#{jersey})"
+
+    return position_group_by_player, display_by_player, position_group_by_player_game
 
 
 @dataclass(frozen=True)
@@ -381,6 +621,7 @@ def _build_scope(
     since_date: str | None,
     through_date: str | None,
     position_group_by_player: dict[int, str],
+    position_group_by_player_game: dict[tuple[int, int], str],
     display_by_player: dict[int, dict[str, str]],
     min_strength_segment_seconds: int,
 ) -> LinesScope:
@@ -389,7 +630,23 @@ def _build_scope(
         with shifts_file_path(league, team, game_id).open("r", encoding="utf-8") as f:
             raw_shift_lists.append(json.load(f)["shifts"])
     aggregated = aggregate_games(raw_shift_lists, min_strength_segment_seconds=min_strength_segment_seconds)
-    lines = build_team_lines(aggregated, position_group_by_player)
+    # Position-scoped aggregates for CLUSTERING only (Borgiel bug fix) --
+    # deployment/PP below still read the plain `aggregated` above, which
+    # carries every player's real total ice time regardless of which
+    # position they dressed as in any one game.
+    forward_aggregated = aggregate_games(
+        raw_shift_lists,
+        min_strength_segment_seconds=min_strength_segment_seconds,
+        position_group_by_player_game=position_group_by_player_game,
+        group_filter="forward",
+    )
+    defense_aggregated = aggregate_games(
+        raw_shift_lists,
+        min_strength_segment_seconds=min_strength_segment_seconds,
+        position_group_by_player_game=position_group_by_player_game,
+        group_filter="defense",
+    )
+    lines = build_team_lines(forward_aggregated, defense_aggregated, aggregated)
     deployment_by_player = {}
     for player_id in aggregated.own_seconds:
         block = build_player_deployment_block(
@@ -415,10 +672,7 @@ def _build_scope(
 
 
 def _unit_entries(ids: list[int], display_by_player: dict[int, dict[str, str]]) -> list[dict[str, Any]]:
-    return [
-        {"player_id": pid, **display_by_player.get(pid, {"name": None, "position": None})}
-        for pid in ids
-    ]
+    return [{"player_id": pid, **display_by_player.get(pid, {"name": None, "position": None})} for pid in ids]
 
 
 def _scope_document(scope: LinesScope, display_by_player: dict[int, dict[str, str]]) -> dict[str, Any]:
@@ -498,7 +752,9 @@ def compute_team_lines_and_deployment(
     game_docs = load_team_game_docs(league, team)
     games_played = len(game_docs)
     shift_ids = {int(p.stem) for p in shifts_dir(league, team).glob("*.json")}
-    position_group_by_player, display_by_player = position_groups_and_display(game_docs)
+    position_group_by_player, display_by_player, position_group_by_player_game = position_groups_and_display(
+        game_docs
+    )
     latest_game_date = game_docs[-1]["game_date"] if game_docs else None
 
     season_game_docs = [d for d in game_docs if d["game_id"] in shift_ids]
@@ -514,6 +770,7 @@ def compute_team_lines_and_deployment(
         since_date=season_since_date,
         through_date=season_through_date,
         position_group_by_player=position_group_by_player,
+        position_group_by_player_game=position_group_by_player_game,
         display_by_player=display_by_player,
         min_strength_segment_seconds=min_strength_segment_seconds,
     )
@@ -530,6 +787,7 @@ def compute_team_lines_and_deployment(
             since_date=last_n_docs[0]["game_date"],
             through_date=last_n_docs[-1]["game_date"],
             position_group_by_player=position_group_by_player,
+            position_group_by_player_game=position_group_by_player_game,
             display_by_player=display_by_player,
             min_strength_segment_seconds=min_strength_segment_seconds,
         )

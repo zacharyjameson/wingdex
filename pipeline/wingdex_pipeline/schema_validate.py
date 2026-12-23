@@ -47,12 +47,9 @@ def validate_document(instance: dict[str, Any], schema_filename: str) -> None:
     errors = sorted(validator.iter_errors(instance), key=lambda e: list(e.path))
     if errors:
         details = "\n".join(
-            f"  - {'/'.join(str(p) for p in e.path) or '<root>'}: {e.message}"
-            for e in errors
+            f"  - {'/'.join(str(p) for p in e.path) or '<root>'}: {e.message}" for e in errors
         )
-        raise SchemaValidationError(
-            f"{schema_filename}: {len(errors)} validation error(s):\n{details}"
-        )
+        raise SchemaValidationError(f"{schema_filename}: {len(errors)} validation error(s):\n{details}")
 
 
 def validate_file(path: Path, schema_filename: str) -> None:

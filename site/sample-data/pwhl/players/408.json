@@ -1,10 +1,13 @@
 {
-  "schema_version": 19,
+  "schema_version": 22,
   "league": "pwhl",
   "season": "11",
   "player_id": 408,
   "name": "Andrea Br\u00e4ndli",
   "jersey_number": 20,
+  "height_in": null,
+  "weight_lb": null,
+  "shoots_catches": null,
   "team": "DET",
   "position": "G",
   "position_group": "goalie",
@@ -87,8 +90,29 @@
       "save_pct": 0.8947368421052632
     }
   ],
+  "season_games": [
+    {
+      "game_id": 373,
+      "game_date": "2026-12-12",
+      "opponent": "NY",
+      "home_away": "home",
+      "goals": null,
+      "assists": null,
+      "points": null,
+      "shots": null,
+      "hits": null,
+      "blocked_shots": null,
+      "plus_minus": null,
+      "pim": null,
+      "toi_seconds": 3600,
+      "shots_against": 19,
+      "saves": 17,
+      "goals_against": 2,
+      "save_pct": 0.8947368421052632
+    }
+  ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T14:39:40+00:00",
+  "generated_at": "2026-12-23T17:40:38+00:00",
   "stats": [
     {
       "key": "save_pct",

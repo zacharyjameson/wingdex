@@ -77,9 +77,7 @@ class TestCheckScheduleCompleteness:
         # regression case this test pins.
         check_schedule_completeness(_expected_ids(schedule, "DET"), league="nhl", team="DET")
 
-    def test_empty_directory_and_empty_schedule_is_not_a_mismatch(
-        self, tmp_data_dir: Path
-    ) -> None:
+    def test_empty_directory_and_empty_schedule_is_not_a_mismatch(self, tmp_data_dir: Path) -> None:
         check_schedule_completeness(_expected_ids(_schedule([]), "DET"), league="nhl", team="DET")
 
 
@@ -104,9 +102,7 @@ class TestCheckPlayerGamesReconciliation:
                 skater_rows_by_player={8482078: [self._row(1000)]},
                 goalie_rows_by_player={},
                 skater_peers_by_id={
-                    8482078: self._peer(
-                        8482078, name="Lucas Raymond", team="DET", games_played=32
-                    )
+                    8482078: self._peer(8482078, name="Lucas Raymond", team="DET", games_played=32)
                 },
                 goalie_peers_by_id={},
             )
@@ -156,9 +152,7 @@ class TestCheckPlayerGamesReconciliation:
                 goalie_rows_by_player={8480193: [self._row(3600)]},
                 skater_peers_by_id={},
                 goalie_peers_by_id={
-                    8480193: self._peer(
-                        8480193, name="Daniil Tarasov", team="DET", games_played=16
-                    )
+                    8480193: self._peer(8480193, name="Daniil Tarasov", team="DET", games_played=16)
                 },
             )
 

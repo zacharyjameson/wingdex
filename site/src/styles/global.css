@@ -1,39 +1,48 @@
 /* Mobile-first, no external fonts, no third-party anything. Color is
    never the only signal (every chip/status also carries text) -- these
    variables exist for consistency, not as the sole way information is
-   conveyed. Dark-mode aware via prefers-color-scheme since there's no JS
-   to add a toggle. */
+   conveyed.
+
+   Team-themes task (2026-12-23): replaced the old light-default/
+   dark-override (prefers-color-scheme) scheme with ONE fixed dark theme
+   PER LEAGUE, each a real color identity instead of a generic palette
+   with a per-league accent bolted on. Both are near-black-based by
+   design (a uniform-inspired look, not a document-reader light theme),
+   so prefers-color-scheme no longer branches color at all --
+   prefers-reduced-motion still does, further down.
+
+   Token model: --bg/--surface/--surface-2/--border/--text/--muted/
+   --accent/--accent-contrast/--accent-2/--accent-2-contrast/--link, one
+   full set defined per league body class (body.league-nhl /
+   body.league-pwhl) below -- no shared :root color defaults, since
+   there is no page that renders without one of those two classes
+   (Layout.astro always sets body class={`league-${league}`}).
+
+   --accent is a FILL color (toggle thumb, bars, large/UI-graphic use)
+   -- both leagues' accents clear the 3:1 WCAG "large text / UI
+   component" floor against their own --bg, but the Wings' red
+   (official #CE1126) does NOT clear 4.5:1, the floor for ordinary
+   small text -- so small text/links use --link instead (a lighter,
+   AA-safe tint of the same hue), never raw --accent. The Clutch's
+   chrome --accent already clears 4.5:1 on its own (light color on a
+   near-black base), so its --link is just --accent again -- one real
+   reason the two themes aren't mirror images of each other.
+   --accent-2 is the secondary accent (borders, badges, goalie/
+   defense-group chips) -- leather brown for the Wings, racing red for
+   the Clutch; each paired with its own --accent-2-contrast for text
+   drawn ON a solid --accent-2 fill (never as foreground text directly
+   against --bg/--surface, which is never checked/guaranteed here).
+   Every pair actually used as (foreground text, background) in this
+   stylesheet is checked against real AA math in
+   site/tests/contrast.test.ts -- that test is the source of truth for
+   "does this pass," not the prose here. */
+
 :root {
-  --color-bg: #ffffff;
-  --color-bg-card: #f7f5f5;
-  --color-text: #1a1a1a;
-  --color-text-muted: #595959;
-  --color-border: #d9d9d9;
-  /* Red Wings red family (text/link use, never a team logo/mark) --
-     AA-contrast (9.35:1) against both --color-bg and --color-accent-contrast. */
-  --color-accent: #8a1538;
-  --color-accent-contrast: #ffffff;
-  --color-chip-bg: #f0f0f0;
-  --color-chip-hot-bg: #fde7df;
-  --color-chip-hot-text: #7a2e04;
-  --color-chip-cold-bg: #e2eefb;
-  --color-chip-cold-text: #0b3d66;
-  --color-warning-bg: #fff6d9;
-  --color-warning-border: #c99a00;
-  --color-warning-text: #5c4600;
-  /* Full-width SAMPLE DATA strip (SampleDataBanner.astro): a solid,
-     higher-contrast pair, separate from the warning-* trio above
-     (sized/tuned for a small boxed note), since this strip fills the
-     full viewport width and needs to read clearly from a glance. */
-  --color-banner-bg: #c99a00;
-  --color-banner-text: #1a1200;
   /* Fluid page container: ~1360px cap with generous side padding on a
      wide viewport, shrinking to a smaller fixed gutter on mobile (see
      the width-scoped padding override near the bottom of this file).
-     Previously 52rem (~832px) -- far too narrow on a 1440px window,
-     leaving roughly two-thirds of it as dead space on both sides. Every
-     page's <main> AND the header/footer bars share this exact value so
-     their content edges line up vertically. */
+     Every page's <main> AND the header/footer bars share this exact
+     value so their content edges line up vertically. */
   --max-width: 85rem;
 
   /* Spacing scale (rem). One scale, used everywhere, instead of each
@@ -61,60 +70,82 @@
   /* The shadow half of a scrollable table's edge-fade hint (see any
      .table-scroll rule) -- the only visible cue, since nothing else
      about these tables looks interactive, that there's more to see by
-     scrolling sideways within the card. */
-  --color-scroll-shadow: rgba(0, 0, 0, 0.18);
+     scrolling sideways within the card. Same value both leagues: a
+     shadow over a near-black base reads the same regardless of accent. */
+  --scroll-shadow: rgba(0, 0, 0, 0.5);
 
   /* Real-rink-graphic task (2026-12-23, ShotDotRink.astro): the blue
      line / goal-line-and-markings colors are a hockey-rink convention,
      not a team color -- shared by both leagues' pages, not overridden
-     by the per-league accent below. */
-  --color-rink-blue-line: #2b6cb0;
-  --color-rink-goal-line: #c53030;
+     by the per-league accent below. Goal-line red retuned (team-themes
+     task) to a clear, saturated red -- the old dark-mode value
+     (#ff6b6b) read as a washed-out coral/salmon next to the new
+     official-red accent; this one reads as unambiguously "rink red"
+     instead. */
+  --rink-blue-line: #4d94ff;
+  --rink-goal-line: #e8352f;
+
+  /* Hot/cold form-chip and warning/banner colors are a shared,
+     universal data-viz convention (warm = hot, cool = cold, amber =
+     caution) -- not team colors, so one value each, reused by both
+     leagues' near-black bases. Unchanged in hue from the prior
+     dark-mode values; this file just stopped branching them on
+     prefers-color-scheme since there's only one mode now. */
+  --chip-hot-bg: #3a2016;
+  --chip-hot-text: #ffb088;
+  --chip-cold-bg: #16293a;
+  --chip-cold-text: #9cc7ec;
+  --warning-bg: #3a2f00;
+  --warning-border: #8a6d00;
+  --warning-text: #ffd76a;
+  --banner-bg: #8a6d00;
+  --banner-text: #fff6d9;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #121212;
-    --color-bg-card: #1b1b1b;
-    --color-text: #f0f0f0;
-    --color-text-muted: #b0b0b0;
-    --color-border: #3a3a3a;
-    /* Was a dusty, low-contrast pink (#e07a94) -- a brighter, more
-       saturated shade of the same Red Wings red family, chosen for
-       AA-contrast (5.3-5.8:1) against this theme's near-black
-       background/card, not just a color swap. */
-    --color-accent: #ff4d5e;
-    --color-accent-contrast: #1a1a1a;
-    --color-chip-bg: #262626;
-    --color-chip-hot-bg: #3a2016;
-    --color-chip-hot-text: #ffb088;
-    --color-chip-cold-bg: #16293a;
-    --color-chip-cold-text: #9cc7ec;
-    --color-warning-bg: #3a2f00;
-    --color-warning-border: #8a6d00;
-    --color-warning-text: #ffd76a;
-    --color-banner-bg: #8a6d00;
-    --color-banner-text: #fff6d9;
-    --color-scroll-shadow: rgba(0, 0, 0, 0.5);
-    --color-rink-blue-line: #4d94ff;
-    --color-rink-goal-line: #ff6b6b;
-  }
+/* Red Wings (Centennial-uniform-inspired: black base, official red,
+   cream and leather-brown as secondary surfaces/accents -- cream and
+   brown are NOT official team values, picked by eye, kept in this one
+   block). */
+body.league-nhl {
+  --bg: #0d0d0d;
+  --surface: #1c1917;
+  --surface-2: #efe6d2;
+  --surface-2-contrast: #1c1917;
+  --border: #3d352c;
+  --text: #f5f3ef;
+  --muted: #b7b0a6;
+  --chip-bg: #27221d;
+  --accent: #ce1126;
+  --accent-contrast: #ffffff;
+  --accent-2: #6b4a2b;
+  --accent-2-contrast: #ffffff;
+  /* #CE1126 on this theme's near-black --bg is ~3.45:1 -- clears the
+     3:1 "large text / UI graphic" floor (fine for the fill uses above)
+     but NOT the 4.5:1 ordinary-text floor, so any actual body-copy-sized
+     red text (links, etc.) uses this lighter tint instead (~6.5:1). */
+  --link: #ff5c72;
 }
 
-/* Per-league accent override (Layout.astro sets body class="league-nhl"
-   or "league-pwhl"): the Clutch gets its own distinct accent instead of
-   inheriting the Red Wings' red -- a teal, clearly different hue, not a
-   shade of the same color. Both chosen for AA-contrast (>=4.5:1)
-   against their own theme's background/card at the SAME
-   --color-accent-contrast the Wings already use, so no second
-   contrast-text variable is needed. Not a team logo/mark. */
+/* Detroit Clutch (motor black base, chrome silver as the PRIMARY
+   accent, a small racing-red secondary accent -- not official PWHL/
+   Clutch values, picked by eye, kept in this one block). */
 body.league-pwhl {
-  --color-accent: #0f766e;
-}
-@media (prefers-color-scheme: dark) {
-  body.league-pwhl {
-    --color-accent: #2dd4bf;
-  }
+  --bg: #0a0b0d;
+  --surface: #1b1c1f;
+  --surface-2: #c5c9d0;
+  --surface-2-contrast: #16181b;
+  --border: #3a3d42;
+  --text: #f2f3f5;
+  --muted: #a9adb3;
+  --chip-bg: #232528;
+  --accent: #c5c9d0;
+  --accent-contrast: #16181b;
+  --accent-2: #d2202a;
+  --accent-2-contrast: #ffffff;
+  /* Chrome silver is already a light color on this near-black --bg
+     (~11.85:1) -- it clears the ordinary-text floor on its own, so
+     --link is just --accent again, unlike the Wings' red. */
+  --link: var(--accent);
 }
 
 * {
@@ -131,8 +162,8 @@ html {
 
 body {
   margin: 0;
-  background: var(--color-bg);
-  color: var(--color-text);
+  background: var(--bg);
+  color: var(--text);
   line-height: 1.5;
   /* Belt-and-suspenders against a horizontal scrollbar: nothing on the
      page is meant to extend past the viewport width, but a couple of
@@ -159,8 +190,13 @@ main:focus {
   outline: none;
 }
 
+/* --link, not raw --accent: the Wings' official red clears WCAG's 3:1
+   "large text/UI graphic" floor against this theme's near-black --bg
+   but not the 4.5:1 floor ordinary body-copy-sized text needs -- see
+   this file's top comment. Plain inline links are exactly that size,
+   so they get the AA-safe tint every time, in both themes. */
 a {
-  color: var(--color-accent);
+  color: var(--link);
 }
 
 h1,
@@ -198,8 +234,8 @@ table,
    sections all use this one visual container instead of each inventing
    its own border/radius/padding. */
 .card {
-  background: var(--color-bg-card);
-  border: 1px solid var(--color-border);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: var(--space-4);
 }
@@ -217,8 +253,8 @@ table,
   position: absolute;
   left: -9999px;
   top: 0;
-  background: var(--color-accent);
-  color: var(--color-accent-contrast);
+  background: var(--accent);
+  color: var(--accent-contrast);
   padding: var(--space-2) var(--space-4);
   border-radius: 0 0 var(--radius-sm) 0;
   font-weight: 600;
@@ -234,7 +270,7 @@ table,
   max-width: 100%;
   padding: var(--space-1) var(--space-3);
   border-radius: 999px;
-  background: var(--color-chip-bg);
+  background: var(--chip-bg);
   font-size: var(--font-size-xs);
   font-weight: 600;
   /* Not nowrap: a normal on-fire/ice-cold tag is short enough to sit on
@@ -250,12 +286,12 @@ table,
      information. */
 }
 .chip[data-tone="hot"] {
-  background: var(--color-chip-hot-bg);
-  color: var(--color-chip-hot-text);
+  background: var(--chip-hot-bg);
+  color: var(--chip-hot-text);
 }
 .chip[data-tone="cold"] {
-  background: var(--color-chip-cold-bg);
-  color: var(--color-chip-cold-text);
+  background: var(--chip-cold-bg);
+  color: var(--chip-cold-text);
 }
 .chip .scope {
   font-weight: 400;
@@ -276,8 +312,8 @@ table,
   display: inline-block;
   padding: 0.05rem var(--space-2);
   border-radius: 999px;
-  background: var(--color-chip-bg);
-  color: var(--color-text-muted);
+  background: var(--chip-bg);
+  color: var(--muted);
   font-size: var(--font-size-xs);
   font-weight: 600;
   white-space: nowrap;
@@ -294,19 +330,19 @@ table,
 }
 .percentile-bar-track {
   flex: 1;
-  background: var(--color-chip-bg);
+  background: var(--chip-bg);
   border-radius: 999px;
   height: 0.5rem;
   overflow: hidden;
 }
 .percentile-bar-fill {
-  background: var(--color-accent);
+  background: var(--accent);
   height: 100%;
   border-radius: 999px;
 }
 .percentile-bar-value {
   font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
+  color: var(--muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -455,25 +491,20 @@ table,
   }
 }
 
-/* Card grid (D2): leader lists / form-highlight lists as cards, 1 column
-   on mobile, 2 on tablet, 3 on desktop -- used by both leagues' home
-   pages (HomePage.astro) instead of a long single-column list. Mobile
-   first, same convention as the rest of this file. */
+/* Card grid (D2, re-tuned for the 3-sub-page home layout, 2026-12-23):
+   leader/lines/trending lists as equal-weight cards -- used by every
+   league's Leaders/Lines/Trending sub-pages (components/pages/
+   LeadersPage.astro etc.) instead of a long single-column list or a tall
+   left column beside empty space. auto-fit/minmax instead of fixed
+   1/2/3-column breakpoints: each card is never narrower than ~340px
+   (21.25rem), and however many fit at the current width sit side by
+   side -- a short card never leaves a wide empty gap next to it the way
+   a hardcoded 2- or 3-column split could at an in-between width. */
 .card-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(21.25rem, 1fr));
   gap: var(--space-4);
   margin-bottom: var(--space-5);
-}
-@media (min-width: 48rem) {
-  .card-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-@media (min-width: 80rem) {
-  .card-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
 }
 
 /* Two-column page layout (D3): the player page's stat line/game log/
@@ -502,6 +533,29 @@ table,
    (see .table-scroll on the tables within). */
 .two-col-layout > * {
   min-width: 0;
+}
+/* Player-page rebalance task (2026-12-23): the Style/Deployment row
+   wants its two cards the same height at desktop width (a short Style
+   card and a long Deployment card side by side used to leave an
+   awkward empty gap under the short one) -- a plain modifier class,
+   not a new component, since every other .two-col-layout use (Last10/
+   Streaks) still wants the default align-items: start (each column
+   sized to its own content, no stretching). */
+.two-col-layout.equal-height {
+  align-items: stretch;
+}
+
+/* Position pill secondary-accent group (team-themes task, 2026-12-23):
+   a shared, unscoped rule (not per-component) so every `.pos-pill`
+   anywhere on the site (LeaderList, PlayersIndexPage, the player-page
+   hero, etc.) picks this up from the one `data-pos-group` attribute
+   each caller sets via lib/format/position.ts's positionPillGroup --
+   defense/goalie pills get the secondary accent fill instead of the
+   plain neutral chip background every forward pill keeps. */
+.pos-pill[data-pos-group="defense"],
+.pos-pill[data-pos-group="goalie"] {
+  background: var(--accent-2);
+  color: var(--accent-2-contrast);
 }
 
 /* A card section's heading, paired with an InfoIcon -- keeps the icon

@@ -40,6 +40,7 @@ import { resolveStyle } from "../../lib/format/style.js";
 import { windowGamesScopeLabel } from "../../lib/format/windowLabel.js";
 import { perGameStatPairs, nonPerGameStats } from "../../lib/format/perGameStats.js";
 import { positionLabel } from "../../lib/format/position.js";
+import { formatBioLine } from "../../lib/format/bio.js";
 import { playerInitials } from "../../lib/format/playerInitials.js";
 import { formatToiPerGame, formatSavePct } from "../../lib/format/toi.js";
 import { playersIndexHref } from "../../lib/urls.js";
@@ -98,6 +99,7 @@ function statSeasonValue(key: string): number | null {
 
 const initials = playerInitials(player.name);
 const jerseyText = player.jersey_number !== null ? `#${player.jersey_number}` : "#--";
+const bioLine = formatBioLine(player.height_in, player.weight_lb, player.shoots_catches, player.role);
 
 const toi = player.season_totals_with_team.avg_toi_seconds;
 const heroStats: Array<{ label: string; value: string }> =
@@ -155,6 +157,7 @@ const heroStats: Array<{ label: string; value: string }> =
           <span class="meta-text meta-league">{leagueDisplayName}</span>
           {player.multi_team_season && <span class="badge">traded this season</span>}
         </p>
+        {bioLine !== null && <p class="hero-bio">{bioLine}</p>}
       </div>
     </div>
 
@@ -204,25 +207,30 @@ const heroStats: Array<{ label: string; value: string }> =
     }
   </section>
 
-  <div class="two-col-layout">
-    <div>
-      <Last10Table player={player} labels={labels} league={league} />
-      {player.role === "skater" && <StreaksBlock streaks={player.streaks} />}
-      <Last10GamesTable player={player} labels={labels} />
-      <ShotZoneSection player={player} labels={labels} league={leagueConfig} />
-      {showShotSummary && <ShotSummarySection player={player} labels={labels} />}
-      <DeploymentSection player={player} labels={labels} league={league} />
-    </div>
-    <div>
-      <StatsTable
-        rows={statsRows}
-        labels={labels}
-        league={league}
-        seasonGamesPlayed={player.confidence.season.games_played}
-      />
+  {/* Player-page rebalance task (2026-12-23): six sections, each full
+      width or a balanced two-col row, never a tall column next to a
+      short one -- (1) hero above, (2) stats-vs-peers full width
+      (needs the room; it was cramped sharing a column before),
+      (3) Style | Deployment as an EQUAL-HEIGHT row (global.css's
+      .two-col-layout.equal-height) since both are "how he plays"
+      cards of similar weight, (4) shot locations full width (its own
+      internal grid puts the rink beside its filters -- see
+      ShotZoneSection.astro), (5) Last 10 games box score | point
+      streaks as a normal (content-height) two-col row, (6) the full
+      game log full width at the bottom, now with only its most recent
+      10 rows showing by default (Last10GamesTable.astro's own
+      <details>). */}
+  <StatsTable
+    rows={statsRows}
+    labels={labels}
+    league={league}
+    seasonGamesPlayed={player.confidence.season.games_played}
+  />
 
-      {
-        player.role === "skater" && (
+  <div class="section-row">
+    {
+      player.role === "skater" ? (
+        <div class="two-col-layout equal-height">
           <section class="style-section card">
             <h2 class="card-title">
               Style
@@ -247,10 +255,37 @@ const heroStats: Array<{ label: string; value: string }> =
               labels={labels}
             />
           </section>
-        )
-      }
-    </div>
+          <DeploymentSection player={player} labels={labels} league={league} />
+        </div>
+      ) : (
+        // A goalie has no Style card (style archetypes are skater-only) --
+        // Deployment runs full width alone rather than sharing a two-col
+        // row with an empty second cell.
+        <DeploymentSection player={player} labels={labels} league={league} />
+      )
+    }
   </div>
+
+  <ShotZoneSection player={player} labels={labels} league={leagueConfig} />
+  {showShotSummary && <ShotSummarySection player={player} labels={labels} />}
+
+  <div class="section-row">
+    {
+      player.role === "skater" ? (
+        <div class="two-col-layout">
+          <Last10Table player={player} labels={labels} league={league} />
+          <StreaksBlock streaks={player.streaks} />
+        </div>
+      ) : (
+        // Point streaks are a skater-only concept -- a goalie's Last 10
+        // box-score table runs full width alone, same reasoning as
+        // Deployment above.
+        <Last10Table player={player} labels={labels} league={league} />
+      )
+    }
+  </div>
+
+  <Last10GamesTable player={player} labels={labels} />
 </Layout>
 
 <style>
@@ -272,8 +307,8 @@ const heroStats: Array<{ label: string; value: string }> =
     height: 3.5rem;
     flex-shrink: 0;
     border-radius: 50%;
-    background: var(--color-accent);
-    color: var(--color-accent-contrast);
+    background: var(--accent);
+    color: var(--accent-contrast);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -294,7 +329,7 @@ const heroStats: Array<{ label: string; value: string }> =
   .jersey-number {
     font-size: var(--font-size-base);
     font-weight: 600;
-    color: var(--color-text-muted);
+    color: var(--muted);
   }
   .hero-meta {
     display: flex;
@@ -302,7 +337,16 @@ const heroStats: Array<{ label: string; value: string }> =
     align-items: center;
     gap: var(--space-2);
     margin: 0;
-    color: var(--color-text-muted);
+    color: var(--muted);
+  }
+  /* Bio task (2026-12-23): "6'0" - 185 lb - Shoots L" -- rendered only
+     when at least one piece is on file (see formatBioLine); omitted
+     entirely otherwise, so a not-yet-fetched player's hero strip looks
+     exactly like it did before this field existed. */
+  .hero-bio {
+    margin: var(--space-1) 0 0;
+    font-size: var(--font-size-sm);
+    color: var(--muted);
   }
   .meta-text {
     white-space: nowrap;
@@ -311,7 +355,7 @@ const heroStats: Array<{ label: string; value: string }> =
     content: "\00b7";
     display: inline-block;
     margin-right: var(--space-2);
-    color: var(--color-border);
+    color: var(--border);
   }
   .pos-pill {
     display: inline-flex;
@@ -320,14 +364,14 @@ const heroStats: Array<{ label: string; value: string }> =
     min-width: 2.25rem;
     padding: 0.1rem var(--space-2);
     border-radius: 999px;
-    background: var(--color-chip-bg);
-    color: var(--color-text-muted);
+    background: var(--chip-bg);
+    color: var(--muted);
     font-size: var(--font-size-xs);
     font-weight: 700;
   }
   .badge {
     font-size: var(--font-size-xs);
-    background: var(--color-chip-bg);
+    background: var(--chip-bg);
     border-radius: 999px;
     padding: 0.1rem var(--space-2);
   }
@@ -336,8 +380,8 @@ const heroStats: Array<{ label: string; value: string }> =
     padding: var(--space-3);
     border-radius: var(--radius-sm);
     margin: var(--space-4) 0 0;
-    border: 1px solid var(--color-border);
-    background: var(--color-bg);
+    border: 1px solid var(--border);
+    background: var(--bg);
   }
   .hero-stats {
     display: flex;
@@ -350,7 +394,7 @@ const heroStats: Array<{ label: string; value: string }> =
   }
   .hero-stat dt {
     font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
+    color: var(--muted);
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
@@ -380,7 +424,7 @@ const heroStats: Array<{ label: string; value: string }> =
     align-items: baseline;
     gap: var(--space-2);
     font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
+    color: var(--muted);
     margin: var(--space-3) 0 0;
   }
   .limited-sample-note .dot {
@@ -388,17 +432,23 @@ const heroStats: Array<{ label: string; value: string }> =
     width: 0.5rem;
     height: 0.5rem;
     border-radius: 999px;
-    background: var(--color-warning-border);
+    background: var(--warning-border);
     flex-shrink: 0;
     align-self: center;
   }
   .limited-sample-note strong {
-    color: var(--color-text);
-  }
-  .style-section {
-    margin-top: var(--space-4);
+    color: var(--text);
   }
   .style-section h2 {
     margin-top: 0;
+  }
+  /* Spacing between the page's full-width/two-col "rows" below the
+     hero -- lives on this outer wrapper, not on the row's own
+     children, so a skater's two-col-layout and a goalie's lone
+     full-width DeploymentSection/Last10Table both get identical top
+     spacing without pushing one grid-row child down relative to its
+     sibling (which would misalign two cards meant to start flush). */
+  .section-row {
+    margin-top: var(--space-4);
   }
 </style>

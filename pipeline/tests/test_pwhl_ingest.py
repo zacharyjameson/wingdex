@@ -105,9 +105,7 @@ def test_enrichment_backfills_a_preexisting_game_file_missing_shifts(
         row["shifts"] = None
     written_path.write_text(json.dumps(doc))
 
-    result = enrich_pwhl_games_with_shifts(
-        source, league="pwhl", team_code="DET", game_ids=[373]
-    )
+    result = enrich_pwhl_games_with_shifts(source, league="pwhl", team_code="DET", game_ids=[373])
     assert result.fetched_game_ids == [373]
     assert result.already_done_game_ids == []
     assert result.unavailable_game_ids == []
@@ -151,9 +149,7 @@ def test_shifts_fetch_failure_marks_one_game_unavailable_not_fatal(
     written_path.write_text(json.dumps(doc))
 
     source = _ExplodingShiftsSource(delegate)
-    result = enrich_pwhl_games_with_shifts(
-        source, league="pwhl", team_code="DET", game_ids=[373]
-    )
+    result = enrich_pwhl_games_with_shifts(source, league="pwhl", team_code="DET", game_ids=[373])
     assert result.fetched_game_ids == []
     assert result.already_done_game_ids == []
     assert result.unavailable_game_ids == [373]

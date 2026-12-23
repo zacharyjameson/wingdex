@@ -1544,6 +1544,70 @@ long (`metrics/deployment.py`, `metrics/lines.py`).
   actually measured, not an artifact of which games happened to survive
   the coverage gap.
 
+### Deployment card: four further reads ("Deeper look," 2026-12-23)
+
+Below the existing role/linemates/TOI-split block, each scope (season
+and, where it exists, the last-N window) now shows a small "Deeper
+look" grid of four more numbers, all computed from data already on
+disk -- no new fetch for any of them.
+
+- **Special-teams time, ranked against his own position group.**
+  Where this player's own power-play and penalty-kill ice time ranks
+  among his teammates in the SAME position group (forward vs.
+  defense) this scope -- "PP: 2 of 7" means 2nd-most power-play time
+  among the 7 forwards (or defensemen) who had any at all. Shown only
+  for whichever of PP/PK he actually has time on; a player with
+  neither shows an honest "no power-play or penalty-kill time yet"
+  instead of a forced rank.
+
+- **Shift length vs. his group.** His own average shift length
+  compared to his position group's own pooled average (total shift-
+  seconds divided by total shifts across every teammate in that group
+  with any shift data this scope -- a usage-weighted mean, so a
+  handful of short-shift call-ups don't swing it as much as the
+  group's real total ice time does). Labelled "longer than," "shorter
+  than," or "about the same as" his group's average, past a small
+  +/-5-second threshold (not yet validated against real data the way
+  the style/form thresholds are).
+
+- **On-ice impact (5-on-5 shot-attempt share).** This is the same
+  shot-attempt-share idea the Lines card's "most/least effective line"
+  ranking already uses for a forward trio (shots plus misses plus
+  blocks, both ways, while the group is on the ice at 5-on-5, shrunk
+  toward the team's own 5v5 baseline) -- just applied to ONE player's
+  own ice time instead of three players' shared ice. "On ice: 50%"
+  means that while this player himself was on the ice at 5v5, his team
+  took half of all 5v5 shot attempts; compared against "off ice: 49%"
+  (the same number for the rest of the team's 5v5 shifts without him),
+  it's a rough read on whether play tilts toward his team more when
+  he's out there. A confidence badge (Early read/Settling/Established)
+  appears the same way it does everywhere else this shrinkage approach
+  is used; below a minimum amount of his own 5v5 ice time with shot
+  data on file, this honestly says "not enough 5v5 ice time with shot
+  data on file yet" rather than showing a number built from almost
+  nothing (the same floor-before-candidacy principle the Lines card's
+  trio ranking already follows).
+
+- **With vs. without his top linemate.** The same on-ice-share idea
+  again, but split by whether his own top 5v5 linemate (from the
+  linemates list just above) was ALSO on the ice at that moment --
+  "With him: 47% -- without him: 55%" compares shot-attempt share
+  during shifts they shared against shifts he played without that
+  linemate. A player with no regular 5v5 linemate yet this scope, or
+  who hasn't shared enough ice time with his to compare, gets an
+  honest "no regular 5v5 linemate yet" / "hasn't shared enough 5v5 ice
+  time... yet" message instead of a number.
+
+None of these four adjusts for opponent strength, zone starts, or who
+a player is deployed against -- same caveat the Lines card's trio
+ranking already carries, stated on the section's own `(i)` info icon,
+not just here. Built for both NHL and PWHL (reusing the exact same
+`line_effectiveness_supported` capability gate that feature already
+uses, since both depend on the same shift + shot-event data -- no
+separate capability flag was added). See `metrics/impact.py`
+(on-ice/with-without) and `metrics/lines.py`'s `_special_teams_rank`/
+`_shift_length_vs_group` (the two cheaper reads).
+
 ## Line effectiveness (forward-trio shot-attempt share, 2026-12-23)
 
 The home page shows the season's **most effective** and **least

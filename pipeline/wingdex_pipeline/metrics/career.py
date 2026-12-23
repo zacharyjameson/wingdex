@@ -95,7 +95,7 @@ CAREER_SEASON_LO = "19171918"
 
 
 def previous_season_id(season: str) -> str:
-    """"20262027" -> "20252026": the season immediately before `season`,
+    """ "20262027" -> "20252026": the season immediately before `season`,
     in the same 8-digit two-year-span encoding this pipeline and the
     NHL API use throughout. Used as the UPPER bound of a career fetch --
     confirmed live 2026-12-18 that the career query must exclude the
@@ -136,6 +136,7 @@ def _matching_rows(rows: list[dict[str, Any]], player_id: int) -> list[dict[str,
     is entirely absent from a non-empty response" is.
     """
     return [r for r in rows if r.get("playerId") == player_id]
+
 
 # How many consecutive per-player career fetches may fail in a row
 # before ensure_career_baselines stops attempting any further NEW
@@ -262,9 +263,7 @@ def classify_career_direction(
         return CareerResult("not_applicable", None, None)
 
     if fetch_failed:
-        return CareerResult(
-            "career_baseline_unavailable", None, CAREER_BASELINE_UNAVAILABLE_LABEL
-        )
+        return CareerResult("career_baseline_unavailable", None, CAREER_BASELINE_UNAVAILABLE_LABEL)
 
     if career_doc is None:
         return CareerResult("no_data", None, None)
@@ -286,9 +285,7 @@ def classify_career_direction(
     ):
         return CareerResult("no_data", None, None)
 
-    career_noise = noise_estimate_from_sums(
-        baseline["numerator_sum"], baseline["denominator_sum"], spec
-    )
+    career_noise = noise_estimate_from_sums(baseline["numerator_sum"], baseline["denominator_sum"], spec)
     if not career_noise.se:
         return CareerResult("no_data", None, None)
 
@@ -328,9 +325,7 @@ def _sum_skater_summary_rows(rows: list[dict[str, Any]]) -> dict[str, float]:
     this module.
     """
     games_played = sum(r.get("gamesPlayed") or 0 for r in rows)
-    toi_seconds = sum(
-        round((r.get("timeOnIcePerGame") or 0.0) * (r.get("gamesPlayed") or 0)) for r in rows
-    )
+    toi_seconds = sum(round((r.get("timeOnIcePerGame") or 0.0) * (r.get("gamesPlayed") or 0)) for r in rows)
     return {
         "games_played": games_played,
         "toi_seconds": toi_seconds,
@@ -775,9 +770,7 @@ def ensure_career_baselines(
     return CareerBaselinesResult(docs=docs, failed_player_ids=failed)
 
 
-def load_existing_career_baselines(
-    league: str = "nhl", *, as_of_season: str
-) -> dict[int, dict[str, Any]]:
+def load_existing_career_baselines(league: str = "nhl", *, as_of_season: str) -> dict[int, dict[str, Any]]:
     """Every already-written career document for the given season, for
     callers (e.g. the inspect CLI) that only want to read, never fetch.
     `as_of_season` must be given explicitly -- there's no single

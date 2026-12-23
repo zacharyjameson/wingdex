@@ -71,6 +71,21 @@ def player_doc_path(league: str, player_id: int) -> Path:
     return players_dir(league) / f"{player_id}.json"
 
 
+def bio_dir(league: str) -> Path:
+    """Bio (height/weight/shoots-catches) task (2026-12-23): unlike
+    career baselines, a player's height/weight/handedness essentially
+    never changes once captured, so this directory is NOT season-keyed
+    the way career_dir is -- a file here is write-once, never refetched
+    (see metrics/bio.py), until a schema-shape bump requires rewriting
+    it (same bridge-or-rebuild convention as every other data/ file).
+    """
+    return DATA_DIR / league / "bio"
+
+
+def bio_doc_path(league: str, player_id: int) -> Path:
+    return bio_dir(league) / f"{player_id}.json"
+
+
 def career_dir(league: str, as_of_season: str) -> Path:
     """Career baseline files are immutable only WITHIN a season: once
     the in-progress season completes, it becomes a prior season and

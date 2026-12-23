@@ -1,10 +1,13 @@
 {
-  "schema_version": 19,
+  "schema_version": 22,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8481607,
   "name": "Albert Johansson",
   "jersey_number": 20,
+  "height_in": 72,
+  "weight_lb": 200,
+  "shoots_catches": "L",
   "team": "DET",
   "position": "D",
   "position_group": "defense",
@@ -87,8 +90,29 @@
       "save_pct": null
     }
   ],
+  "season_games": [
+    {
+      "game_id": 2026020521,
+      "game_date": "2026-12-12",
+      "opponent": "FLA",
+      "home_away": "home",
+      "goals": 0,
+      "assists": 2,
+      "points": 2,
+      "shots": 0,
+      "hits": 0,
+      "blocked_shots": 0,
+      "plus_minus": 0,
+      "pim": 0,
+      "toi_seconds": 1175,
+      "shots_against": null,
+      "saves": null,
+      "goals_against": null,
+      "save_pct": null
+    }
+  ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T14:39:39+00:00",
+  "generated_at": "2026-12-23T17:40:37+00:00",
   "stats": [
     {
       "key": "points_per_game",

@@ -1,10 +1,13 @@
 {
-  "schema_version": 19,
+  "schema_version": 22,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8480193,
   "name": "Daniil Tarasov",
   "jersey_number": 80,
+  "height_in": 77,
+  "weight_lb": 204,
+  "shoots_catches": "L",
   "team": "DET",
   "position": "G",
   "position_group": "goalie",
@@ -87,8 +90,29 @@
       "save_pct": 0.75
     }
   ],
+  "season_games": [
+    {
+      "game_id": 2026020521,
+      "game_date": "2026-12-12",
+      "opponent": "FLA",
+      "home_away": "home",
+      "goals": null,
+      "assists": null,
+      "points": null,
+      "shots": null,
+      "hits": null,
+      "blocked_shots": null,
+      "plus_minus": null,
+      "pim": null,
+      "toi_seconds": 2645,
+      "shots_against": 16,
+      "saves": 12,
+      "goals_against": 4,
+      "save_pct": 0.75
+    }
+  ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T14:39:39+00:00",
+  "generated_at": "2026-12-23T17:40:37+00:00",
   "stats": [
     {
       "key": "save_pct",

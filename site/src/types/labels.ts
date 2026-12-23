@@ -31,6 +31,7 @@ export interface InfoText {
   shot_summary: string;
   deployment: string;
   line_effectiveness: string;
+  on_ice_impact: string;
 }
 
 // The four confidence_tier values that have display text (see
@@ -117,11 +118,22 @@ export interface ShotZonesLabels {
     outcome_legend: string;
     strength_legend: string;
     all_label: string;
+    // Shot-chart-fixes task (2026-12-23): skater-only combined goal+save
+    // filter ("every shot that reached the net"). Never shown for a
+    // goalie -- his shot_zones already only ever contains shots that
+    // reached him, so an SOG filter there would be a no-op dressed up
+    // as a choice.
+    sog_label: string;
     goal_label: string;
     goal_against_label: string;
     save_label: string;
     miss_label: string;
     block_label: string;
+    // Same task: an (i) caveat next to the "Shot blocked" filter option
+    // (skater-only) -- a bare "Blocks" label reads, to a casual fan, as
+    // "blocks HE made," not "shots of HIS that got blocked." This text
+    // corrects that.
+    block_caveat: string;
     ev_label: string;
     pp_label: string;
     pk_label: string;
@@ -193,6 +205,30 @@ export interface DeploymentLabels {
   pp_units_heading: string;
   last_n_heading_template: string;
   season_heading: string;
+  flexible_positions_note: string;
+  // Deployment-card new-insights task (2026-12-23): the compact stat
+  // grid below the TOI split -- see types/player.ts's
+  // SpecialTeamsRank/ShiftLengthVsGroup/PlayerImpact.
+  insights_heading: string;
+  special_teams_rank_label: string;
+  special_teams_rank_pp_template: string;
+  special_teams_rank_pk_template: string;
+  special_teams_rank_not_applicable_text: string;
+  shift_length_label: string;
+  shift_length_template: string;
+  shift_length_longer_word: string;
+  shift_length_shorter_word: string;
+  shift_length_typical_word: string;
+  shift_length_insufficient_text: string;
+  on_ice_impact_label: string;
+  on_ice_impact_template: string;
+  on_ice_impact_insufficient_text: string;
+  on_ice_impact_not_available_text: string;
+  with_without_label_template: string;
+  with_without_template: string;
+  with_without_not_applicable_text: string;
+  with_without_insufficient_text: string;
+  with_without_not_available_text: string;
 }
 
 // Forward-trio effectiveness (the home page's "most/least effective

@@ -105,9 +105,7 @@ class TestKnownRealExample:
         # exposure, not TOI seconds -- a completely different denominator
         # field (game_count), so this also guards against the two rate
         # families' denominators getting crossed.
-        games = [
-            {"points": self.RAYMOND_SEASON_POINTS, "game_count": self.RAYMOND_SEASON_GAMES}
-        ]
+        games = [{"points": self.RAYMOND_SEASON_POINTS, "game_count": self.RAYMOND_SEASON_GAMES}]
         spec = SKATER_RATE_SPECS["points_per_game"]
         result = ratio_of_sums(games, spec)
         # 30 / 32 = 0.9375 -> rounded to 3 places; matches the real NHL

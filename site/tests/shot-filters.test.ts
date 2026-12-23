@@ -93,6 +93,41 @@ describe("Shot-chart dot classes (CSS-only filters, no script)", () => {
       expect(html, file).toContain('id="out-block"');
     }
   });
+
+  // Shot-chart-fixes task (2026-12-23): a skater-only combined "Shots
+  // on goal" filter (goal + save), and an (i) caveat next to the
+  // "Shot blocked" option clarifying it's the player's OWN shots that
+  // got blocked, not blocks he made.
+  it("a skater page offers the combined SOG (goal+save) filter; a goalie page never does", () => {
+    if (!fs.existsSync(distDir)) return;
+    for (const { file, html } of pagesWithShotChart()) {
+      const isSkaterPage = html.includes('id="out-miss"');
+      if (isSkaterPage) {
+        expect(html, file).toContain('id="out-sog"');
+        expect(html, file).toContain('for="out-sog"');
+      } else {
+        expect(html, file).not.toContain('id="out-sog"');
+      }
+    }
+  });
+
+  it("a skater page's Shot blocked filter carries an (i) caveat explaining it's his own shots, not blocks he made", () => {
+    if (!fs.existsSync(distDir)) return;
+    for (const { file, html } of pagesWithShotChart()) {
+      if (!html.includes('id="out-block"')) continue;
+      expect(html, file).toContain('id="info-tip-block-caveat"');
+    }
+  });
+});
+
+describe("Rink boundary clip (shot-chart-fixes task, 2026-12-23)", () => {
+  it("the goal line / blue line / crease / hash marks are clipped to the real rink-surface outline", () => {
+    if (!fs.existsSync(distDir)) return;
+    for (const { file, html } of pagesWithShotChart()) {
+      expect(html, file).toContain('clipPath id="rink-boards-clip"');
+      expect(html, file).toMatch(/clip-path="url\(#rink-boards-clip\)"/);
+    }
+  });
 });
 
 describe("No inline style=\"...\" attribute anywhere in the built site (CSP convention)", () => {
