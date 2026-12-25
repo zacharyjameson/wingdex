@@ -16,7 +16,6 @@ import { loadTeamSummary } from "../../lib/data/loadTeamSummary.js";
 import { loadLabels } from "../../lib/data/loadLabels.js";
 import { leagueEntry } from "../../lib/data/loadLeagueCapabilities.js";
 import { formatToiPerGame, formatSavePct } from "../../lib/format/toi.js";
-import { confidenceBadgeText } from "../../lib/format/confidenceTier.js";
 import { positionLabel, positionPillGroup } from "../../lib/format/position.js";
 import { activePointStreakDisplayValue, activePointStreakSecondaryNote } from "../../lib/format/streaks.js";
 import { countWithUnit } from "../../lib/format/pluralize.js";
@@ -29,7 +28,7 @@ export interface Props {
 const { league } = Astro.props;
 
 const teamSummary = loadTeamSummary(league);
-const labels = loadLabels();
+const labels = loadLabels(league);
 const { position_groups: positionGroups } = leagueEntry(league);
 
 const minGP = teamSummary.min_games_played_for_leaders;
@@ -64,8 +63,12 @@ const hitsItems: LeaderListItem[] = teamSummary.leaders.hits.map((e) => ({
   secondaryNote: e.per_game !== null ? `${e.per_game}/gm` : null,
 }));
 // No games-played or shots-against floor as of schema v13 (early-read
-// task) -- every goalie who has appeared shows, with his own confidence
-// badge standing in for the floor this title used to name.
+// task) -- every goalie who has appeared shows, regardless of sample
+// size (the confidence badge that used to stand in for that floor was
+// removed from this home-page row, 2026-12-23 layout-defects task --
+// it crowded the value column enough to truncate a real goalie's name
+// ("Michal Postava" -> "Micha..."); that signal still lives on the
+// goalie's own page, in the stats table, same as every other stat).
 const savePctTitle = "Save percentage";
 const savePctItems: LeaderListItem[] = teamSummary.leaders.save_pct.map((e) => ({
   playerId: e.player_id,
@@ -74,7 +77,6 @@ const savePctItems: LeaderListItem[] = teamSummary.leaders.save_pct.map((e) => (
   posGroup: positionPillGroup(e.position, positionGroups),
   displayValue: formatSavePct(e.value),
   secondaryNote: countWithUnit(e.shots_against, "shot faced", "shots faced"),
-  badge: confidenceBadgeText(e.confidence_tier, e.games_played, labels),
 }));
 
 // Active point streaks (Phase A): a direct read of team_summary.json's
@@ -112,7 +114,7 @@ const activeStreakItems: LeaderListItem[] = teamSummary.active_point_streaks.map
   </p>
 
   <h2 class="card-title">
-    Leaders
+    Season leaders
     <InfoIcon id="leader-minimums" text={labels.info.leader_minimums} label="Why is there a minimum games played?" />
     <span class="based-on-note">Based on {countWithUnit(teamSummary.team_games_played, "game")}</span>
   </h2>

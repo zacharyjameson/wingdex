@@ -75,6 +75,12 @@ const linematesHeading =
     <InfoIcon id="deployment" text={labels.info.deployment} label="How is deployment measured?" />
   </h2>
 
+  {/* Card-system cleanup (2026-12-23): PlayerPage.astro no longer
+      renders this whole component for a goalie at all (a goalie's
+      Deployment card is hidden entirely -- see that file's comment),
+      so "not_applicable" is unreachable in practice today. Left in
+      place defensively rather than removed, in case a future role or
+      league ever reaches this status another way. */}
   {dep.status === "not_applicable" && <p class="muted">{t.not_applicable_text}</p>}
   {dep.status === "not_available_for_league" && <p class="muted">{t.not_available_text}</p>}
 
@@ -105,6 +111,7 @@ const linematesHeading =
           labels={labels}
           linemateLabel={linemateLabel}
           scopeKey="season"
+          league={league}
         />
         {dep.last_n && (
           <Fragment>
@@ -119,6 +126,7 @@ const linematesHeading =
               labels={labels}
               linemateLabel={linemateLabel}
               scopeKey="last_n"
+              league={league}
             />
             {staleWindowNote(dep.last_n.through_date) && (
               <p class="cut-note stale-note">{staleWindowNote(dep.last_n.through_date)}</p>
@@ -131,9 +139,16 @@ const linematesHeading =
 </section>
 
 <style>
-  .deployment-section {
-    margin-top: var(--space-4);
-  }
+  /* NO margin-top here (real bug, found + fixed by layout-check.mjs's
+     sibling-row-alignment check, 2026-12-23): this card only ever
+     renders as the right-hand half of PlayerPage.astro's
+     `.two-col-layout.equal-height` row (alongside the Style card) --
+     a stray margin-top here pushed its OWN top edge down 16px below
+     Style's while an `align-items: stretch` row keeps both cards'
+     BOTTOM edges flush, so the two cards shared a bottom edge but not
+     a top one. Row spacing between .section-rows is handled once, on
+     that outer wrapper (see PlayerPage.astro's own .section-row
+     comment) -- this component must never add its own. */
   .deployment-section h2 {
     margin-top: 0;
   }

@@ -90,79 +90,51 @@ const coverageText = t.coverage_template
       <Fragment>
         <p class="coverage">{coverageText}</p>
         <div class="shot-chart">
-          <div class="shot-filters">
-            <fieldset class="shot-filter-group">
-              <legend>{t.filters.outcome_legend}</legend>
-              <div class="filter-option">
-                <input type="radio" name="outcome" id="out-all" checked />
-                <label for="out-all">
+          <div class="shot-toolbar">
+            <div class="filter-field">
+              <span class="filter-field-label">
+                <label for="outcome-select">{t.filters.outcome_legend}</label>
+                <InfoIcon id="block-caveat" text={t.filters.block_caveat} label="What does 'Shot blocked' mean?" />
+              </span>
+              <select id="outcome-select">
+                <option value="all" selected>
                   {t.filters.all_label} ({shots.length})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="outcome" id="out-sog" />
-                <label for="out-sog">
+                </option>
+                <option value="sog">
                   {t.filters.sog_label} ({countByOutcome("goal") + countByOutcome("save")})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="outcome" id="out-goal" />
-                <label for="out-goal">
+                </option>
+                <option value="goal">
                   {t.filters.goal_label} ({countByOutcome("goal")})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="outcome" id="out-save" />
-                <label for="out-save">
+                </option>
+                <option value="save">
                   {t.filters.save_label} ({countByOutcome("save")})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="outcome" id="out-miss" />
-                <label for="out-miss">
+                </option>
+                <option value="miss">
                   {t.filters.miss_label} ({countByOutcome("miss")})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="outcome" id="out-block" />
-                <label for="out-block">
+                </option>
+                <option value="block">
                   {t.filters.block_label} ({countByOutcome("block")})
-                </label>
-                <InfoIcon
-                  id="block-caveat"
-                  text={t.filters.block_caveat}
-                  label="Blocked by whom?"
-                />
-              </div>
-            </fieldset>
-            <fieldset class="shot-filter-group">
-              <legend>{t.filters.strength_legend}</legend>
-              <div class="filter-option">
-                <input type="radio" name="strength" id="str-all" checked />
-                <label for="str-all">
+                </option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="strength-select">{t.filters.strength_legend}</label>
+              <select id="strength-select">
+                <option value="all" selected>
                   {t.filters.all_label} ({shots.length})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="strength" id="str-ev" />
-                <label for="str-ev">
+                </option>
+                <option value="ev">
                   {t.filters.ev_label} ({countByStrength("ev")})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="strength" id="str-pp" />
-                <label for="str-pp">
+                </option>
+                <option value="pp">
                   {t.filters.pp_label} ({countByStrength("pp")})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="strength" id="str-pk" />
-                <label for="str-pk">
+                </option>
+                <option value="pk">
                   {t.filters.pk_label} ({countByStrength("pk")})
-                </label>
-              </div>
-            </fieldset>
-            <div class="filter-option zone-outline-toggle">
+                </option>
+              </select>
+            </div>
+            <div class="filter-field zone-toggle">
               <input type="checkbox" id="show-zones" />
               <label for="show-zones">{t.filters.show_zone_outlines_label}</label>
             </div>
@@ -179,7 +151,7 @@ const coverageText = t.coverage_template
           <table>
             <thead>
               <tr>
-                <th scope="col">{t.zone_table_columns.zone}</th>
+                <th scope="col" class="left">{t.zone_table_columns.zone}</th>
                 <th scope="col">{t.zone_table_columns.shots}</th>
                 <th scope="col">{t.zone_table_columns.goals}</th>
                 <th scope="col">{t.zone_table_columns.shooting_pct}</th>
@@ -204,7 +176,7 @@ const coverageText = t.coverage_template
           <table>
             <thead>
               <tr>
-                <th scope="col">{t.shot_type_table_columns.shot_type}</th>
+                <th scope="col" class="left">{t.shot_type_table_columns.shot_type}</th>
                 <th scope="col">{t.shot_type_table_columns.attempts}</th>
                 <th scope="col">{t.shot_type_table_columns.share}</th>
               </tr>
@@ -229,56 +201,39 @@ const coverageText = t.coverage_template
       <Fragment>
         <p class="coverage">{coverageText}</p>
         <div class="shot-chart">
-          <div class="shot-filters">
-            <fieldset class="shot-filter-group">
-              <legend>{t.filters.outcome_legend}</legend>
-              <div class="filter-option">
-                <input type="radio" name="outcome" id="out-all" checked />
-                <label for="out-all">
+          <div class="shot-toolbar">
+            <div class="filter-field">
+              <label for="outcome-select">{t.filters.outcome_legend}</label>
+              <select id="outcome-select">
+                <option value="all" selected>
                   {t.filters.all_label} ({shots.length})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="outcome" id="out-goal" />
-                <label for="out-goal">
+                </option>
+                <option value="goal">
                   {t.filters.goal_against_label} ({countByOutcome("goal")})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="outcome" id="out-save" />
-                <label for="out-save">
+                </option>
+                <option value="save">
                   {t.filters.save_label} ({countByOutcome("save")})
-                </label>
-              </div>
-            </fieldset>
-            <fieldset class="shot-filter-group">
-              <legend>{t.filters.strength_legend}</legend>
-              <div class="filter-option">
-                <input type="radio" name="strength" id="str-all" checked />
-                <label for="str-all">
+                </option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="strength-select">{t.filters.strength_legend}</label>
+              <select id="strength-select">
+                <option value="all" selected>
                   {t.filters.all_label} ({shots.length})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="strength" id="str-ev" />
-                <label for="str-ev">
+                </option>
+                <option value="ev">
                   {t.filters.ev_label} ({countByStrength("ev")})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="strength" id="str-pp" />
-                <label for="str-pp">
+                </option>
+                <option value="pp">
                   {t.filters.pp_label} ({countByStrength("pp")})
-                </label>
-              </div>
-              <div class="filter-option">
-                <input type="radio" name="strength" id="str-pk" />
-                <label for="str-pk">
+                </option>
+                <option value="pk">
                   {t.filters.pk_label} ({countByStrength("pk")})
-                </label>
-              </div>
-            </fieldset>
-            <div class="filter-option zone-outline-toggle">
+                </option>
+              </select>
+            </div>
+            <div class="filter-field zone-toggle">
               <input type="checkbox" id="show-zones" />
               <label for="show-zones">{t.filters.show_zone_outlines_label}</label>
             </div>
@@ -296,7 +251,7 @@ const coverageText = t.coverage_template
           <table>
             <thead>
               <tr>
-                <th scope="col">{t.zone_table_columns.zone}</th>
+                <th scope="col" class="left">{t.zone_table_columns.zone}</th>
                 <th scope="col">{t.zone_table_columns.shots_faced}</th>
                 <th scope="col">{t.zone_table_columns.goals_against}</th>
                 <th scope="col">{t.zone_table_columns.save_pct}</th>
@@ -354,89 +309,114 @@ const coverageText = t.coverage_template
   .filters-caveat-label {
     font-style: italic;
   }
-  /* Player-page rebalance task (2026-12-23): rink beside filters on a
-     wide screen (the section itself is full-width now, so there's
-     room), stacked -- filters above the rink -- once a screen is
-     narrow enough that two side-by-side columns would squeeze either
-     one too tight. */
+  /* CSS-only shot-filter dropdowns task (2026-12-23): a single compact
+     toolbar row (Outcome select, Strength select, zone-outline
+     checkbox) sits ABOVE the chart, which is centered at a sensible
+     max width -- replacing the old two-column grid (filters beside
+     the rink), which left a big empty gap under the shorter filter
+     column once the rink ran taller, and pushed the chart off-center
+     to the right. ShotDotRink.astro already centers itself
+     (max-width + margin:0 auto) within whatever width it's given, so
+     stacking the toolbar above it needs no extra centering logic here. */
   .shot-chart {
     margin: var(--space-2) 0;
-    display: grid;
-    grid-template-columns: minmax(14rem, 18rem) 1fr;
-    gap: var(--space-4);
-    align-items: start;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
   }
   .shot-chart > * {
     min-width: 0;
+    width: 100%;
   }
-  .shot-filters {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-  @media (max-width: 47.99rem) {
-    .shot-chart {
-      grid-template-columns: 1fr;
-    }
-  }
-  .shot-filter-group {
+  .shot-toolbar {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: var(--space-2) var(--space-3);
-    margin: 0 0 var(--space-2);
+    justify-content: center;
+    align-items: flex-end;
+    gap: var(--space-2) var(--space-4);
   }
-  .shot-filter-group legend {
+  .filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
     font-size: var(--font-size-sm);
-    font-weight: 600;
-    padding: 0 var(--space-1);
   }
-  .filter-option {
+  .filter-field label {
+    font-weight: 600;
+    color: var(--muted);
+    font-size: var(--font-size-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  /* Wraps a field's label together with its (i) icon (the Outcome
+     field's "shot blocked" caveat) ON THE SAME LINE as the label,
+     ABOVE the select -- the icon used to sit as a lone dot below the
+     select instead, floating with no clear connection to either
+     control. */
+  .filter-field-label {
     display: inline-flex;
     align-items: center;
-    gap: 0.3em;
+  }
+  .filter-field select {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: var(--space-2) var(--space-2);
     font-size: var(--font-size-sm);
+    font-family: inherit;
+    max-width: 16rem;
   }
-  .zone-outline-toggle {
-    margin: 0 0 var(--space-2);
-  }
-  .filter-option input:focus-visible {
+  .filter-field select:focus-visible,
+  .filter-field input:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  /* CSS-only shot filters (2026-12-23, no script) -- :has() support is
-     evergreen-browser-only (Chrome 105+/Safari 15.4+/Firefox 121+); on
-     a browser without it, none of these rules ever match, so every dot
-     just stays visible (documented graceful degradation, not a bug).
-     :global() is required because .dot/.zone-outline-rect are rendered
-     by the child ShotDotRink.astro component, outside this file's own
-     scoped-style boundary. */
-  .shot-chart:has(#out-sog:checked) :global(.dot:not(.o-goal):not(.o-save)) {
+  .zone-toggle {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.4em;
+  }
+  .zone-toggle label {
+    font-weight: 400;
+    text-transform: none;
+    color: var(--text);
+    font-size: var(--font-size-sm);
+    letter-spacing: normal;
+  }
+  /* CSS-only shot filters (2026-12-23, no script), now driven by two
+     native <select> elements instead of radio groups -- :has() on a
+     select's own OPTION elements tracks the currently-selected option
+     in every evergreen browser that supports :has() at all (Chrome
+     105+/Safari 15.4+/Firefox 121+); on a browser without :has()
+     support, none of these rules ever match, so every dot just stays
+     visible (documented graceful degradation, not a bug). :global() is
+     required because .dot/.zone-outline-rect are rendered by the child
+     ShotDotRink.astro component, outside this file's own scoped-style
+     boundary. */
+  .shot-chart:has(#outcome-select option[value="sog"]:checked) :global(.dot:not(.o-goal):not(.o-save)) {
     display: none;
   }
-  .shot-chart:has(#out-goal:checked) :global(.dot:not(.o-goal)) {
+  .shot-chart:has(#outcome-select option[value="goal"]:checked) :global(.dot:not(.o-goal)) {
     display: none;
   }
-  .shot-chart:has(#out-save:checked) :global(.dot:not(.o-save)) {
+  .shot-chart:has(#outcome-select option[value="save"]:checked) :global(.dot:not(.o-save)) {
     display: none;
   }
-  .shot-chart:has(#out-miss:checked) :global(.dot:not(.o-miss)) {
+  .shot-chart:has(#outcome-select option[value="miss"]:checked) :global(.dot:not(.o-miss)) {
     display: none;
   }
-  .shot-chart:has(#out-block:checked) :global(.dot:not(.o-block)) {
+  .shot-chart:has(#outcome-select option[value="block"]:checked) :global(.dot:not(.o-block)) {
     display: none;
   }
-  .shot-chart:has(#str-ev:checked) :global(.dot:not(.s-ev)) {
+  .shot-chart:has(#strength-select option[value="ev"]:checked) :global(.dot:not(.s-ev)) {
     display: none;
   }
-  .shot-chart:has(#str-pp:checked) :global(.dot:not(.s-pp)) {
+  .shot-chart:has(#strength-select option[value="pp"]:checked) :global(.dot:not(.s-pp)) {
     display: none;
   }
-  .shot-chart:has(#str-pk:checked) :global(.dot:not(.s-pk)) {
+  .shot-chart:has(#strength-select option[value="pk"]:checked) :global(.dot:not(.s-pk)) {
     display: none;
   }
   .shot-chart:has(#show-zones:checked) :global(.zone-outline-rect) {

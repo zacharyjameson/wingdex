@@ -12,11 +12,12 @@ from wingdex_pipeline.metrics.career import (
     CAREER_MIN_PRIOR_SHOTS_AGAINST,
     CAREER_MIN_PRIOR_TOI_SECONDS,
     CAREER_SEASON_LO,
-    CAREER_TOO_FEW_EVENTS_LABEL,
     NO_PRIOR_SEASONS_LABEL,
     NOT_ENOUGH_CAREER_DATA_LABEL,
     build_goalie_career_document,
     build_skater_career_document,
+    career_direction_labels,
+    career_too_few_events_label,
     classify_career_direction,
     ensure_career_baselines,
     load_existing_career_baselines,
@@ -428,7 +429,7 @@ class TestClassifyCareerDirection:
             career_doc=self._OK_CAREER_SKATER,
         )
         assert result.status == "insufficient_power"
-        assert result.direction_label == CAREER_TOO_FEW_EVENTS_LABEL
+        assert result.direction_label == career_too_few_events_label("nhl")
         assert result.reason == "season_thin"
 
     def test_career_side_lacking_power_gives_insufficient_power(self) -> None:
@@ -537,6 +538,28 @@ class TestClassifyCareerDirection:
         assert result.direction == "up"
         assert result.direction_label == "above his career norm"
 
+    # Pronoun fix (2026-12-23): the PWHL (Detroit Clutch) is a women's
+    # league -- "his career norm" is wrong for it. Currently dormant in
+    # the real pipeline (capabilities.career is False for the PWHL, so
+    # this path isn't reached yet for a real PWHL player -- see
+    # player_metrics.py's career_ok branch), but classify_career_
+    # direction itself must get this right the moment it's called with
+    # league="pwhl", whenever PWHL career support ships.
+    def test_pwhl_career_direction_uses_her_never_his(self) -> None:
+        result = classify_career_direction(
+            category="production",
+            stat_key="points_per_60",
+            spec=SKATER_RATE_SPECS["points_per_60"],
+            season_value=10.0,
+            season_noise=self._POWERED_SEASON_NOISE,
+            career_doc=self._OK_CAREER_SKATER,
+            league="pwhl",
+        )
+        assert result.status == "ok"
+        assert result.direction == "up"
+        assert result.direction_label == "above her career norm"
+        assert "his" not in result.direction_label
+
     def test_direction_down_below_career_norm(self) -> None:
         result = classify_career_direction(
             category="production",
@@ -609,6 +632,43 @@ class TestClassifyCareerDirection:
         assert result.status == "ok"
         assert result.direction == "up"
         assert result.direction_label == "above his career norm"
+
+
+# Pronoun fix (2026-12-23): direct unit coverage on the two helper
+# functions themselves, independent of classify_career_direction's own
+# branching -- see docs/METRICS.md and career.py's _POSSESSIVE_PRONOUN
+# note.
+class TestCareerPronouns:
+    def test_career_direction_labels_defaults_to_his_for_an_unknown_league(self) -> None:
+        # league_config.py already validates league is "nhl"/"pwhl"
+        # before any of this runs -- this is defense in depth, not a
+        # real third league, so it falls back to "his" rather than
+        # raising.
+        labels = career_direction_labels("made_up_league")
+        assert labels["production"]["up"] == "above his career norm"
+
+    def test_career_direction_labels_nhl_uses_his(self) -> None:
+        labels = career_direction_labels("nhl")
+        assert labels["production"]["up"] == "above his career norm"
+        assert labels["production"]["down"] == "below his career norm"
+        assert labels["production"]["no_clear_change"] == "in line with his career norm"
+        assert labels["activity"]["up"] == "more active than his career norm"
+        assert labels["activity"]["down"] == "less active than his career norm"
+
+    def test_career_direction_labels_pwhl_uses_her(self) -> None:
+        labels = career_direction_labels("pwhl")
+        assert labels["production"]["up"] == "above her career norm"
+        assert labels["production"]["down"] == "below her career norm"
+        assert labels["production"]["no_clear_change"] == "in line with her career norm"
+        assert labels["activity"]["up"] == "more active than her career norm"
+        assert labels["activity"]["down"] == "less active than her career norm"
+        for category in labels.values():
+            for text in category.values():
+                assert "his" not in text
+
+    def test_career_too_few_events_label_by_league(self) -> None:
+        assert career_too_few_events_label("nhl") == "too few events to compare to his career"
+        assert career_too_few_events_label("pwhl") == "too few events to compare to her career"
 
 
 class TestEnsureCareerBaselines:

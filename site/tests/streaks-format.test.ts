@@ -27,7 +27,7 @@ describe("describeCurrentPointStreak", () => {
       points: 6,
       start_date: "2026-11-05",
     };
-    expect(describeCurrentPointStreak(streak)).toBe("4 games: 3 G, 3 A (6 pts), since Nov 5, 2026.");
+    expect(describeCurrentPointStreak(streak, "nhl")).toBe("4 games: 3 G, 3 A (6 pts), since Nov 5, 2026.");
   });
 
   it("singular 'game' for a 1-game streak", () => {
@@ -38,13 +38,22 @@ describe("describeCurrentPointStreak", () => {
       points: 1,
       start_date: "2026-12-12",
     };
-    expect(describeCurrentPointStreak(streak)).toContain("1 game:");
+    expect(describeCurrentPointStreak(streak, "nhl")).toContain("1 game:");
   });
 
   it("zero games (his last game had no point) is stated plainly, not as '0 games'", () => {
     const streak: CurrentPointStreak = { games: 0, goals: 0, assists: 0, points: 0, start_date: null };
-    expect(describeCurrentPointStreak(streak)).toBe(
+    expect(describeCurrentPointStreak(streak, "nhl")).toBe(
       "No active point streak -- his last game with this team had no point.",
+    );
+  });
+
+  // Pronoun fix (2026-12-23): the PWHL (Detroit Clutch) is a women's
+  // league -- this sentence must say "her", never "his".
+  it("the PWHL gets 'her', never 'his' (zero games)", () => {
+    const streak: CurrentPointStreak = { games: 0, goals: 0, assists: 0, points: 0, start_date: null };
+    expect(describeCurrentPointStreak(streak, "pwhl")).toBe(
+      "No active point streak -- her last game with this team had no point.",
     );
   });
 });

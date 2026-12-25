@@ -27,7 +27,7 @@ describe("resolveStyle — one honest string per style.status", () => {
   const originalDataDir = process.env.WINGDEX_DATA_DIR;
   process.env.WINGDEX_DATA_DIR = SAMPLE_DATA;
   _resetLabelsCacheForTests();
-  const labels = loadLabels();
+  const labels = loadLabels("nhl");
   process.env.WINGDEX_DATA_DIR = originalDataDir;
 
   it("ok with an archetype resolves to the labels.json entry for that archetype", () => {

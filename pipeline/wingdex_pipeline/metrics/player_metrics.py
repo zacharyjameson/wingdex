@@ -952,6 +952,7 @@ def _write_json(path: Path, document: dict[str, Any]) -> None:
 def _build_stat_entry(
     stat_def: dict[str, Any],
     *,
+    league: str,
     season_value: float | None,
     rolling_value: float | None,
     season_with_team_value: float | None,
@@ -1057,6 +1058,7 @@ def _build_stat_entry(
             season_noise=season_noise,
             career_doc=career_doc,
             fetch_failed=career_fetch_failed,
+            league=league,
         )
         career_baseline = (career_doc or {}).get("baselines", {}).get(key)
 
@@ -1138,6 +1140,7 @@ def _skater_stat_entry(
     rolling_games: list[dict[str, Any]],
     season_games: list[dict[str, Any]],
     *,
+    league: str,
     window_toi_seconds: int,
     confidence_tier: ConfidenceTier,
     pool: list[float],
@@ -1161,7 +1164,7 @@ def _skater_stat_entry(
         rolling_value = giveaway_takeaway_diff_sum(rolling_games)
         season_with_team_value = giveaway_takeaway_diff_sum(season_games)
         # Never evaluated (category=puck_management is never in
-        # DIRECTION_LABELS or CAREER_DIRECTION_LABELS), so no noise
+        # DIRECTION_LABELS or career_direction_labels()), so no noise
         # estimate is needed -- there's no RatioStatSpec for a raw
         # differential anyway. Not rankable either, so it never reaches
         # the shrinkage path -- no shrunk value to compute.
@@ -1185,6 +1188,7 @@ def _skater_stat_entry(
 
     return _build_stat_entry(
         stat_def,
+        league=league,
         season_value=season_value,
         rolling_value=rolling_value,
         season_with_team_value=season_with_team_value,
@@ -1218,6 +1222,7 @@ def _goalie_stat_entry(
     rolling_games: list[dict[str, Any]],
     season_games: list[dict[str, Any]],
     *,
+    league: str,
     window_toi_seconds: int,
     confidence_tier: ConfidenceTier,
     pool: list[float],
@@ -1251,6 +1256,7 @@ def _goalie_stat_entry(
 
     return _build_stat_entry(
         stat_def,
+        league=league,
         season_value=season_value,
         rolling_value=rolling_value,
         season_with_team_value=season_with_team_value,
@@ -1558,6 +1564,7 @@ def build_player_document(
                 peer_row,
                 rolling_games,
                 own_games,
+                league=league,
                 window_toi_seconds=window_toi_seconds,
                 confidence_tier=season_tier,
                 pool=pools.get(sd["key"], []),
@@ -1634,6 +1641,7 @@ def build_player_document(
                 peer_row,
                 rolling_games,
                 own_games,
+                league=league,
                 window_toi_seconds=window_toi_seconds,
                 confidence_tier=season_tier,
                 pool=pools.get(sd["key"], []),

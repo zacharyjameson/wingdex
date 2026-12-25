@@ -26,7 +26,7 @@ export interface Props {
 const { league } = Astro.props;
 
 const teamSummary = loadTeamSummary(league);
-const labels = loadLabels();
+const labels = loadLabels(league);
 const { capabilities } = leagueEntry(league);
 const last10ScopeLabel = windowGamesScopeLabel(league);
 

@@ -1,10 +1,17 @@
 import fs from "node:fs";
 import { labelsPath } from "../paths.js";
+import type { League } from "../paths.js";
 import { validateAgainstSchema } from "../validation/ajv.js";
 import { DataContractError } from "../validation/DataContractError.js";
+import { resolvePronounsDeep } from "../format/pronouns.js";
 import type { LabelsDoc } from "../../types/labels.js";
 
-let cache: LabelsDoc | null = null;
+// Keyed by league, not a single value -- `astro build` builds BOTH
+// leagues' routes in the same process, and (pronoun fix, 2026-12-23) the
+// resolved text now differs by league (he/him/his for the NHL, she/her/
+// her for the PWHL), so a single shared cache would serve one league's
+// pronouns on the other's pages depending on build order.
+const cache = new Map<League, LabelsDoc>();
 
 /**
  * Loads + validates data/labels.json -- the only place the long-form "why
@@ -14,9 +21,15 @@ let cache: LabelsDoc | null = null;
  * config/labels.json, not in Python") -- so any page showing a style or
  * form tag needs this
  * file too, not just the player doc.
+ *
+ * `league` resolves this file's `{he}`/`{him}`/`{his}`/... pronoun
+ * placeholder tokens (see lib/format/pronouns.ts) before returning -- every
+ * caller must pass the league whose page it's rendering, never a shared
+ * "generic" read.
  */
-export function loadLabels(): LabelsDoc {
-  if (cache) return cache;
+export function loadLabels(league: League): LabelsDoc {
+  const cached = cache.get(league);
+  if (cached) return cached;
 
   const file = labelsPath();
   if (!fs.existsSync(file)) {
@@ -35,10 +48,12 @@ export function loadLabels(): LabelsDoc {
     throw new DataContractError(`${file} is not valid JSON (${(err as Error).message})`);
   }
 
-  cache = validateAgainstSchema<LabelsDoc>(parsed, "labels.schema.json", file);
-  return cache;
+  const validated = validateAgainstSchema<LabelsDoc>(parsed, "labels.schema.json", file);
+  const resolved = resolvePronounsDeep(validated, league);
+  cache.set(league, resolved);
+  return resolved;
 }
 
 export function _resetLabelsCacheForTests(): void {
-  cache = null;
+  cache.clear();
 }

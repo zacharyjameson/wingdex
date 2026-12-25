@@ -230,14 +230,28 @@ table,
   font-variant-numeric: tabular-nums;
 }
 
-/* Shared card surface -- leader lists, form lists, and a few player-page
-   sections all use this one visual container instead of each inventing
-   its own border/radius/padding. */
+/* Shared card surface -- leader lists, form lists, and every player-page
+   section all use this ONE visual container instead of each inventing
+   its own border/radius/padding (card-system cleanup, 2026-12-23: a
+   component must NEVER override this padding -- a title, an (i) icon,
+   and a body all share this exact padding box, so a card's own heading
+   lines up with its own rows/cells below it with zero extra markup.
+   Responsive: 16px on a narrow screen, 24px from the same breakpoint
+   `main` already widens its own padding at -- see the media query near
+   the bottom of this file. A table that needs to bleed past this
+   padding for horizontal scroll (StatsTable, the roster table) does so
+   via its OWN deliberately-zero-padding wrapper, documented at each
+   call site, never by overriding `.card` itself.) */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: var(--space-4);
+}
+@media (min-width: 40rem) {
+  .card {
+    padding: var(--space-5);
+  }
 }
 
 .visually-hidden {

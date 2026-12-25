@@ -44,6 +44,7 @@ import { formatBioLine } from "../../lib/format/bio.js";
 import { playerInitials } from "../../lib/format/playerInitials.js";
 import { formatToiPerGame, formatSavePct } from "../../lib/format/toi.js";
 import { playersIndexHref } from "../../lib/urls.js";
+import { resolvePronouns } from "../../lib/format/pronouns.js";
 import type { League } from "../../lib/paths.js";
 import type { PlayerDoc, StatEntry } from "../../types/player.js";
 
@@ -52,7 +53,7 @@ export interface Props {
   league: League;
 }
 const { player, league } = Astro.props;
-const labels = loadLabels();
+const labels = loadLabels(league);
 const leagueConfig = leagueEntry(league);
 const { display_name: leagueDisplayName } = leagueConfig;
 const last10ScopeLabel = windowGamesScopeLabel(league);
@@ -76,7 +77,10 @@ const seasonStyle = resolveStyle(player.style.season, labels);
 const last10Style = resolveStyle(player.style.last10, labels);
 
 const teamNote = player.multi_team_season
-  ? `Traded this season -- ranking uses his full-season, all-teams total; the trend and career views below are scoped to games with ${player.team.split(",").pop()} only.`
+  ? resolvePronouns(
+      `Traded this season -- ranking uses {his} full-season, all-teams total; the trend and career views below are scoped to games with ${player.team.split(",").pop()} only.`,
+      league,
+    )
   : null;
 
 const perGamePairs = player.role === "skater" ? perGameStatPairs(player) : [];
@@ -189,7 +193,7 @@ const heroStats: Array<{ label: string; value: string }> =
         <p class="limited-sample-note">
           <span class="dot" aria-hidden="true"></span>
           <strong>Too few games yet:</strong> {describeMinSample(player.min_sample)} Rankable stats below show
-          "too few games yet" instead of a percentile until he clears even a small early-read bar.
+          "too few games yet" instead of a percentile until {resolvePronouns("{he}", league)} clears even a small early-read bar.
           <InfoIcon id="confidence-insufficient" text={labels.info.confidence_tier} label="What counts as an early read?" />
         </p>
       )
@@ -199,8 +203,11 @@ const heroStats: Array<{ label: string; value: string }> =
         <p class="limited-sample-note">
           <span class="dot" aria-hidden="true"></span>
           <strong>{confidenceBadgeText(player.confidence.season.tier, player.confidence.season.games_played, labels)}:</strong>{" "}
-          {describeMinSample(player.min_sample)} Percentiles and style below are built from a blend of his own
-          small sample and his position's average, not a tiny raw rate taken at face value -- see each one's (i).
+          {describeMinSample(player.min_sample)}{" "}
+          {resolvePronouns(
+            "Percentiles and style below are built from a blend of {his} own small sample and {his} position's average, not a tiny raw rate taken at face value -- see each one's (i).",
+            league,
+          )}
           <InfoIcon id="confidence-early" text={labels.info.confidence_tier} label="What does an early read mean?" />
         </p>
       )
@@ -227,16 +234,28 @@ const heroStats: Array<{ label: string; value: string }> =
     seasonGamesPlayed={player.confidence.season.games_played}
   />
 
-  <div class="section-row">
-    {
-      player.role === "skater" ? (
+  {
+    // Goalies have neither Style (archetypes are skater-only) nor
+    // Deployment (shift tracking -- linemates, lines, PP/PK partners --
+    // is skater-only too): this whole row is omitted entirely for a
+    // goalie, rather than rendering a Deployment card whose only content
+    // is "not applicable to this role." That used to render as a real,
+    // full-width card with a dead one-line message -- removing the row
+    // outright means the grid never reserves a half-width gap for it
+    // either; ShotZoneSection below just follows directly after the hero,
+    // with its own normal margin-top spacing.
+    player.role === "skater" && (
+      <div class="section-row">
         <div class="two-col-layout equal-height">
           <section class="style-section card">
             <h2 class="card-title">
               Style
               <InfoIcon
                 id="style-section"
-                text="What KIND of game he plays, never how good he is at it -- a quiet box score and an active one can both belong to good players in different roles."
+                text={resolvePronouns(
+                  "What KIND of game {he} plays, never how good {he} is at it -- a quiet box score and an active one can both belong to good players in different roles.",
+                  league,
+                )}
                 label="What does 'style' mean?"
               />
             </h2>
@@ -257,14 +276,9 @@ const heroStats: Array<{ label: string; value: string }> =
           </section>
           <DeploymentSection player={player} labels={labels} league={league} />
         </div>
-      ) : (
-        // A goalie has no Style card (style archetypes are skater-only) --
-        // Deployment runs full width alone rather than sharing a two-col
-        // row with an empty second cell.
-        <DeploymentSection player={player} labels={labels} league={league} />
-      )
-    }
-  </div>
+      </div>
+    )
+  }
 
   <ShotZoneSection player={player} labels={labels} league={leagueConfig} />
   {showShotSummary && <ShotSummarySection player={player} labels={labels} />}
@@ -274,7 +288,7 @@ const heroStats: Array<{ label: string; value: string }> =
       player.role === "skater" ? (
         <div class="two-col-layout">
           <Last10Table player={player} labels={labels} league={league} />
-          <StreaksBlock streaks={player.streaks} />
+          <StreaksBlock streaks={player.streaks} league={league} />
         </div>
       ) : (
         // Point streaks are a skater-only concept -- a goalie's Last 10
@@ -442,12 +456,15 @@ const heroStats: Array<{ label: string; value: string }> =
   .style-section h2 {
     margin-top: 0;
   }
-  /* Spacing between the page's full-width/two-col "rows" below the
-     hero -- lives on this outer wrapper, not on the row's own
-     children, so a skater's two-col-layout and a goalie's lone
-     full-width DeploymentSection/Last10Table both get identical top
-     spacing without pushing one grid-row child down relative to its
-     sibling (which would misalign two cards meant to start flush). */
+  /* Spacing above the Style|Deployment two-col row -- lives on this
+     outer wrapper, not on either card itself (neither card may add
+     its own margin-top, or it pushes that one card down relative to
+     its sibling instead of moving the whole row -- see
+     DeploymentSection.astro's own comment on a real example of this).
+     Goalies never render this row at all (see player.role === "skater"
+     above), so there's no "lone full-width card" case to keep aligned
+     with anymore -- this wrapper exists purely for the skater row's
+     own top spacing now. */
   .section-row {
     margin-top: var(--space-4);
   }

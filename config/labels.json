@@ -1,5 +1,5 @@
 {
-  "$comment": "Hand-maintained display text for the form (on_fire/ice_cold, scoped last10/season), the headline-form tooltip, and style (archetype) overlay tags computed in pipeline/wingdex_pipeline/metrics/form.py and metrics/style.py -- see those modules for the exact rule each key labels, and docs/METRICS.md's 'Form tags' / 'Style archetypes' sections for the plain-language explanation. Edit text here, not in Python, so wording can be tuned without touching classification logic. Republished verbatim to data/labels.json (same pattern as config/leagues.json -> data/league_capabilities.json). Validated against data/schema/labels.schema.json. These describe ACTIVITY/STYLE and ON-ICE RESULTS RELATIVE TO TEAMMATES only, never defensive quality or overall player quality -- see each description below. LOCKED 2026-12-17 (owner-approved, real-data check): offensive_menace/defense_first/just_punching_things/offensive_black_hole high-percentile and under-the-radar thresholds (70/40), offensive_minded's moderate threshold (55), and the regular-ice-time floor (40) are all confirmed against a real league-wide distribution (see docs/METRICS.md). The ONE exception, still PROVISIONAL: defensive_black_hole's relative plus/minus ceiling (-1.0 goals/60) -- real DET data only produced two examples all season, not enough to validate with confidence. Do not treat it as final; validate against other teams' data before public launch. No further live pulls are planned until then. ALSO LOCKED 2026-12-17 (per-game-as-headline change): adding the four per-game skater stats did NOT reopen any of the above -- form/style tags, their thresholds, and headline-form logic are computed identically off the per-60 stats only; per-game stats get their own percentile/trend/career/form (required by the same generic machinery every stat_entry gets) but are never consulted for a style archetype or the headline badge. See README 'Per-game vs. per-60 display'.",
+  "$comment": "Hand-maintained display text for the form (on_fire/ice_cold, scoped last10/season), the headline-form tooltip, and style (archetype) overlay tags computed in pipeline/wingdex_pipeline/metrics/form.py and metrics/style.py -- see those modules for the exact rule each key labels, and docs/METRICS.md's 'Form tags' / 'Style archetypes' sections for the plain-language explanation. Edit text here, not in Python, so wording can be tuned without touching classification logic. Republished verbatim to data/labels.json (same pattern as config/leagues.json -> data/league_capabilities.json). Validated against data/schema/labels.schema.json. These describe ACTIVITY/STYLE and ON-ICE RESULTS RELATIVE TO TEAMMATES only, never defensive quality or overall player quality -- see each description below. LOCKED 2026-12-17 (owner-approved, real-data check): offensive_menace/defense_first/just_punching_things/offensive_black_hole high-percentile and under-the-radar thresholds (70/40), offensive_minded's moderate threshold (55), and the regular-ice-time floor (40) are all confirmed against a real league-wide distribution (see docs/METRICS.md). The ONE exception, still PROVISIONAL: defensive_black_hole's relative plus/minus ceiling (-1.0 goals/60) -- real DET data only produced two examples all season, not enough to validate with confidence. Do not treat it as final; validate against other teams' data before public launch. No further live pulls are planned until then. ALSO LOCKED 2026-12-17 (per-game-as-headline change): adding the four per-game skater stats did NOT reopen any of the above -- form/style tags, their thresholds, and headline-form logic are computed identically off the per-60 stats only; per-game stats get their own percentile/trend/career/form (required by the same generic machinery every stat_entry gets) but are never consulted for a style archetype or the headline badge. See README 'Per-game vs. per-60 display'. PRONOUN TOKENS (2026-12-23): any text needing a pronoun uses a literal {he}/{him}/{his}/{He}/{Him}/{His}/{HE}/{himself}/{Himself} placeholder, never a hardcoded word -- site/src/lib/format/pronouns.ts resolves it to he/him/his for the NHL or she/her/her for the PWHL once the page's league is known (loadLabels(league) resolves the whole document once, so no other call site needs to touch this). Add new text the same way: write {his}, not \"his\".",
   "positions": {
     "C": "C",
     "L": "LW",
@@ -15,26 +15,26 @@
     "no_flags_text": "No one is flagged right now."
   },
   "info": {
-    "percentile": "Percentile says WHERE a player sits among his position peers this season -- 70th percentile means at or above about 70% of peers. It says nothing about how big the gap is, and never compares across positions.",
-    "trend": "Compares a player's last few games (his own page names the exact window -- 10 games for the NHL, 3 for the PWHL) against his own season rate. A small sample bounces around by chance alone, the same way 10 coin flips don't always land 5-5 even with a fair coin -- so this only ever says \"up\" or \"down\" when the gap clears a statistical noise threshold, never from a raw eyeball of two numbers.",
-    "career": "Compares this season's rate against this player's own ratio-of-sums rate across every prior completed season -- a different question from the trend above (\"is this season unusual for him, over his whole career\" vs. \"has he moved recently relative to his own season so far\"). Not age- or era-adjusted.",
-    "last_n_games": "Always this player's own last up-to-N games with this team -- never the team's last N games on the schedule, which could include games he missed (healthy scratch, injury, call-up).",
+    "percentile": "Percentile says WHERE a player sits among {his} position peers this season -- 70th percentile means at or above about 70% of peers. It says nothing about how big the gap is, and never compares across positions.",
+    "trend": "Compares a player's last few games ({his} own page names the exact window -- 10 games for the NHL, 3 for the PWHL) against {his} own season rate. A small sample bounces around by chance alone, the same way 10 coin flips don't always land 5-5 even with a fair coin -- so this only ever says \"up\" or \"down\" when the gap clears a statistical noise threshold, never from a raw eyeball of two numbers.",
+    "career": "Compares this season's rate against this player's own ratio-of-sums rate across every prior completed season -- a different question from the trend above (\"is this season unusual for {him}, over {his} whole career\" vs. \"has {he} moved recently relative to {his} own season so far\"). Not age- or era-adjusted.",
+    "last_n_games": "Always this player's own last up-to-N games with this team -- never the team's last N games on the schedule, which could include games {he} missed (healthy scratch, injury, call-up).",
     "data_limitations": "Built from box-score totals only: no shift data, no shot-quality/expected-goals model, no zone-start or quality-of-competition adjustment. Single games are tiny samples -- see each stat's own percentile and trend for how much weight to put on a number.",
     "leader_minimums": "A minimum games-played floor applies before a skater can top a leaderboard, so a hot start over one or two games can't lead a full-season list. Goalies have no such floor -- every goalie who has appeared shows, with a confidence badge instead of a hard cutoff.",
-    "streak": "A point streak is consecutive games a player APPEARED IN with at least one point -- a game he didn't play in neither extends nor breaks it. A plain count, same as the box score: no ranking, no percentile, no noise gating.",
-    "confidence_tier": "A percentile or style read now appears from a player's very first game, not just once he has a full season's worth of data. Below a full sample, it's built from statistical shrinkage: blending his own small-sample number with his position's average, weighted toward the average when the sample is tiny and toward his own number as it grows -- the same idea as regression to the mean (a rookie's hot first week usually cools toward a believable level, not because he got worse, but because a few games were never enough to prove he's that good or that bad). The confidence badge says how much of the blend is really his own data yet: \"Early read\" and \"Settling\" mean shrinkage is doing real work and the number may move a lot with more games; \"Established\" means a full sample, computed exactly as it always was.",
+    "streak": "A point streak is consecutive games a player APPEARED IN with at least one point -- a game {he} didn't play in neither extends nor breaks it. A plain count, same as the box score: no ranking, no percentile, no noise gating.",
+    "confidence_tier": "A percentile or style read now appears from a player's very first game, not just once {he} has a full season's worth of data. Below a full sample, it's built from statistical shrinkage: blending {his} own small-sample number with {his} position's average, weighted toward the average when the sample is tiny and toward {his} own number as it grows -- the same idea as regression to the mean (a rookie's hot first week usually cools toward a believable level, not because {he} got worse, but because a few games were never enough to prove {he}'s that good or that bad). The confidence badge says how much of the blend is really {his} own data yet: \"Early read\" and \"Settling\" mean shrinkage is doing real work and the number may move a lot with more games; \"Established\" means a full sample, computed exactly as it always was.",
     "shot_zones": "Built from real shot locations (goal/save/miss/block), normalized so every shot shows as if the shooter were attacking the same direction. A zone's shooting percentage or save percentage is a plain count, not a rank against position peers -- no percentile, no shrinkage, just what actually happened. Net placement (glove side, blocker side, high, low) isn't in the public data this site uses, so this only ever says WHERE ON THE ICE a shot came from, never where it was aimed in the net.",
     "shot_summary": "Shot attempts, broken out by strength state (even strength, power play, penalty kill), without a shot-location breakdown -- this league's data doesn't yet say where on the ice a shot came from, only that it happened. \"Attempts\" counts shots that went on net or were blocked (this feed has no \"missed the net\" event at all, so it's a Corsi-style proxy, not every shot actually taken); \"on goal\" is attempts minus blocks; shooting %/save % are plain counts, not a rank against position peers.",
     "deployment": "Linemates and ice-time splits here are measured directly from real shift data -- who was actually on the ice at the same time -- not assumed from the hand-maintained projected lines on the home page. This is built only from games where shift data is on file, which for the NHL right now is well under every game played (the league's public shift data has real, scattered gaps) -- never read this as tonight's lineup or a full season's worth of games.",
     "line_effectiveness": "Ranks forward trios by shot-attempt share (shots + misses + blocks, both ways, while all three are on the ice at 5-on-5) relative to the team's own 5v5 average over the same games -- a trio that out-attempts the other team, by creating chances OR suppressing them, ranks above one that doesn't, regardless of how many goals it actually scored. Goals are shown for context but never used to rank: a checking line that allows nothing but hasn't scored is doing its job; a line that scored on a hot night while getting badly outshot usually won't keep winning that way. There's no adjustment for opponent strength, zone starts, or who a line is deployed against -- a trio that always faces the other team's best will look worse here than its real two-way value, and vice versa for a trio that gets easier matchups. Built only from games with BOTH shift data and shot-event data on file, which for the NHL right now is well under every game played.",
     "tier_scaling": "Confidence tiers (early read / settling / established) are scaled to the Clutch's 30-game season instead of reusing the NHL's 82-game thresholds -- \"established\" is reachable several times a season sooner here, with its own absolute minimum so it still takes a real amount of ice time, shots faced, or shared line minutes to earn, not just a handful of events.",
-    "on_ice_impact": "Shot-attempt share -- shots plus misses plus blocks, both ways -- while this one player is actually on the ice at 5-on-5, compared to while he's off it, and compared again to shifts he shares with his top linemate versus shifts without him. Same idea as the Lines card's forward-trio ranking, just for one player's own ice time instead of three players' shared ice. Both sides are shrunk toward the team's own 5v5 average the same way a trio's numbers are, so a tiny sample doesn't read as a verdict -- see the confidence badge for how much of the number is really his own data yet."
+    "on_ice_impact": "Shot-attempt share -- shots plus misses plus blocks, both ways -- while this one player is actually on the ice at 5-on-5, compared to while {he}'s off it, and compared again to shifts {he} shares with {his} top linemate versus shifts without {him}. Same idea as the Lines card's forward-trio ranking, just for one player's own ice time instead of three players' shared ice. Both sides are shrunk toward the team's own 5v5 average the same way a trio's numbers are, so a tiny sample doesn't read as a verdict -- see the confidence badge for how much of the number is really {his} own data yet."
   },
   "sample_data_banner": {
     "text": "SAMPLE DATA, not real stats -- this page was built from a small, trimmed dev/test dataset (pipeline/tests/fixtures/nhl/), not a live pull from the NHL. Numbers here are real-but-tiny snapshots from a handful of players and one game, meant for testing, not analysis."
   },
   "last10_table": {
-    "explainer": "Plain box-score totals, straight from the box score -- no ranking, no percentile, no ice-time adjustment. See the stats below for how these compare to his position peers.",
+    "explainer": "Plain box-score totals, straight from the box score -- no ranking, no percentile, no ice-time adjustment. See the stats below for how these compare to {his} position peers.",
     "row_labels": {
       "last10": "Last 10",
       "season": "Season with Detroit"
@@ -103,7 +103,7 @@
       "save_label": "Saves",
       "miss_label": "Misses",
       "block_label": "Shot blocked",
-      "block_caveat": "This counts shots HE took that an opponent blocked -- not shots he blocked on defense (a separate stat, shown elsewhere on this page).",
+      "block_caveat": "This counts shots {HE} took that an opponent blocked -- not shots {he} blocked on defense (a separate stat, shown elsewhere on this page).",
       "ev_label": "Even strength",
       "pp_label": "Power play",
       "pk_label": "Penalty kill",
@@ -136,67 +136,67 @@
   "headline": {
     "points_per_60": {
       "label": "Scoring form",
-      "description": "The headline form tag for a skater -- a copy of his points_per_60 form (see the 'form' section below), tagged here so a UI can show a single player-level badge without naming the underlying stat."
+      "description": "The headline form tag for a skater -- a copy of {his} points_per_60 form (see the 'form' section below), tagged here so a UI can show a single player-level badge without naming the underlying stat."
     },
     "save_pct": {
       "label": "Save percentage form",
-      "description": "The headline form tag for a goalie -- a copy of his save_pct form (see the 'form' section below), tagged here so a UI can show a single player-level badge without naming the underlying stat."
+      "description": "The headline form tag for a goalie -- a copy of {his} save_pct form (see the 'form' section below), tagged here so a UI can show a single player-level badge without naming the underlying stat."
     }
   },
   "form": {
     "last10": {
       "on_fire": {
         "label": "On fire",
-        "description": "His recent games are unusually good for a player at his position AND clearly above his own season pace -- not just one lucky night. Requires both a strong rank among his position peers and a real-looking gap from his own season number, using the same noise check as the trend chart."
+        "description": "{His} recent games are unusually good for a player at {his} position AND clearly above {his} own season pace -- not just one lucky night. Requires both a strong rank among {his} position peers and a real-looking gap from {his} own season number, using the same noise check as the trend chart."
       },
       "ice_cold": {
         "label": "Ice cold",
-        "description": "His recent games are unusually quiet for a player at his position AND clearly below his own season pace -- not just one quiet night. Requires both a weak rank among his position peers and a real-looking gap from his own season number, using the same noise check as the trend chart."
+        "description": "{His} recent games are unusually quiet for a player at {his} position AND clearly below {his} own season pace -- not just one quiet night. Requires both a weak rank among {his} position peers and a real-looking gap from {his} own season number, using the same noise check as the trend chart."
       }
     },
     "season": {
       "on_fire": {
         "label": "Hot season",
-        "description": "This season is unusually good for a player at his position AND clearly above his own career norm -- not just a strong season by league standards, but a real step up from where he himself usually sits. Requires both a strong season-long rank among his position peers and a real-looking gap from his own career rate, using the same combined noise check as the career comparison. Never shown without a long-enough, usable career baseline to compare against."
+        "description": "This season is unusually good for a player at {his} position AND clearly above {his} own career norm -- not just a strong season by league standards, but a real step up from where {he} {himself} usually sits. Requires both a strong season-long rank among {his} position peers and a real-looking gap from {his} own career rate, using the same combined noise check as the career comparison. Never shown without a long-enough, usable career baseline to compare against."
       },
       "ice_cold": {
         "label": "Cold season",
-        "description": "This season is unusually quiet for a player at his position AND clearly below his own career norm. Requires both a weak season-long rank among his position peers and a real-looking gap from his own career rate. Never shown without a long-enough, usable career baseline to compare against -- a star having a normal season, exactly in line with his own history, never gets this tag just for ranking lower than his absolute best year would suggest."
+        "description": "This season is unusually quiet for a player at {his} position AND clearly below {his} own career norm. Requires both a weak season-long rank among {his} position peers and a real-looking gap from {his} own career rate. Never shown without a long-enough, usable career baseline to compare against -- a star having a normal season, exactly in line with {his} own history, never gets this tag just for ranking lower than {his} absolute best year would suggest."
       }
     }
   },
   "style": {
     "offensive_menace": {
       "label": "Offensive menace",
-      "description": "Ranks near the top of his position in points per 60 minutes. Describes offensive production, not overall quality -- a player can be excellent without ranking here."
+      "description": "Ranks near the top of {his} position in points per 60 minutes. Describes offensive production, not overall quality -- a player can be excellent without ranking here."
     },
     "defense_first": {
       "label": "Defense first",
-      "description": "Ranks near the top of his position in shot-blocking -- a positional, puck-away-from-the-net role. Describes activity, not defensive quality."
+      "description": "Ranks near the top of {his} position in shot-blocking -- a positional, puck-away-from-the-net role. Describes activity, not defensive quality."
     },
     "just_punching_things": {
       "label": "Just punching things",
-      "description": "Ranks near the top of his position in hits, ahead of shot-blocking or offensive production. Describes a physical, high-contact role, not effectiveness."
+      "description": "Ranks near the top of {his} position in hits, ahead of shot-blocking or offensive production. Describes a physical, high-contact role, not effectiveness."
     },
     "offensive_black_hole": {
       "label": "Offensive black hole",
-      "description": "Shoots a lot (ranks near the top of his position in shots per 60) but it isn't translating into points (ranks near the bottom in points per 60). Describes a volume-without-results shooting pattern, not a verdict on his shot quality, linemates, or luck -- any of which could explain the gap."
+      "description": "Shoots a lot (ranks near the top of {his} position in shots per 60) but it isn't translating into points (ranks near the bottom in points per 60). Describes a volume-without-results shooting pattern, not a verdict on {his} shot quality, linemates, or luck -- any of which could explain the gap."
     },
     "offensive_minded": {
       "label": "Offensive minded",
-      "description": "Leans toward offense -- a solidly above-average points-per-60 rank for his position, without ranking high enough to be called an outright Offensive menace."
+      "description": "Leans toward offense -- a solidly above-average points-per-60 rank for {his} position, without ranking high enough to be called an outright Offensive menace."
     },
     "cardio_merchant": {
       "label": "Cardio merchant",
-      "description": "Plays regular minutes but has a quiet box score across the board -- offense, hits, and shot-blocking all below average for his position -- while his on-ice results (goal differential relative to his own teammates over the same games) are neutral or positive. Logs his minutes reliably without padding any activity stat. Not a judgment on skill; plus/minus reflects teammates, goaltending, and matchups too, not just this player."
+      "description": "Plays regular minutes but has a quiet box score across the board -- offense, hits, and shot-blocking all below average for {his} position -- while {his} on-ice results (goal differential relative to {his} own teammates over the same games) are neutral or positive. Logs {his} minutes reliably without padding any activity stat. Not a judgment on skill; plus/minus reflects teammates, goaltending, and matchups too, not just this player."
     },
     "defensive_black_hole": {
       "label": "Defensive black hole",
-      "description": "A rolling recent-games window only, never a single game: plays regular minutes with a quiet box score across the board (offense, hits, and shot-blocking all below average for his position), AND his on-ice goal differential over that same stretch is clearly worse than his own teammates' over the identical games (currently: at least 1 goal/60 worse). Reflects on-ice results relative to teammates plus low activity -- NOT individual defensive quality on its own. Plus/minus is known to include factors outside a player's control (goaltending, teammates, matchups, zone starts), so a short run of this label is not proof of individually weak play. PROVISIONAL: the goal/60 threshold is not yet validated against more than one team's real data -- treat this label as a beta read until it's checked more broadly."
+      "description": "A rolling recent-games window only, never a single game: plays regular minutes with a quiet box score across the board (offense, hits, and shot-blocking all below average for {his} position), AND {his} on-ice goal differential over that same stretch is clearly worse than {his} own teammates' over the identical games (currently: at least 1 goal/60 worse). Reflects on-ice results relative to teammates plus low activity -- NOT individual defensive quality on its own. Plus/minus is known to include factors outside a player's control (goaltending, teammates, matchups, zone starts), so a short run of this label is not proof of individually weak play. PROVISIONAL: the goal/60 threshold is not yet validated against more than one team's real data -- treat this label as a beta read until it's checked more broadly."
     },
     "under_the_radar": {
       "label": "Under the radar",
-      "description": "Below-average activity across offense, hits, and shot-blocking alike, in a limited or part-time role (below-average ice time for his position). A quiet, low-usage role -- not a judgment on how well he's playing it."
+      "description": "Below-average activity across offense, hits, and shot-blocking alike, in a limited or part-time role (below-average ice time for {his} position). A quiet, low-usage role -- not a judgment on how well {he}'s playing it."
     },
     "balanced_presence": {
       "label": "Balanced presence",
@@ -211,11 +211,11 @@
     },
     "settling": {
       "label": "Settling",
-      "description": "More than a game or two, but still short of a full sample -- the number shown blends this player's own rate with his position's average (statistical shrinkage), pulled toward that average less hard than an \"early read\" below it. Expect it to keep moving some as more games are played."
+      "description": "More than a game or two, but still short of a full sample -- the number shown blends this player's own rate with {his} position's average (statistical shrinkage), pulled toward that average less hard than an \"early read\" below it. Expect it to keep moving some as more games are played."
     },
     "early_read": {
       "label": "Early read",
-      "description": "Just a game or two of data so far. The number shown blends this player's own rate with his position's average (statistical shrinkage) rather than taking a tiny sample at face value -- it can move a lot, in either direction, as more games are played."
+      "description": "Just a game or two of data so far. The number shown blends this player's own rate with {his} position's average (statistical shrinkage) rather than taking a tiny sample at face value -- it can move a lot, in either direction, as more games are played."
     },
     "insufficient": {
       "label": "Too few games yet",
@@ -224,7 +224,7 @@
   },
   "deployment": {
     "player_heading": "Deployment",
-    "team_heading": "Lines",
+    "team_heading": "Team lines",
     "not_available_text": "Deployment data isn't available for this league yet.",
     "not_applicable_text": "Goalies don't have shift-based deployment data -- shift tracking is skater-only.",
     "no_shift_data_player_text": "No shift data on file yet for this player in the games we have.",
@@ -252,7 +252,7 @@
     "special_teams_rank_pk_template": "PK: {rank} of {group_size}",
     "special_teams_rank_not_applicable_text": "No power-play or penalty-kill time yet this scope.",
     "shift_length_label": "Shift length",
-    "shift_length_template": "{avg}s/shift -- {comparison} his group's {group_avg}s average",
+    "shift_length_template": "{avg}s/shift -- {comparison} {his} group's {group_avg}s average",
     "shift_length_longer_word": "longer than",
     "shift_length_shorter_word": "shorter than",
     "shift_length_typical_word": "about the same as",
@@ -262,9 +262,9 @@
     "on_ice_impact_insufficient_text": "Not enough 5v5 ice time with shot data on file yet.",
     "on_ice_impact_not_available_text": "Not available for this league yet.",
     "with_without_label_template": "With vs. without {mate_name}",
-    "with_without_template": "With him: {with_pct}% -- without him: {without_pct}%",
+    "with_without_template": "With {him}: {with_pct}% -- without {him}: {without_pct}%",
     "with_without_not_applicable_text": "No regular 5v5 linemate yet this scope.",
-    "with_without_insufficient_text": "Hasn't shared enough 5v5 ice time with his top linemate yet to compare.",
+    "with_without_insufficient_text": "Hasn't shared enough 5v5 ice time with {his} top linemate yet to compare.",
     "with_without_not_available_text": "Not available for this league yet."
   },
   "line_effectiveness": {

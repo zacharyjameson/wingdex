@@ -24,7 +24,7 @@ export interface Props {
 const { league } = Astro.props;
 
 const teamSummary = loadTeamSummary(league);
-const labels = loadLabels();
+const labels = loadLabels(league);
 
 // Lines (Phase 3, linemates/lines, 2026-12-22, see metrics/lines.py).
 // season.games_with_shift_data/games_played/through_date is ALWAYS shown

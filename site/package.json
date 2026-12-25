@@ -11,7 +11,8 @@
     "check": "astro check",
     "check:external-refs": "node scripts/check-external-refs.mjs dist",
     "test": "npm run build && vitest run && npm run check:external-refs",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run",
+    "layout-check": "node scripts/layout-check.mjs"
   },
   "dependencies": {
     "astro": "7.4.1"

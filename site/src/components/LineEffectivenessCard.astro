@@ -9,6 +9,7 @@ import type { LineEffectivenessLabels, LabelsDoc } from "../types/labels.js";
 import { formatToiPerGame } from "../lib/format/toi.js";
 import { positionLabel } from "../lib/format/position.js";
 import { confidenceTierDescription } from "../lib/format/confidenceTier.js";
+import { orderForwardLine } from "../lib/format/lineSlots.js";
 
 export interface Props {
   title: string;
@@ -17,6 +18,16 @@ export interface Props {
   labels: LabelsDoc;
 }
 const { title, entry, t, labels } = Astro.props;
+
+// LW-C-RW order, same lineSlots.ts helper the Lines page's LinesCard
+// already uses (Task 6/8, 2026-12-23) -- this card used to list the
+// three players in whatever arbitrary order metrics/line_effectiveness.py
+// happened to produce (a real example: RW, C, RW), never reordered. When
+// the trio's own position codes don't resolve cleanly to one player per
+// slot (two wingers on the same side, no center at all -- a real case,
+// not hypothetical), `flexible` is true and the trio stays in its
+// original order with an honest note, same convention LinesCard uses.
+const { players: orderedPlayers, flexible } = orderForwardLine(entry.players);
 
 const playerNames = entry.players
   .map((p) => `${p.name ?? `Player ${p.player_id}`}${p.position ? ` (${positionLabel(p.position, labels)})` : ""}`)
@@ -54,41 +65,75 @@ const showSlotRow = entry.slot_for_per_60 !== null || entry.slot_against_per_60 
       </span>
     )}
   </h3>
-  <p class="players">{playerNames}</p>
-  <p class="style-tag">{styleLabel}</p>
 
-  <dl class="stat-grid">
-    <div>
-      <dt>{t.shared_toi_label}</dt>
-      <dd>{formatToiPerGame(entry.shared_ev_seconds)}</dd>
+  {/* Line-effectiveness readability task (2026-12-23): the three
+      players in LW-C-RW order (same orderForwardLine helper the Lines
+      page's own LinesCard uses), each as an aligned name+position
+      chip, instead of a single comma-joined sentence in arbitrary
+      (clustering) order -- a real example used to read "A. DeBrincat
+      (RW), E. Finnie (C), M. Brandsegg-Nygård (RW)". The plain-text
+      sentence is kept for assistive tech via .visually-hidden, so
+      nothing is lost for a screen reader that doesn't benefit from the
+      chip layout. */}
+  <p class="players visually-hidden">{playerNames}</p>
+  <ul class="trio-chips" aria-hidden="true">
+    {orderedPlayers.map((p) => (
+      <li class="trio-chip">
+        <span class="trio-chip-name">{p.name ?? `Player ${p.player_id}`}</span>
+        {p.position && (
+          <span class="pos-pill" data-pos-group="forward">
+            {positionLabel(p.position, labels)}
+          </span>
+        )}
+      </li>
+    ))}
+  </ul>
+  {flexible && <p class="flexible-note">{labels.deployment.flexible_positions_note}</p>}
+
+  <span class="style-chip">{styleLabel}</span>
+
+  <div class="stat-groups">
+    <div class="stat-group">
+      <h4 class="group-label">Ice time</h4>
+      <div class="stat-row">
+        <span class="row-label">{t.shared_toi_label}</span>
+        <span class="row-value">{formatToiPerGame(entry.shared_ev_seconds)}</span>
+      </div>
     </div>
-    <div>
-      <dt>{t.attempt_share_label}</dt>
-      <dd>
-        {pct(entry.shrunk_attempt_share)}
-      </dd>
-    </div>
-    <div>
-      <dt>{t.attempts_label}</dt>
-      <dd>
-        {per60(entry.shrunk_attempts_for_per_60)} / {per60(entry.shrunk_attempts_against_per_60)}
-      </dd>
+    <div class="stat-group">
+      <h4 class="group-label">Shot attempts</h4>
+      <div class="stat-row">
+        <span class="row-label">{t.attempt_share_label}</span>
+        <span class="row-value">{pct(entry.shrunk_attempt_share)}</span>
+      </div>
+      <div class="stat-row">
+        <span class="row-label">{t.attempts_label}</span>
+        <span class="row-value">
+          {per60(entry.shrunk_attempts_for_per_60)} / {per60(entry.shrunk_attempts_against_per_60)}
+        </span>
+      </div>
     </div>
     {showSlotRow && (
-      <div>
-        <dt>{t.slot_label}</dt>
-        <dd>
-          {per60(entry.slot_for_per_60)} / {per60(entry.slot_against_per_60)}
-        </dd>
+      <div class="stat-group">
+        <h4 class="group-label">Scoring chances</h4>
+        <div class="stat-row">
+          <span class="row-label">{t.slot_label}</span>
+          <span class="row-value">
+            {per60(entry.slot_for_per_60)} / {per60(entry.slot_against_per_60)}
+          </span>
+        </div>
       </div>
     )}
-    <div>
-      <dt>{t.goals_for_against_label}</dt>
-      <dd>
-        {entry.goals_for} / {entry.goals_against}
-      </dd>
+    <div class="stat-group">
+      <h4 class="group-label">Goals</h4>
+      <div class="stat-row">
+        <span class="row-label">{t.goals_for_against_label}</span>
+        <span class="row-value">
+          {entry.goals_for} / {entry.goals_against}
+        </span>
+      </div>
     </div>
-  </dl>
+  </div>
 </section>
 
 <style>
@@ -108,30 +153,93 @@ const showSlotRow = entry.slot_for_per_60 !== null || entry.slot_against_per_60 
     border-radius: 999px;
     padding: 0.1em 0.6em;
   }
-  .players {
-    font-size: var(--font-size-sm);
+  /* LW-C-RW player chips (Task 6, 2026-12-23) -- same visual recipe as
+     LinesCard's own line-up row (name + small inline position pill),
+     reused here so every place a forward trio appears on the site
+     looks the same. */
+  .trio-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    list-style: none;
     margin: 0 0 var(--space-1);
+    padding: 0;
   }
-  .style-tag {
+  .trio-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
     font-size: var(--font-size-sm);
-    font-weight: 600;
+  }
+  .trio-chip-name {
+    font-weight: 500;
+  }
+  /* A smaller, inline variant of the shared .pos-pill[data-pos-group]
+     rule (global.css) -- same recipe LinesCard already uses for its
+     own inline chips. */
+  .pos-pill {
+    display: inline-block;
+    padding: 0 0.35em;
+    border-radius: 999px;
+    background: var(--chip-bg);
+    color: var(--muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    vertical-align: middle;
+  }
+  .flexible-note {
+    display: block;
+    margin: 0 0 var(--space-2);
+    font-size: var(--font-size-xs);
+    color: var(--muted);
+    font-style: italic;
+  }
+  .style-chip {
+    display: inline-block;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
     color: var(--link);
+    background: var(--chip-bg);
+    border-radius: 999px;
+    padding: 0.2em 0.7em;
     margin: 0 0 var(--space-3);
   }
-  .stat-grid {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: var(--space-1) var(--space-3);
-    font-size: var(--font-size-sm);
-    margin: 0;
+  /* Grouped stat rows with bold group headers ("Ice time"/"Shot
+     attempts"/"Scoring chances"/"Goals") replacing the former flat
+     <dl> -- every row is still a simple label-left/value-right pair at
+     a fixed height, just visually clustered under a heading instead
+     of running together with no structure. Both the Most-effective and
+     Least-effective cards share this one component, so they're
+     guaranteed identical structure. */
+  .stat-groups {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
   }
-  .stat-grid dt {
+  .group-label {
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin: 0 0 0.2rem;
+  }
+  .stat-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    font-size: var(--font-size-sm);
+    padding: 0.15rem 0;
+  }
+  .row-label {
     color: var(--muted);
   }
-  .stat-grid dd {
-    margin: 0;
+  .row-value {
     font-weight: 600;
     text-align: right;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 </style>

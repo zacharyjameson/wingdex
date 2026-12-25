@@ -22,7 +22,9 @@ import { positionLabel } from "../../lib/format/position.js";
 import { resolveFormChip } from "../../lib/format/form.js";
 import { windowGamesScopeLabel } from "../../lib/format/windowLabel.js";
 import { formatSavePct } from "../../lib/format/toi.js";
+import { formatStatValue } from "../../lib/format/last10Totals.js";
 import { playerHref } from "../../lib/urls.js";
+import { resolvePronouns } from "../../lib/format/pronouns.js";
 import type { League } from "../../lib/paths.js";
 import type { PlayerDoc, PositionGroup } from "../../types/player.js";
 
@@ -32,7 +34,7 @@ export interface Props {
 const { league } = Astro.props;
 
 const players = loadPlayers(league);
-const labels = loadLabels();
+const labels = loadLabels(league);
 const { display_name: leagueDisplayName } = leagueEntry(league);
 const lastUpdated = latestGeneratedAt(players);
 // All players loaded in one build share the same pipeline run, so the
@@ -47,10 +49,10 @@ const GROUPS: Array<{ key: PositionGroup; label: string; isGoalieGroup: boolean 
   { key: "goalie", label: "Goalies", isGoalieGroup: true },
 ];
 
-/** The roster table's 4th column value: season points for a skater,
- * season save percentage for a goalie -- never both, since a player's
- * doc only ever carries one role's totals (the other role's fields are
- * always null, see types/player.ts's TotalsEntry). */
+/** The roster table's headline 4th column value: season points for a
+ * skater, season save percentage for a goalie -- never both, since a
+ * player's doc only ever carries one role's totals (the other role's
+ * fields are always null, see types/player.ts's TotalsEntry). */
 function statColumnValue(player: PlayerDoc): string {
   if (player.role === "goalie") {
     const pct = player.season_totals_with_team.save_pct;
@@ -58,6 +60,16 @@ function statColumnValue(player: PlayerDoc): string {
   }
   const pts = player.season_totals_with_team.points;
   return pts === null ? "—" : String(pts);
+}
+
+/** Goals-against average isn't a TotalsEntry field (it's a rate, not a
+ * plain count) -- it's already computed once, on player.stats, by the
+ * same generic stat-entry machinery every other stat gets. Read it
+ * from there rather than re-deriving it, same as PlayerPage.astro's
+ * own hero-stat lookup. */
+function gaaValue(player: PlayerDoc): string {
+  const v = player.stats.find((s) => s.key === "gaa")?.season_value ?? null;
+  return v === null ? "—" : v.toFixed(2);
 }
 ---
 <Layout
@@ -95,15 +107,38 @@ function statColumnValue(player: PlayerDoc): string {
                       </th>
                       <th scope="col">POS</th>
                       <th scope="col">GP</th>
-                      <th scope="col">{isGoalieGroup ? "SV%" : "PTS"}</th>
+                      {isGoalieGroup ? (
+                        <Fragment>
+                          <th scope="col">SV%</th>
+                          <th scope="col" class="opt-md">GAA</th>
+                          <th scope="col" class="opt-lg">SA</th>
+                        </Fragment>
+                      ) : (
+                        <Fragment>
+                          <th scope="col" class="opt-md">G</th>
+                          <th scope="col" class="opt-md">A</th>
+                          <th scope="col">PTS</th>
+                          <th scope="col" class="opt-lg">+/-</th>
+                          <th scope="col" class="opt-lg">TOI/GM</th>
+                        </Fragment>
+                      )}
                       <th scope="col" class="col-form">
                         Form
+                        <InfoIcon
+                          id={`form-col-${key}`}
+                          text={resolvePronouns(
+                            "Scoring form: on fire / ice cold / hot or cold season tags (save-percentage form for goalies), shown only when a player is clearly above or below {his} own norm.",
+                            league,
+                          )}
+                          label="What does the Form column mean?"
+                        />
                       </th>
                     </tr>
                   </thead>
                   <tbody>
                     {group.map((p) => {
                       const chip = p.headline_form ? resolveFormChip(p.headline_form.last10, "last10", labels) : null;
+                      const toi = p.season_totals_with_team.avg_toi_seconds;
                       return (
                         <tr class="roster-row">
                           <td class="col-name">
@@ -115,12 +150,26 @@ function statColumnValue(player: PlayerDoc): string {
                             <span class="pos-pill" data-pos-group={key}>{positionLabel(p.position, labels)}</span>
                           </td>
                           <td class="num">{p.games_played_with_team}</td>
-                          <td class="num">{statColumnValue(p)}</td>
+                          {isGoalieGroup ? (
+                            <Fragment>
+                              <td class="num">{statColumnValue(p)}</td>
+                              <td class="num opt-md">{gaaValue(p)}</td>
+                              <td class="num opt-lg">{formatStatValue("shots_against", p.season_totals_with_team.shots_against)}</td>
+                            </Fragment>
+                          ) : (
+                            <Fragment>
+                              <td class="num opt-md">{formatStatValue("goals", p.season_totals_with_team.goals)}</td>
+                              <td class="num opt-md">{formatStatValue("assists", p.season_totals_with_team.assists)}</td>
+                              <td class="num">{statColumnValue(p)}</td>
+                              <td class="num opt-lg">{formatStatValue("plus_minus", p.season_totals_with_team.plus_minus)}</td>
+                              <td class="num opt-lg">{toi === null ? "—" : formatStatValue("avg_toi_seconds", toi)}</td>
+                            </Fragment>
+                          )}
                           <td class="col-form">
                             {chip && chip.active ? (
                               <FormChip chip={chip} scopeLabel={last10ScopeLabel} tag={p.headline_form!.last10.tag} id={`roster-${p.player_id}`} />
                             ) : (
-                              <span class="no-form">—</span>
+                              <span class="no-form visually-hidden">No scoring form flag right now.</span>
                             )}
                           </td>
                         </tr>
@@ -210,7 +259,16 @@ function statColumnValue(player: PlayerDoc): string {
     background: var(--surface);
     z-index: 1;
   }
-  .col-form {
+  /* Same compound-for-compound fix as .col-name above, same root cause
+     (a bare `.col-form` class alone can't out-specificity the scoped
+     `.roster-table th, .roster-table td` right-align rule once Astro's
+     data-astro-cid attributes are added to every compound) -- the Form
+     column's header and chip were both silently staying right-aligned
+     instead of left, same direction as everything else in the row so
+     it never LOOKED like a header/row mismatch, but it wasn't the
+     left-aligned text column the design actually called for. */
+  .roster-table th.col-form,
+  .roster-table td.col-form {
     text-align: left;
   }
   /* Whole-row click target: a single stretched link in the name cell,
@@ -256,10 +314,31 @@ function statColumnValue(player: PlayerDoc): string {
   .num {
     font-variant-numeric: tabular-nums;
   }
-  .no-form {
-    color: var(--muted);
-  }
   .empty {
     color: var(--muted);
+  }
+  /* Responsive column collapse (Task 5, 2026-12-23): mobile-first --
+     the "opt-md"/"opt-lg" columns (G/A or GAA, then +/- / TOI-per-game
+     or SA) are hidden by default and only reappear once there's real
+     room, so a 375px screen shows just the core columns (Name/POS/GP/
+     PTS-or-SV%/Form) instead of relying entirely on the card's own
+     horizontal scroll. Least-important-first, matching the roster's
+     own priority order; .table-scroll's horizontal scroll is still
+     there as the last-resort fallback at any width. Same breakpoints
+     already used elsewhere on the site (ShotZoneSection's 48rem,
+     .two-col-layout's 64rem). */
+  .opt-md,
+  .opt-lg {
+    display: none;
+  }
+  @media (min-width: 48rem) {
+    .opt-md {
+      display: table-cell;
+    }
+  }
+  @media (min-width: 64rem) {
+    .opt-lg {
+      display: table-cell;
+    }
   }
 </style>

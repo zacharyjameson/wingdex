@@ -12,17 +12,20 @@ import type {
   Streaks,
 } from "../../types/player.js";
 import type { ActivePointStreakEntry } from "../../types/teamSummary.js";
+import type { League } from "../paths.js";
 import { formatDate } from "./last10Window.js";
 import { countWithUnit } from "./pluralize.js";
+import { resolvePronouns } from "./pronouns.js";
 
 /** "4 games: 3 G, 3 A (6 pts), since Nov 5, 2026." or "No active point
- * streak -- his last game with this team had no point." when games is
- * 0. Callers that already label this fact (e.g. StreaksBlock.astro's
- * "Current:" heading) get a plain sentence back, not a redundantly
- * double-labeled one. */
-export function describeCurrentPointStreak(streak: CurrentPointStreak): string {
+ * streak -- his/her last game with this team had no point." when games
+ * is 0 (`league` picks the right pronoun -- see pronouns.ts). Callers
+ * that already label this fact (e.g. StreaksBlock.astro's "Current:"
+ * heading) get a plain sentence back, not a redundantly double-labeled
+ * one. */
+export function describeCurrentPointStreak(streak: CurrentPointStreak, league: League): string {
   if (streak.games === 0 || streak.start_date === null) {
-    return "No active point streak -- his last game with this team had no point.";
+    return resolvePronouns("No active point streak -- {his} last game with this team had no point.", league);
   }
   return (
     `${countWithUnit(streak.games, "game")}: ${streak.goals} G, ` +

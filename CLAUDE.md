@@ -558,3 +558,118 @@ npm test        # build + vitest + external-ref scan
   test suite stayed green throughout), but it's a larger diff than this
   task strictly needed; worth a look before committing if a tighter
   diff is preferred.
+- Layout-defects pass (2026-12-23): a dedicated round on real, confirmed
+  visual bugs across the site, found by inspecting real built pages at
+  1440/1024/768/375px (Playwright, `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=
+  mac14` needed on this mac13 host for the Chromium binary to install
+  at all), never guessed. **Real bugs fixed:** (1) `.card` padding was
+  flat at every width -- now 16px mobile/24px desktop (one shared rule
+  in `global.css`, reused by every card automatically); (2)
+  `StatsTable.astro`'s "STAT" header rendered right-aligned against its
+  own left-aligned rows -- a genuine Astro scoped-style specificity bug
+  (`thead th`'s `data-astro-cid`-inflated specificity beat the
+  `.col-stat` override), same category already seen once before in
+  `PlayersIndexPage.astro`'s roster table -- fixed there too (`.col-
+  form` had the identical latent bug, just not visibly misaligned since
+  both header and body lost the same way). (3) A goalie's Deployment
+  card used to render alone, full-width, showing only "not applicable
+  to this role" -- `PlayerPage.astro` now omits that whole row entirely
+  for a goalie. (4) The home Leaders page's Save % card could truncate
+  a real name ("Michal Postava" -> "Micha...") once a confidence badge
+  crowded the row -- the badge is gone from every home-page leader row
+  (player-page only now) and the name wraps instead of ellipsis-
+  clipping, `LeaderList.astro`. (5) `PlayersIndexPage.astro`'s roster
+  table gained G/A/+/-/TOI-per-game (skaters) and GAA/SA (goalies)
+  columns, responsive column collapse at 48rem/64rem, a real empty
+  (not dashed) FORM cell plus an explanatory `(i)`. (6)
+  `LineEffectivenessCard.astro` redesigned: players now LW-C-RW ordered
+  (`lib/format/lineSlots.ts`'s existing `orderForwardLine`, same helper
+  `LinesCard.astro` already used) as chips with position pills instead
+  of an arbitrary-order sentence, style label as a real chip, stats
+  grouped under bold headers ("Ice time"/"Shot attempts"/"Scoring
+  chances"/"Goals"). The Lines page's duplicate "Lines"/"Lines" H1+H2
+  fixed by renaming `config/labels.json`'s `deployment.team_heading` to
+  "Team lines" (one config change, all 3 call sites). (7) Shot-location
+  filters are now two native `<select>`s (Outcome/Strength) in a
+  compact toolbar instead of a radio-fieldset column with a large dead
+  area beneath it -- still zero script, via `:has(select option
+  [value]:checked)`; `tests/shot-filters.test.ts` rewritten for the new
+  markup. (8) `DeploymentSection.astro` had a stray `margin-top` that
+  pushed the Deployment card's top edge 16px below Style's in their
+  shared two-col row (bottom edges matched via `align-items: stretch`,
+  tops didn't) -- removed; spacing is owned once, by `PlayerPage.astro`'s
+  `.section-row` wrapper, never by a card itself.
+  **`npm run layout-check`** (new, `site/scripts/layout-check.mjs`,
+  dev-only, NOT part of `npm test`): a Playwright-driven script against
+  the built `dist/`, checking (a) card vertical overflow, (b) a REAL
+  page-level horizontal scroll (deliberately not the naive
+  `scrollWidth>clientWidth`, which false-positives on `InfoIcon`'s
+  `.info-tip` tooltip box -- a real, invisible-by-default
+  `position:absolute` layout box that inflates `scrollWidth`/
+  `scrollHeight` with zero visible pixels; confirmed by hand this
+  round, and also the reason (a)'s check ignores invisible descendants
+  the same way, including a closed native `<details>`, which this
+  Chromium build hides via a mechanism that isn't literally
+  `display:none`), (c) card header/body left-edge alignment, (d)
+  sibling-same-row top-edge alignment (grouped by the container's own
+  `grid-template-columns` track count), (e) a truncated name next to a
+  visible badge. Confirmed clean (zero findings) across both leagues'
+  home sub-pages, players list, one skater, one goalie, at 1440/375px,
+  against real recomputed `data/` (24 page/width combinations). Site
+  233 tests passed, pipeline 769 tests passed/ruff clean (pipeline
+  untouched this round). No live calls, no commits, no AI attribution
+  added. **Not addressed, lower priority / judgment calls, not re-
+  litigated this round:** the style-chip/confidence-badge color
+  palette is reused as-is, not re-themed; `layout-check.mjs`'s
+  sibling-row-alignment check assumes `grid-auto-flow: row` with every
+  child spanning exactly one track (true for every grid on this site
+  today, not asserted generically).
+- League-aware pronouns, a real bug fix (2026-12-23): every player-
+  facing "he/him/his" on the site was hardcoded regardless of league --
+  wrong on PWHL (Detroit Clutch, a women's league) pages. Site-side fix:
+  any text needing a pronoun now carries a literal `{he}`/`{him}`/
+  `{his}`/`{He}`/`{Him}`/`{His}`/`{HE}`/`{himself}`/`{Himself}` token
+  instead of the hardcoded word (a contraction like "he's" is written
+  `{he}'s`, needing no token of its own); `site/src/lib/format/
+  pronouns.ts`'s `resolvePronouns`/`resolvePronounsDeep` resolve those
+  to he/him/his (NHL) or she/her/her (PWHL) once `league` is known.
+  `loadLabels(league)` (signature changed, now `League`-aware with a
+  `Map<League, LabelsDoc>` cache -- both leagues build in the same
+  `astro build` process, so a single cached value would leak one
+  league's resolved text onto the other's pages) resolves the whole of
+  `config/labels.json` once per league; a handful of literal strings
+  outside that file (`format/career.ts`, `format/streaks.ts`,
+  `DeploymentScopeBlock.astro`, `PlayersIndexPage.astro`'s FORM-column
+  tooltip, and four spots in `PlayerPage.astro` -- the confidence-tier
+  notes, the Style section's info icon, and the multi-team-season
+  note) needed the same token treatment directly. Pipeline-side fix:
+  `metrics/career.py`'s `direction_label` text is computed and written
+  directly into a player's own JSON at pipeline time, not resolved at
+  site-render time, so the site-side fix can't reach it -- replaced the
+  old `CAREER_TOO_FEW_EVENTS_LABEL`/`CAREER_DIRECTION_LABELS` module
+  constants with `career_too_few_events_label(league)`/
+  `career_direction_labels(league)` functions; `classify_career_
+  direction` gained a `league: str = "nhl"` keyword param (defaulted so
+  the ~15 existing unrelated test call sites didn't all need touching),
+  threaded through `player_metrics.py`'s `_build_stat_entry` ->
+  `_skater_stat_entry`/`_goalie_stat_entry` -> `build_player_document`'s
+  two call sites. Confirmed this pipeline path is currently dormant for
+  the PWHL (`capabilities.career` is still false there, see the PWHL
+  entry above) -- fixed proactively since PWHL career support is
+  already a flagged, not-yet-built Open item, not in response to a
+  currently-visible symptom. Verified for real, not assumed: built
+  both leagues (`npm run build`, real on-disk `data/`, no sample-data
+  override) and grepped every single `dist/clutch/**/index.html` for
+  bare he/him/his/He/Him/His/HE/himself/Himself -- zero hits, and zero
+  unresolved `{...}` tokens anywhere in `dist/`; spot-checked the NHL
+  side still renders "his" unchanged. New tests: `site/tests/
+  career-status.test.ts` and `streaks-format.test.ts` each gained PWHL
+  assertions; `pipeline/tests/test_career.py` gained a `TestCareerPro
+  nouns` class plus one `league="pwhl"` case on `classify_career_
+  direction` itself. Site 237 tests passed (up from 233), pipeline 774
+  passed/ruff clean (up from 769). `config/labels.json`'s own
+  `$comment` documents the token convention for future edits; the same
+  edit was hand-copied to its four mirrors (`data/labels.json`,
+  `site/sample-data/labels.json`, both `site/tests/fixtures/*/
+  labels.json`) per the established convention -- nothing auto-syncs
+  them. No live calls, no commits, no AI attribution added.

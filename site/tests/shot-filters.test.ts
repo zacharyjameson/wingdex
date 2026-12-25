@@ -69,52 +69,60 @@ describe("Shot-chart dot classes (CSS-only filters, no script)", () => {
     expect(totalDotsChecked, "expected at least one real dot across every shot-chart page").toBeGreaterThan(0);
   });
 
-  it("every filter <input id> has a matching <label for>", () => {
+  // Dropdown-filters task (2026-12-23): the old radio-group fieldsets
+  // (id="out-*"/"str-*" per option) became two native <select> elements
+  // (id="outcome-select"/"strength-select", one option per choice) plus
+  // the unchanged "show zone outlines" checkbox -- still CSS-only, via
+  // `:has(select#outcome-select option[value="..."]:checked)`, just a
+  // more compact toolbar than a radiogroup-per-option.
+  it("every filter <select id>/<input id> has a matching <label for>", () => {
     if (!fs.existsSync(distDir)) return;
     const pages = pagesWithShotChart();
     expect(pages.length).toBeGreaterThan(0);
     for (const { file, html } of pages) {
-      const ids = [...html.matchAll(/<input[^>]*\bid="([a-z0-9-]+)"/g)].map((m) => m[1]);
-      const relevantIds = ids.filter((id) => id?.startsWith("out-") || id?.startsWith("str-") || id === "show-zones");
-      expect(relevantIds.length, `expected filter inputs on ${file}`).toBeGreaterThan(0);
+      const ids = [...html.matchAll(/<(?:select|input)[^>]*\bid="([a-z0-9-]+)"/g)].map((m) => m[1]);
+      const relevantIds = ids.filter(
+        (id) => id === "outcome-select" || id === "strength-select" || id === "show-zones",
+      );
+      expect(relevantIds.length, `expected filter controls on ${file}`).toBeGreaterThan(0);
       for (const id of relevantIds) {
         expect(html, `expected a <label for="${id}"> on ${file}`).toContain(`for="${id}"`);
       }
     }
   });
 
-  it("a goalie page's outcome filter never offers Misses/Blocks (a shot that doesn't reach him can't be filtered by them)", () => {
+  it("a goalie page's outcome select never offers Misses/Blocks (a shot that doesn't reach him can't be filtered by them)", () => {
     if (!fs.existsSync(distDir)) return;
     for (const { file, html } of pagesWithShotChart()) {
-      if (!html.includes('id="out-miss"')) continue;
-      // A page WITH out-miss/out-block is a skater page -- a goalie
-      // page's fieldset only ever has out-all/out-goal/out-save (see
+      if (!html.includes('<option value="miss"')) continue;
+      // A page WITH a "miss" option is a skater page -- a goalie page's
+      // outcome select only ever has all/goal/save (see
       // ShotZoneSection.astro's goalie branch).
-      expect(html, file).toContain('id="out-block"');
+      expect(html, file).toContain('<option value="block"');
     }
   });
 
   // Shot-chart-fixes task (2026-12-23): a skater-only combined "Shots
-  // on goal" filter (goal + save), and an (i) caveat next to the
+  // on goal" option (goal + save), and an (i) caveat next to the
   // "Shot blocked" option clarifying it's the player's OWN shots that
   // got blocked, not blocks he made.
-  it("a skater page offers the combined SOG (goal+save) filter; a goalie page never does", () => {
+  it("a skater page offers the combined SOG (goal+save) option; a goalie page never does", () => {
     if (!fs.existsSync(distDir)) return;
     for (const { file, html } of pagesWithShotChart()) {
-      const isSkaterPage = html.includes('id="out-miss"');
+      const isSkaterPage = html.includes('<option value="miss"');
       if (isSkaterPage) {
-        expect(html, file).toContain('id="out-sog"');
-        expect(html, file).toContain('for="out-sog"');
+        expect(html, file).toContain('<option value="sog"');
+        expect(html, file).toContain('for="outcome-select"');
       } else {
-        expect(html, file).not.toContain('id="out-sog"');
+        expect(html, file).not.toContain('<option value="sog"');
       }
     }
   });
 
-  it("a skater page's Shot blocked filter carries an (i) caveat explaining it's his own shots, not blocks he made", () => {
+  it("a skater page's Shot blocked option carries an (i) caveat explaining it's his own shots, not blocks he made", () => {
     if (!fs.existsSync(distDir)) return;
     for (const { file, html } of pagesWithShotChart()) {
-      if (!html.includes('id="out-block"')) continue;
+      if (!html.includes('<option value="block"')) continue;
       expect(html, file).toContain('id="info-tip-block-caveat"');
     }
   });

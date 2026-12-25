@@ -9,8 +9,10 @@
 // duplicating markup.
 import type { DeploymentScope, LinemateEntry } from "../types/player.js";
 import type { DeploymentLabels, LabelsDoc } from "../types/labels.js";
+import type { League } from "../lib/paths.js";
 import { formatToiPerGame } from "../lib/format/toi.js";
 import { confidenceBadgeText } from "../lib/format/confidenceTier.js";
+import { resolvePronouns } from "../lib/format/pronouns.js";
 import {
   findTopMate,
   formatShotSharePct,
@@ -34,8 +36,12 @@ export interface Props {
   // InfoIcon's own id (a real DOM id, must be page-unique) needs a
   // scope-qualified suffix.
   scopeKey: string;
+  // Pronoun fix (2026-12-23): the "% of his 5v5 time" linemate-share
+  // text below is a literal string, not from labels.json, so it needs
+  // the league directly to pick "his"/"her".
+  league: League;
 }
-const { scope, heading, linematesHeading, t, labels, linemateLabel, scopeKey } = Astro.props;
+const { scope, heading, linematesHeading, t, labels, linemateLabel, scopeKey, league } = Astro.props;
 
 const pct = formatShotSharePct;
 const str = scope.special_teams_rank;
@@ -89,7 +95,10 @@ const withoutBadge = withoutTop.confidence_tier
               <span>{linemateLabel(mate)}</span>
               <span class="linemate-share">
                 {mate.share_of_own_time !== null
-                  ? `${Math.round(mate.share_of_own_time * 100)}% of his 5v5 time`
+                  ? resolvePronouns(
+                      `${Math.round(mate.share_of_own_time * 100)}% of {his} 5v5 time`,
+                      league,
+                    )
                   : formatToiPerGame(mate.shared_seconds)}
               </span>
             </li>

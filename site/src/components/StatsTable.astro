@@ -140,7 +140,7 @@ function peerGroupLabel(stat: StatEntry): string {
                 <td class="col-text">
                   <span aria-hidden="true">{trendArrow(stat.trend)}</span> {resolveTrendText(stat.trend)}
                 </td>
-                <td class="col-text">{resolveCareerText(stat.career)}</td>
+                <td class="col-text">{resolveCareerText(stat.career, league)}</td>
               </tr>
             );
           })
@@ -152,27 +152,34 @@ function peerGroupLabel(stat: StatEntry): string {
 
 <style>
   .stats-table {
-    padding: var(--space-3) 0 var(--space-4);
-    /* Player-page rebalance task (2026-12-23): this table now sits
-       full width directly under the hero section (previously it was
-       first inside a two-column layout's own right-hand column, which
-       is why it never needed its own top spacing before). */
+    /* Card-system cleanup (2026-12-23): no padding override here --
+       this card uses the SAME padding box as every other card
+       (global.css's .card), so the "Stats vs. position peers" title
+       lines up exactly with the stat rows below it. The table itself
+       still needs to scroll horizontally past that padding on a narrow
+       screen (six columns don't fit 375px) -- .table-scroll below
+       handles that on its own, inset by the card's normal padding,
+       not by zeroing it. Only margin-top (spacing from the hero
+       section above) stays here -- that's layout-flow spacing between
+       sections, not an ad-hoc margin on the title itself. */
     margin-top: var(--space-4);
-  }
-  .stats-table h2 {
-    padding: 0 var(--space-4);
   }
   /* A horizontal scroll-shadow hint (pure CSS, no JS -- the classic
      dual-gradient trick): a soft shadow fades in at whichever edge
      still has unscrolled content, and disappears once scrolled all
      the way to it. Six columns don't fit 375px, and nothing about a
      plain table otherwise signals it's the card, not the page, that
-     scrolls. Repeated verbatim on every .table-scroll in the site
-     (Last10Table/Last10GamesTable/PlayersIndexPage) -- a shared class
-     would need a global stylesheet import these scoped-style
-     components don't have. */
+     scrolls. overflow-y stays visible (never auto/hidden/a fixed
+     height) -- this card's body must never grow its own internal
+     scrollbar; see docs note in PlayerPage.astro's module comment and
+     the dev-only `npm run layout-check` script, which fails the build
+     if any card's content ever regresses into one. Repeated verbatim
+     on every .table-scroll in the site (Last10Table/Last10GamesTable/
+     PlayersIndexPage) -- a shared class would need a global stylesheet
+     import these scoped-style components don't have. */
   .table-scroll {
     overflow-x: auto;
+    overflow-y: visible;
     background:
       linear-gradient(to right, var(--surface) 50%, rgba(0, 0, 0, 0)) 0 0,
       linear-gradient(to left, var(--surface) 50%, rgba(0, 0, 0, 0)) 100% 0,
@@ -210,8 +217,19 @@ function peerGroupLabel(stat: StatEntry): string {
   tbody tr:first-child td {
     border-top: none;
   }
+  /* thead th.col-stat is a REAL bug fix, not belt-and-suspenders: Astro's
+     style scoping appends a data-astro-cid attribute to every compound in
+     a descendant selector, which inflates `thead th` (two type selectors,
+     both scoped) to a higher specificity than a bare `.col-stat`/
+     `th.col-stat` override can out-specificity -- the exact failure mode
+     already diagnosed once in this repo (see PlayersIndexPage.astro's
+     roster-table comment). It silently won here too: the header cell's
+     own "Stat" text was rendering right-aligned, out near the SEASON
+     column, while every row below it stayed correctly left-aligned --
+     compound-for-compound against `thead th` fixes it for good. */
   .col-stat,
-  th.col-stat {
+  th.col-stat,
+  thead th.col-stat {
     text-align: left;
     font-weight: 600;
     /* Widened from 11rem (player-page rebalance task, 2026-12-23) --

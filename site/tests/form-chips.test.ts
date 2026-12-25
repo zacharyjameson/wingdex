@@ -15,7 +15,7 @@ describe("resolveFormChip — the two scopes are independent and may disagree", 
   const originalDataDir = process.env.WINGDEX_DATA_DIR;
   process.env.WINGDEX_DATA_DIR = SAMPLE_DATA;
   _resetLabelsCacheForTests();
-  const labels = loadLabels();
+  const labels = loadLabels("nhl");
   process.env.WINGDEX_DATA_DIR = originalDataDir;
 
   it("a real on_fire tag resolves to the labels.json text for that scope", () => {
@@ -90,7 +90,7 @@ describe("resolveFormChip — streak-aware 'why' text (basis field)", () => {
   const originalDataDir = process.env.WINGDEX_DATA_DIR;
   process.env.WINGDEX_DATA_DIR = SAMPLE_DATA;
   _resetLabelsCacheForTests();
-  const labels = loadLabels();
+  const labels = loadLabels("nhl");
   process.env.WINGDEX_DATA_DIR = originalDataDir;
 
   it("basis 'streak' appends the concrete streak length to the description", () => {

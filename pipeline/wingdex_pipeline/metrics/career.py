@@ -159,7 +159,6 @@ CareerComparisonStatus = str
 
 NO_PRIOR_SEASONS_LABEL = "no prior NHL seasons"
 NOT_ENOUGH_CAREER_DATA_LABEL = "not enough career data yet"
-CAREER_TOO_FEW_EVENTS_LABEL = "too few events to compare to his career"
 # Distinct from NOT_ENOUGH_CAREER_DATA_LABEL: this means a baseline MAY
 # exist, but this run's fetch for a player with no existing on-disk
 # baseline failed (an operational API/network failure, not bad data --
@@ -169,6 +168,24 @@ CAREER_TOO_FEW_EVENTS_LABEL = "too few events to compare to his career"
 # "never attempted" from "tried and failed this run").
 CAREER_BASELINE_UNAVAILABLE_LABEL = "career data temporarily unavailable"
 
+# Pronoun fix (2026-12-23): the PWHL (Detroit Clutch) is a women's
+# league -- a hardcoded "his" here was wrong for it. This dict/function
+# is currently DORMANT for the PWHL in practice (capabilities.career is
+# still False there, so classify_career_direction below is never called
+# for a PWHL player yet -- see player_metrics.py's career_ok branch),
+# but fixed here too so the bug doesn't resurface the moment PWHL career
+# support ships.
+_POSSESSIVE_PRONOUN: dict[str, str] = {"nhl": "his", "pwhl": "her"}
+
+
+def _possessive(league: str) -> str:
+    return _POSSESSIVE_PRONOUN.get(league, "his")
+
+
+def career_too_few_events_label(league: str) -> str:
+    return f"too few events to compare to {_possessive(league)} career"
+
+
 # Deliberately separate from trend.py's DIRECTION_LABELS: "trending
 # up/down" describes a recent trajectory, which is the wrong framing for
 # "where does this season sit relative to his whole career." Like
@@ -177,23 +194,25 @@ CAREER_BASELINE_UNAVAILABLE_LABEL = "career data temporarily unavailable"
 # who knows GAA is lower-is-better applies that themselves, same
 # principle as higher_is_better in player_metrics.py. "puck_management"
 # is absent on purpose, same reasoning as trend.py.
-CAREER_DIRECTION_LABELS: dict[str, dict[str, str]] = {
-    "production": {
-        "up": "above his career norm",
-        "down": "below his career norm",
-        "no_clear_change": "in line with his career norm",
-    },
-    "goaltending": {
-        "up": "above his career norm",
-        "down": "below his career norm",
-        "no_clear_change": "in line with his career norm",
-    },
-    "activity": {
-        "up": "more active than his career norm",
-        "down": "less active than his career norm",
-        "no_clear_change": "in line with his career norm",
-    },
-}
+def career_direction_labels(league: str) -> dict[str, dict[str, str]]:
+    his = _possessive(league)
+    return {
+        "production": {
+            "up": f"above {his} career norm",
+            "down": f"below {his} career norm",
+            "no_clear_change": f"in line with {his} career norm",
+        },
+        "goaltending": {
+            "up": f"above {his} career norm",
+            "down": f"below {his} career norm",
+            "no_clear_change": f"in line with {his} career norm",
+        },
+        "activity": {
+            "up": f"more active than {his} career norm",
+            "down": f"less active than {his} career norm",
+            "no_clear_change": f"in line with {his} career norm",
+        },
+    }
 
 
 @dataclass(frozen=True)
@@ -232,8 +251,16 @@ def classify_career_direction(
     season_noise: NoiseEstimate | None,
     career_doc: dict[str, Any] | None,
     fetch_failed: bool = False,
+    league: str = "nhl",
 ) -> CareerResult:
     """Decide this stat's career-comparison status/direction/label.
+
+    `league` picks the right pronoun ("his" for the NHL, "her" for the
+    PWHL) in the direction/insufficient-power labels below -- see
+    career_direction_labels/career_too_few_events_label and the pronoun-
+    fix note on _POSSESSIVE_PRONOUN above. Defaults to "nhl" only for
+    backward compatibility with existing callers/tests that don't pass
+    it; every real call site should pass the actual league.
 
     `season_value` / `season_noise` are this season's OWN value and
     noise estimate -- player_metrics.py passes the same
@@ -259,7 +286,8 @@ def classify_career_direction(
     the output: "never had a baseline to begin with this run" is not the
     same claim as "tried and failed this run."
     """
-    if category not in CAREER_DIRECTION_LABELS:
+    direction_labels = career_direction_labels(league)
+    if category not in direction_labels:
         return CareerResult("not_applicable", None, None)
 
     if fetch_failed:
@@ -296,7 +324,7 @@ def classify_career_direction(
             reason = "season_thin"
         else:
             reason = "career_thin"
-        return CareerResult("insufficient_power", None, CAREER_TOO_FEW_EVENTS_LABEL, reason)
+        return CareerResult("insufficient_power", None, career_too_few_events_label(league), reason)
 
     combined_se = (season_noise.se**2 + career_noise.se**2) ** 0.5
     gap = season_value - baseline["value"]
@@ -310,7 +338,7 @@ def classify_career_direction(
     else:
         direction = "no_clear_change"
 
-    return CareerResult("ok", direction, CAREER_DIRECTION_LABELS[category][direction])
+    return CareerResult("ok", direction, direction_labels[category][direction])
 
 
 def _sum_skater_summary_rows(rows: list[dict[str, Any]]) -> dict[str, float]:
