@@ -91,6 +91,24 @@ def stat_definitions(league: str) -> list[dict[str, Any]]:
     return league_entry(league)["stat_definitions"]
 
 
+def league_team_count(league: str) -> int:
+    """Team-data task (2026-12-30): how many teams this league's own
+    standings should report -- used by completeness.py's
+    check_team_record_completeness so a standings table that's missing
+    a team (a parsing bug, a partial fetch) fails loudly instead of
+    silently publishing a short table.
+    """
+    return league_entry(league)["league_team_count"]
+
+
+def team_vitals_stats(league: str) -> list[dict[str, Any]]:
+    """Team-data task (2026-12-30): this league's team-vitals stat
+    definitions (key/label/higher_is_better/format), empty for a league
+    whose feed doesn't support team-level rate stats at all (PWHL, as
+    of this writing -- see config/leagues.json's own comment)."""
+    return league_entry(league).get("team_vitals_stats", [])
+
+
 def streak_form_config(league: str) -> dict[str, Any]:
     """Phase A: this league's `streak_form` thresholds (show_streak_min_games/
     on_fire_min_streak_games/require_multipoint_game_in_streak) -- see

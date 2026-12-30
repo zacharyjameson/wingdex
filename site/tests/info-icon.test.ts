@@ -46,7 +46,7 @@ describe("InfoIcon — accessible markup contract", () => {
     expect(html).toContain('role="tooltip"');
   });
 
-  it("the home page's leader/leader-minimums info icons use the same contract", () => {
+  it("the team home page's own info icons (team vitals, points %) use the same contract", () => {
     const file = path.join(distDir, "index.html");
     if (!fs.existsSync(file)) return;
     const html = fs.readFileSync(file, "utf-8");

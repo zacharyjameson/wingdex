@@ -28,7 +28,10 @@
     "deployment": "Linemates and ice-time splits here are measured directly from real shift data -- who was actually on the ice at the same time -- not assumed from the hand-maintained projected lines on the home page. This is built only from games where shift data is on file, which for the NHL right now is well under every game played (the league's public shift data has real, scattered gaps) -- never read this as tonight's lineup or a full season's worth of games.",
     "line_effectiveness": "Ranks forward trios by shot-attempt share (shots + misses + blocks, both ways, while all three are on the ice at 5-on-5) relative to the team's own 5v5 average over the same games -- a trio that out-attempts the other team, by creating chances OR suppressing them, ranks above one that doesn't, regardless of how many goals it actually scored. Goals are shown for context but never used to rank: a checking line that allows nothing but hasn't scored is doing its job; a line that scored on a hot night while getting badly outshot usually won't keep winning that way. There's no adjustment for opponent strength, zone starts, or who a line is deployed against -- a trio that always faces the other team's best will look worse here than its real two-way value, and vice versa for a trio that gets easier matchups. Built only from games with BOTH shift data and shot-event data on file, which for the NHL right now is well under every game played.",
     "tier_scaling": "Confidence tiers (early read / settling / established) are scaled to the Clutch's 30-game season instead of reusing the NHL's 82-game thresholds -- \"established\" is reachable several times a season sooner here, with its own absolute minimum so it still takes a real amount of ice time, shots faced, or shared line minutes to earn, not just a handful of events.",
-    "on_ice_impact": "Shot-attempt share -- shots plus misses plus blocks, both ways -- while this one player is actually on the ice at 5-on-5, compared to while {he}'s off it, and compared again to shifts {he} shares with {his} top linemate versus shifts without {him}. Same idea as the Lines card's forward-trio ranking, just for one player's own ice time instead of three players' shared ice. Both sides are shrunk toward the team's own 5v5 average the same way a trio's numbers are, so a tiny sample doesn't read as a verdict -- see the confidence badge for how much of the number is really {his} own data yet."
+    "on_ice_impact": "Shot-attempt share -- shots plus misses plus blocks, both ways -- while this one player is actually on the ice at 5-on-5, compared to while {he}'s off it, and compared again to shifts {he} shares with {his} top linemate versus shifts without {him}. Same idea as the Lines card's forward-trio ranking, just for one player's own ice time instead of three players' shared ice. Both sides are shrunk toward the team's own 5v5 average the same way a trio's numbers are, so a tiny sample doesn't read as a verdict -- see the confidence badge for how much of the number is really {his} own data yet.",
+    "team_vitals": "Each number here is this team's own season-long rate, ranked against every other team in the league -- \"5th of 32\" means 5th-best, not simply 5th-highest: for the two stats where fewer is better (goals allowed per game, shots allowed per game), the lowest number gets the best rank, tracked per stat rather than assumed. A rank describes a result that already happened this season, never a cause -- it doesn't say WHY a team's power play is good or bad, just where the number sits.",
+    "standings": "Points percentage is the share of every point available so far that a team has actually earned -- the standard way hockey compares teams that have played a different number of games, since an overtime or shootout result still earns at least one point, unlike a plain regulation loss. Each league sets its own maximum points per game (the NHL's is 2; the PWHL's is 3 -- see the PWHL record format note on this page), so the number only ever compares fairly within one league, never across them.",
+    "pwhl_record_format": "The PWHL's own real points system is 3-2-1-0, not the NHL's 2-1-0: a regulation win earns 3 points, an overtime-or-shootout win earns 2, an overtime-or-shootout loss earns 1, and a regulation loss earns 0. Records here show the league's own four-number format, RW-OTW-OTL-RL -- regulation wins, overtime-or-shootout wins, overtime-or-shootout losses, regulation losses -- in that order."
   },
   "sample_data_banner": {
     "text": "SAMPLE DATA, not real stats -- this page was built from a small, trimmed dev/test dataset (pipeline/tests/fixtures/nhl/), not a live pull from the NHL. Numbers here are real-but-tiny snapshots from a handful of players and one game, meant for testing, not analysis."
@@ -284,5 +287,23 @@
     "style_two_way": "Two-way",
     "style_getting_outshot": "Getting outshot",
     "style_balanced": "Balanced"
+  },
+  "team_home": {
+    "intro_template": "Standings, team vitals, and the latest results for the {team} roster -- no predictions, no playoff odds, just what's already happened this season. Click through to Leaders for player stats.",
+    "standings_heading": "Standings",
+    "vitals_heading": "Team vitals",
+    "vitals_based_on_games_template": "Based on {games} games this season.",
+    "strengths_heading": "Strengths",
+    "weaknesses_heading": "Weaknesses",
+    "strengths_weaknesses_empty_text": "Not enough team vitals on file yet to call out strengths or weaknesses.",
+    "recent_results_heading": "Recent results",
+    "upcoming_games_heading": "Upcoming games",
+    "no_recent_results_text": "No finished games on file yet this season.",
+    "no_upcoming_games_text": "No upcoming games on the schedule right now.",
+    "team_leaders_heading": "Team leaders",
+    "view_full_leaders_label": "See the full leaders list",
+    "as_of_label": "Data as of",
+    "wildcard_template": "Wild card: {rank} of {of} in the {name} race",
+    "full_table_disclosure_label": "Show the full {count}-team league table"
   }
 }

@@ -1,12 +1,13 @@
 ---
-// Home-page-as-three-sub-pages task (2026-12-23): a tab strip linking the
-// three real routes a league's home page is now split across (Leaders,
-// Lines, Trending) -- see lib/urls.ts's homeHref/linesHref/trendingHref
-// and docs/ARCHITECTURE.md's "Routes" section. Plain <a> elements (no
-// JS, same convention as Header.astro's league switch); the active tab
-// carries aria-current="page" the same way the league switch's active
-// option does.
-import { homeHref, linesHref, trendingHref } from "../lib/urls.js";
+// Home-page-as-three-sub-pages task (2026-12-23), extended by the
+// team-home-page task (2026-12-30): a tab strip linking the five real
+// routes under a league's home prefix (Team, Leaders, Lines, Trending,
+// Players) -- see lib/urls.ts's homeHref/leadersHref/linesHref/
+// trendingHref/playersIndexHref and docs/ARCHITECTURE.md's "Routes"
+// section. Plain <a> elements (no JS, same convention as Header.astro's
+// league switch); the active tab carries aria-current="page" the same
+// way the league switch's active option does.
+import { homeHref, leadersHref, linesHref, trendingHref, playersIndexHref } from "../lib/urls.js";
 import type { League, HomeSubpage } from "../lib/paths.js";
 
 export interface Props {
@@ -16,9 +17,11 @@ export interface Props {
 const { league, active } = Astro.props;
 
 const TABS: Array<{ key: HomeSubpage; label: string; href: string }> = [
-  { key: "leaders", label: "Leaders", href: homeHref(league) },
+  { key: "team", label: "Team", href: homeHref(league) },
+  { key: "leaders", label: "Leaders", href: leadersHref(league) },
   { key: "lines", label: "Lines", href: linesHref(league) },
   { key: "trending", label: "Trending", href: trendingHref(league) },
+  { key: "players", label: "Players", href: playersIndexHref(league) },
 ];
 ---
 <nav class="home-subnav" aria-label="Team overview sections">

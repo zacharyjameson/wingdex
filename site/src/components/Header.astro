@@ -9,25 +9,27 @@
 // through lib/urls.ts so it respects both the configurable base path
 // (WINGDEX_BASE_PATH) and the per-league /clutch/ route prefix -- see
 // that module's module docstring.
-import { homeHref, playersIndexHref, linesHref, trendingHref } from "../lib/urls.js";
+import { homeHref, leadersHref, playersIndexHref, linesHref, trendingHref } from "../lib/urls.js";
 import { SITE_NAME } from "../config/site.js";
 import type { League, HomeSubpage } from "../lib/paths.js";
 
 export interface Props {
   league: League;
-  // Home-page-as-three-sub-pages task: which home sub-page (if any) this
-  // page is, so the league switch can send a reader from e.g. /lines/ to
-  // /clutch/lines/ rather than always back to /clutch/'s Leaders page.
-  // Undefined on every non-home page (players index/player pages), which
-  // always switch league to that other league's Leaders/home page --
-  // there's no PWHL/NHL equivalent of "the same player" to preserve.
+  // Home-page-as-three-sub-pages task, extended for the team-home-page
+  // task (2026-12-30): which home sub-page (if any) this page is, so the
+  // league switch can send a reader from e.g. /lines/ to /clutch/lines/
+  // rather than always back to /clutch/'s team page. Undefined on a
+  // player's own page (the one page with no PWHL/NHL equivalent of "the
+  // same player" to preserve).
   subpage?: HomeSubpage;
 }
 const { league, subpage } = Astro.props;
 
 function leagueHomeHref(target: League): string {
+  if (subpage === "leaders") return leadersHref(target);
   if (subpage === "lines") return linesHref(target);
   if (subpage === "trending") return trendingHref(target);
+  if (subpage === "players") return playersIndexHref(target);
   return homeHref(target);
 }
 

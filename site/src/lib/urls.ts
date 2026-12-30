@@ -25,16 +25,29 @@ export function playersIndexHref(league: League = "nhl"): string {
   return `${import.meta.env.BASE_URL}${leaguePrefix(league)}players/`;
 }
 
+// Team-home-page task (2026-12-30): homeHref() is now the TEAM page (team
+// record/standings/vitals/recent+upcoming games), not Leaders -- the
+// former player-leaders page that used to live at the bare league route
+// moved to its own "/leaders/" route (leadersHref, below) so a reader
+// lands on "how's the team doing" first, then drills into player stats.
+// See components/pages/TeamHomePage.astro and docs/ARCHITECTURE.md
+// "Routes".
 export function homeHref(league: League = "nhl"): string {
   return `${import.meta.env.BASE_URL}${leaguePrefix(league)}`;
 }
 
+// Team-home-page task (2026-12-30): the player-leaders page's own route,
+// now that the bare league route (homeHref) is the team page instead.
+export function leadersHref(league: League = "nhl"): string {
+  return `${import.meta.env.BASE_URL}${leaguePrefix(league)}leaders/`;
+}
+
 // Home-page-as-three-sub-pages task (2026-12-23): the former single home
 // page (leaders + lines + trending, all on one page) is now three real
-// routes under the same league prefix -- homeHref() stays the Leaders
-// page (so every existing link to "the home page" keeps working
-// unchanged), with linesHref/trendingHref as its siblings. See
-// components/HomeSubNav.astro for the tab strip that links all three.
+// routes under the same league prefix; team-home-page task (2026-12-30)
+// added a fourth (the team page, at homeHref) and folded the players
+// index into the same sub-nav as a fifth tab. See components/
+// HomeSubNav.astro for the tab strip that links all five.
 export function linesHref(league: League = "nhl"): string {
   return `${import.meta.env.BASE_URL}${leaguePrefix(league)}lines/`;
 }

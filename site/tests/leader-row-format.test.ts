@@ -52,9 +52,16 @@ const STARTS_WITH_RANK = /^\d+ \S/;
 // above, just without the parens around POS.
 const NAME_POS_VALUE_NO_PARENS = /\S(?: \S+)* [A-Z]{1,2} \S/;
 
-describe("Home page leader rows — rendered TEXT (not just markup) separates rank, name, position, and value", () => {
+describe("Leaders/Trending pages' rows — rendered TEXT (not just markup) separates rank, name, position, and value", () => {
+  // Team-home-page task (2026-12-30): these rows moved off the bare
+  // league route when it became the Team page -- LeaderList rows live
+  // at /leaders/ now, form-highlight rows at /trending/ (that move
+  // itself dates to the 2026-12-23 home-page split; this file's
+  // assertions were still pointed at the old "index.html" bare route
+  // until now, so the second test below had been silently skipping
+  // via its own `if (!row) return` ever since).
   it("a leader row's stripped text reads 'rank Name POS value', never 'rankNamePOSvalue'", () => {
-    const html = readDist("index.html");
+    const html = readDist("leaders/index.html");
     if (!html) return;
     const row = html.match(/<li class="row"[^>]*>\s*<a[^>]*href="\/players\/\d+\/"[\s\S]*?<\/li>/);
     expect(row).not.toBeNull();
@@ -64,7 +71,7 @@ describe("Home page leader rows — rendered TEXT (not just markup) separates ra
   });
 
   it("a form-highlight row (heating up / cooling off / standout / down year) separates name, position, and tag with real text, not CSS gap alone", () => {
-    const html = readDist("index.html");
+    const html = readDist("trending/index.html");
     if (!html) return;
     const row = html.match(/<section class="form-list[\s\S]*?<li[^>]*>\s*<a href="\/players\/\d+\/"[\s\S]*?<\/li>/);
     if (!row) return; // every form list may be legitimately empty on a given build's data

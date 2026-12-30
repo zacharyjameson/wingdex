@@ -64,13 +64,16 @@ export function schemaDir(): string {
 // team code the same way for either league).
 export type League = "nhl" | "pwhl";
 
-// Home-page-as-three-sub-pages task (2026-12-23): which of the three real
-// routes under a league's home prefix the current page is -- "leaders" is
-// the league's bare home route (homeHref), so it's also the default for
-// any page/component that doesn't pass this explicitly (every existing
-// non-home page keeps compiling without threading it through). See
-// lib/urls.ts's linesHref/trendingHref and components/HomeSubNav.astro.
-export type HomeSubpage = "leaders" | "lines" | "trending";
+// Team-home-page task (2026-12-30): which of the five real routes under a
+// league's home prefix the current page is. The league's bare home route
+// (homeHref) is now the TEAM page, not Leaders -- the former single-page
+// split (home-page-as-three-sub-pages, 2026-12-23) added "leaders" as its
+// own default here; that default is now wrong for the new team page, so
+// every one of the five list pages passes this explicitly (Layout/Header/
+// HomeSubNav all take it as a required-in-practice prop on these pages).
+// See lib/urls.ts's homeHref/leadersHref/linesHref/trendingHref/
+// playersIndexHref and components/HomeSubNav.astro.
+export type HomeSubpage = "team" | "leaders" | "lines" | "trending" | "players";
 
 export function playersDir(league: League): string {
   return path.join(dataDir(), league, "players");
@@ -88,4 +91,13 @@ export const TEAM = "det";
 
 export function teamSummaryPath(league: League): string {
   return path.join(dataDir(), league, TEAM, "team_summary.json");
+}
+
+// Team-home-page task (2026-12-30): standings + team vitals + recent/
+// upcoming games -- see data/schema/team_record.schema.json and
+// pipeline/wingdex_pipeline/metrics/team_record.py. Same directory as
+// team_summary.json, a separate file (that one's about players; this one
+// is entirely about the team's own results and league standing).
+export function teamRecordPath(league: League): string {
+  return path.join(dataDir(), league, TEAM, "team_record.json");
 }

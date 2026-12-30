@@ -29,8 +29,13 @@
         "style": true,
         "career": true,
         "deployment": true,
-        "line_effectiveness": true
+        "line_effectiveness": true,
+        "team_standings": true,
+        "team_vitals": true
       },
+      "capabilities_team_comment": "team_standings/team_vitals (team-data task, 2026-12-30): team_standings is a full real-time standings pull (api-web.nhle.com/v1/standings/now, confirmed live) -- GP/W/L/OTL/PTS/P%/regulation wins/GF/GA/diff/last-10/streak/home-away splits, plus division/conference/wildcard rank, for all 32 NHL teams in one call. team_vitals is a second call (api.nhle.com/stats/rest/en/team/summary, same confirmed-working cayenneExp range-filter shape skater/summary already uses -- see docs/DATA-SOURCES.md's team-data entry) giving GF/GP, GA/GP, PP%, PK%, shots-for/against per game, and faceoff%; team shooting%/save% are computed from these (goalsFor / (shotsForPerGame*gamesPlayed), etc.), not fetched directly -- no such field exists on this endpoint.",
+      "league_team_count": 32,
+      "league_team_count_note": "Real team count confirmed live via standings/now, 2026-12-30 (32 NHL teams) -- used by completeness.py's check_team_record_completeness to assert the standings table actually has one row per league team, not a partial pull.",
       "games_per_season": 82,
       "games_per_season_note": "Scheduled regular-season games for this league (league_config.games_per_season) -- used ONLY to scale a PEER league's season-exposure 'established' confidence-tier boundaries (see pwhl.min_sample/pwhl.line_effectiveness's own notes, and docs/METRICS.md's 'Confidence tiers scaled to season length' section, 2026-12-23). Not read for anything on the NHL side itself -- NHL is the reference season length, not the one being scaled.",
       "window_games": 10,
@@ -179,6 +184,63 @@
         "qualifying_stat_key": "points_per_60",
         "_comment": "Phase A: a skater's current POINT streak (metrics/streaks.py) can now also qualify the existing last-10 'on fire' form tag, independent of the pre-existing rate-based (points_per_60 percentile + trend) test -- the tag fires if EITHER test passes (metrics/form.py's classify_last10_form). show_streak_min_games: 3 is the floor for the home page's 'Active point streaks' list and the player page's own streak display to call a streak out as a notable fact at all (a 1- or 2-game streak is unremarkable in an 82-game season). on_fire_min_streak_games: 5 is a materially longer bar than show (not every notable streak should also light up the headline badge) -- NHL already has a validated rate-based on-fire test, so the streak path here is meant to catch a real, sustained point streak that a single 10-game rolling window's rate test might not flag (e.g. a streak that started outside the current 10-game window, or a player whose rate is merely solid-not-spectacular while he's riding a long streak). No multi-point-game requirement for NHL -- length alone is already a meaningful bar at 5 straight games in this league's pace of scoring. qualifying_stat_key (Phase B): which skater stat_definitions key a point streak is 'about', for both the streak-qualifies-on_fire wiring (metrics/player_metrics.py) and the headline stat choice -- points_per_60 for NHL (a per-60 league), points_per_game for PWHL (a per-game-only league, see the pwhl entry below)."
       },
+      "team_vitals_stats": [
+        {
+          "key": "goals_for_per_game",
+          "label": "Goals for per game",
+          "higher_is_better": true,
+          "format": "decimal1"
+        },
+        {
+          "key": "goals_against_per_game",
+          "label": "Goals against per game",
+          "higher_is_better": false,
+          "format": "decimal1"
+        },
+        {
+          "key": "power_play_pct",
+          "label": "Power play %",
+          "higher_is_better": true,
+          "format": "percent1"
+        },
+        {
+          "key": "penalty_kill_pct",
+          "label": "Penalty kill %",
+          "higher_is_better": true,
+          "format": "percent1"
+        },
+        {
+          "key": "shots_for_per_game",
+          "label": "Shots for per game",
+          "higher_is_better": true,
+          "format": "decimal1"
+        },
+        {
+          "key": "shots_against_per_game",
+          "label": "Shots against per game",
+          "higher_is_better": false,
+          "format": "decimal1"
+        },
+        {
+          "key": "shooting_pct",
+          "label": "Team shooting %",
+          "higher_is_better": true,
+          "format": "percent1"
+        },
+        {
+          "key": "save_pct",
+          "label": "Team save %",
+          "higher_is_better": true,
+          "format": "percent1"
+        },
+        {
+          "key": "faceoff_pct",
+          "label": "Faceoff %",
+          "higher_is_better": true,
+          "format": "percent1"
+        }
+      ],
+      "team_vitals_stats_comment": "Team home page 'vitals' grid (team-data task, 2026-12-30) -- every field comes straight from, or is computed straight from, api.nhle.com/stats/rest/en/team/summary (docs/DATA-SOURCES.md). shooting_pct/save_pct are computed (goalsFor/(shotsForPerGame*gamesPlayed), 1-goalsAgainst/(shotsAgainstPerGame*gamesPlayed)) -- that endpoint has no such field directly. PROPOSED display formatting, not yet owner-locked.",
       "stat_definitions": [
         {
           "key": "points_per_game",
@@ -355,8 +417,13 @@
         "style": true,
         "career": false,
         "deployment": true,
-        "line_effectiveness": true
+        "line_effectiveness": true,
+        "team_standings": true,
+        "team_vitals": false
       },
+      "capabilities_team_comment": "team_standings (team-data task, 2026-12-30): no dedicated PWHL standings endpoint was found live (3 view-name guesses against the HockeyTech feed -- statviewfeed/view=standings (InvalidView), modulekit/view=statviewtype&type=standings (empty), modulekit/view=standings (null Standings key); see docs/DATA-SOURCES.md) -- standings are instead DERIVED from the already-confirmed-live league-wide schedule/results feed (modulekit&view=scorebar, docs/DATA-SOURCES.md 2.11.3), which carries each team's current W/regulation-L/OTL/shootout-L record on every row plus real final scores for every completed game. This is a real, complete computation from full league-wide game results, not a partial-data guess -- GP/W/L/OTL/SOL/PTS/GF/GA/diff/rank/home-away/last-10/streak are all real for all 12 teams. team_vitals (PP%/PK%/shots-for-against/faceoff%) is false -- no team-level rate-stat endpoint was found live for PWHL this round (see docs/DATA-SOURCES.md); only Detroit's own values, where computable from games already ingested, would ever be shown, and no league rank is shown for any PWHL team vitals stat this version.",
+      "league_team_count": 12,
+      "league_team_count_note": "Real team count confirmed live via the scorebar feed, 2026-12-30 (12 PWHL teams, split Eastern/Western conference -- a real finding that supersedes this file's older 'no divisions' assumption; see docs/DATA-SOURCES.md). Used by completeness.py's check_team_record_completeness.",
       "capabilities_comment": "shot_location flipped to true 2026-12-23 (orientation-derivation task, docs/DATA-SOURCES.md 2.14) -- sources/pwhl.py now derives a per-game, per-period attacking direction empirically (goal-anchored, mutual-constraint-checked, shot-median cross-checked; see that section for the real per-game coverage and the two real contradiction cases it correctly caught) rather than the fixed per-period rule that was already confirmed NOT to hold (2.12.3). Coverage is real but partial (~58% of shots across the 3 games on file as of this writing; a period with no goal from either team, or with conflicting/contradicting evidence, is left UNORIENTED rather than guessed) -- every shot still carries real x/y and counts in every total; only x_norm/y_norm/zone are null for an unoriented shot, same nullability contract as before this round. shot_events (2026-12-23): per-game shot attempts (save/goal/block outcomes, strength state, shot-quality label) are real and ingested, independent of shot_location/zone derivation -- gates the orientation-free shot_summary (by strength state) on a player's page; true for NHL too (it already had shot events via shot_location) so both leagues share one evaluator, but NHL's site pages keep using the richer zone-based view, never this one, since shot_location wins when both are true. line_effectiveness enabled 2026-12-23 (Phase 2 of the same shot-event task) -- PWHL now has real shot events to attribute to forward trios; slot-zone metrics are computed from oriented shots only (never a false 0 for an unoriented one) now that shot_location is true -- see metrics/line_effectiveness.py's build_trio_entry zone_data_available param.",
       "games_per_season": 30,
       "games_per_season_note": "Scheduled PWHL regular-season games this season (~30, per window_games_note below) -- the denominator for scaling a season-exposure 'established' confidence-tier boundary DOWN from NHL's own 82-game-season number, so 'established' is reachable within a short season instead of requiring (in TOI/shots/minutes terms) a share of the season no PWHL player could ever clear. See min_sample's and line_effectiveness's own notes for exactly which numbers this scales, which stay absolute floors instead, and docs/METRICS.md's 'Confidence tiers scaled to season length' section (2026-12-23) for the full reasoning and the real before/after numbers.",
@@ -509,6 +576,8 @@
         "qualifying_stat_key": "points_per_60",
         "_comment": "Phase A: wired in now (streaks.py/form.py are league-agnostic). Phase C update: qualifying_stat_key flipped from points_per_game to points_per_60 now that PWHL has real per-game skater TOI (gameshifts) and a real points_per_60 stat_definition -- matches NHL's own qualifying_stat_key, and keeps the streak test attached to the same stat that's flagged headline/drives form+style, per CLAUDE.md's 'per-60 drives headline/form/style, per-game is secondary' rule. on_fire_min_streak_games=1 (any current point streak qualifies length-wise) gated by require_multipoint_game_in_streak=true (a plain 1-point-game streak is too common to be 'on fire' on its own; it must include at least one multi-point game) -- unchanged by Phase C: the streak test is still an INDEPENDENT second path to on_fire alongside the now-real rate-based test (metrics/form.py's classify_last10_form fires on EITHER), not replaced by it. show_streak_min_games=2 (lower than NHL's 3) since PWHL games are far scarcer this early in a new league's season -- a 2-game streak is already a larger share of a short season than a 3-game NHL streak is of an 82-game one."
       },
+      "team_vitals_stats": [],
+      "team_vitals_stats_comment": "Empty: capabilities.team_vitals is false for PWHL (no team-level rate-stat endpoint found live -- see capabilities_team_comment above). The team home page shows an honest not-available placeholder for this grid rather than an empty one.",
       "stat_definitions": [
         {
           "key": "points_per_game",

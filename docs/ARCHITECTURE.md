@@ -69,15 +69,20 @@ wingdex/
         validation/              # ajv wrapper + DataContractError (every failure fails the whole build)
         format/                  # pure text/tier helpers (trend/career/form/style/percentile/toi/last10Window/perGameStats) -- unit tested
       types/                     # TS types mirroring data/schema/*.schema.json
-      pages/                     # thin per-league route wrappers only (2026-12-23 split): index.astro/
-                                 #   lines/index.astro/trending/index.astro/players/index.astro/players/[id].astro
-                                 #   (NHL, un-prefixed) and the same five under clutch/ (PWHL). Each wrapper just
-                                 #   calls its shared page component with a `league` prop -- see components/pages/.
-                                 #   The home page (now "Leaders") no longer carries Lines/line-effectiveness/
-                                 #   trending content; those moved to their own routes/components, no analysis
-                                 #   on the leaders page still holds by design.
-      components/pages/          # LeadersPage/LinesPage/TrendingPage/PlayersIndexPage/PlayerPage.astro -- the
-                                 #   actual shared page content every pages/*.astro route wrapper renders
+      pages/                     # thin per-league route wrappers only (2026-12-23 split, routes added by the
+                                 #   team-home-page task, 2026-12-30): index.astro (TEAM page, was Leaders until
+                                 #   this task)/leaders/index.astro (the former home page's own route, moved
+                                 #   here)/lines/index.astro/trending/index.astro/players/index.astro/
+                                 #   players/[id].astro (NHL, un-prefixed) and the same six under clutch/ (PWHL).
+                                 #   Each wrapper just calls its shared page component with a `league` prop --
+                                 #   see components/pages/. No analysis on the Leaders/Team pages still holds by
+                                 #   design (TeamHomePage reads team_record.json -- standings/vitals/results/
+                                 #   upcoming games, already computed by the pipeline -- plus the TOP ENTRY of
+                                 #   each of team_summary.json's existing leader lists for its compact team-
+                                 #   leaders strip, same "pipeline computes, site reads" rule).
+      components/pages/          # TeamHomePage/LeadersPage/LinesPage/TrendingPage/PlayersIndexPage/
+                                 #   PlayerPage.astro -- the actual shared page content every pages/*.astro
+                                 #   route wrapper renders
       components/                # Layout, Footer, LeaderList, FormList, StatRow, StyleBars, FormChip, DeploymentSection,
                                  #   DeploymentScopeBlock (the "Deeper look" compact stat grid, 2026-12-23), LinesCard,
                                  #   LineEffectivenessCard

@@ -62,9 +62,11 @@ describe("Player page — StreaksBlock", () => {
   });
 });
 
-describe("Home page — Active point streaks list", () => {
+describe("Leaders page — Active point streaks list", () => {
   it("shows the section heading and, when the list is empty, an honest empty state", () => {
-    const html = readDist("index.html");
+    // Team-home-page task (2026-12-30): this list lives on /leaders/
+    // now -- the bare route is the new Team page instead.
+    const html = readDist("leaders/index.html");
     if (!html) return;
     expect(html).toContain("Active point streaks");
     // Either a real entry (a player link inside the "Current point

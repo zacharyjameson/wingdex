@@ -454,8 +454,43 @@ insufficient, never a variable per-status shape. `team_summary.
 schema.json` and `career_baseline.schema.json` are both unaffected --
 pure bookkeeping bridge again for the latter (`migrations.py`'s
 `migrate_any_role_baseline_v21_to_v22`).
+
+v22 -> v23 (PWHL points-rule bug fix, 2026-12-30): `team_record.schema.json`
+gained three things for PWHL standings. (1) A new required top-level
+`excluded_games` field (array, always `[]` for NHL) -- a completed
+PWHL game whose finish type (regulation/overtime/shootout) can't be
+determined from the scorebar feed's own `GameStatusStringLong` field is
+now EXCLUDED from every team's record rather than guessed at, and
+listed here with its own `reason`; `completeness.py`'s
+`check_team_record_completeness` was widened to accept (and warn about,
+never silently swallow) exactly that many missing game files for the
+tracked team. (2) `team_standings_row` gained an optional `ot_wins`
+field (overtime-or-shootout wins, combined into one count -- PWHL
+only, null for NHL) alongside the existing `regulation_wins`, so the
+site can render the league's real four-number RW-OTW-OTL-RL record
+instead of the NHL's own three-number W-L-OTL shape. (3) `rank_of`
+gained an optional `tie_note` field (PWHL only; null for NHL, whose
+real standings/now sequence has no ties) -- set when a PWHL team is
+tied with another on every tiebreak criterion `parse_pwhl_standings`
+can compute (points, points %, regulation wins, regulation-plus-
+overtime wins), so a tie is marked visibly rather than arbitrarily
+broken. The REAL bug this bump fixes: `parse_pwhl_standings` previously
+used the NHL's 2-1-0 points system (2 for ANY win, 1 for an OT/shootout
+loss) instead of the PWHL's own published 3-2-1-0 system (3 for a
+regulation win, 2 for an OT-or-shootout win, 1 for an OT-or-shootout
+loss), and inferred which specific losses were OT losses by marking the
+N most recent ones from a cumulative total rather than reading each
+game's own result -- both are gone, replaced by a full per-game
+rebuild (`pwhl_game_finish_type`, `_pwhl_team_game_outcome`,
+`_assign_ranks_with_ties`). `team_record.py` is fully rewritten every
+run (same reasoning as every bump above), so no migration is needed for
+it; this is pure schema_version bookkeeping for `career_baseline.
+schema.json`, which carries none of these fields -- same situation
+every bump above was in (see `migrations.py`'s
+`migrate_any_role_baseline_v22_to_v23`). NHL's own standings derivation
+(`sources/nhl.py`) is completely unchanged.
 """
 
 from __future__ import annotations
 
-CURRENT_SCHEMA_VERSION = 22
+CURRENT_SCHEMA_VERSION = 23

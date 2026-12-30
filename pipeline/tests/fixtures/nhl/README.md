@@ -133,6 +133,37 @@ API.
   `skater_rows`/`goalie_rows`, themselves DET-only), so a landing-call
   fallback fixture for him was never needed.
 
+- `standings_now.json` -- team-data task (2026-12-30): trimmed real
+  `/v1/standings/now` response, captured live 2026-12-30, down to 6
+  real teams (CAR, FLA, TBL, BOS, DET, TOR -- note CAR is Metropolitan,
+  the other 5 are Atlantic, deliberately kept to exercise the "division
+  table only includes the tracked team's own division" filter). Every
+  field (points, GF/GA, home/road splits, streak, wildcard/conference/
+  division sequence numbers) is real, unedited data for those 6 teams
+  -- the `leagueSequence` values (e.g. DET's real 28th-of-32) are also
+  real and NOT rescaled for the trimmed set, so a standalone CLI smoke
+  run against this fixture will print a real-looking-but-out-of-context
+  "28 of 6" league rank; this is expected and doesn't affect test
+  assertions, which check against config-patched expectations (see
+  `tests/test_team_record.py`).
+
+- `team_summary.json` -- team-data task (2026-12-30): trimmed real
+  `stats/rest/en/team/summary` response, same live capture, same 6
+  teams (matched by full team name, since that's this endpoint's own
+  join key -- see `sources/nhl.py`'s `_TEAM_FULL_NAME_TO_ABBREV`).
+  Real GF/GP, GA/GP, PP%/PK%, shots-for/against per game, faceoff% for
+  each of the 6 teams.
+
+- `schedule_det.json` also gained, in the team-data task (2026-12-30), a
+  real `gameOutcome.lastPeriodType: "SO"` field and real
+  `homeTeam.score`/`awayTeam.score` values (4-5) on its one existing
+  finished regular-season game, plus one additional real, still-future
+  game (`2026020538`, DET host LAK, `gameState: "FUT"`) -- both drawn
+  from the same real `club-schedule-season/DET/now` response this
+  fixture was always trimmed from, just not needed by any test before
+  this task. Used by `build_recent_results`/`build_upcoming_games`
+  (`sources/nhl.py`) and their tests in `tests/test_team_record.py`.
+
 If the NHL changes a field name or response shape, re-probe (see
 `docs/DATA-SOURCES.md`) and regenerate these rather than hand-editing
 them -- they should always be traceable to a real response.

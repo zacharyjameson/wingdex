@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wingdex/schema/team_record.schema.json",
+  "title": "Team record (standings + team vitals + recent/upcoming games)",
+  "description": "Team home page data: full league standings (this team highlighted), league-wide team-rate-stat ranks where the league's own feed actually supports them, and this team's own recent results / upcoming schedule. Written by the pipeline at data/<league>/<team>/team_record.json; read-only for the site. See pipeline/wingdex_pipeline/metrics/team_record.py and docs/DATA-SOURCES.md's team-data entry for the observed endpoints this is built from.",
+  "type": "object",
+  "required": ["league", "team", "season", "generated_at", "data_source", "as_of", "team_record", "standings_table", "team_vitals", "recent_results", "upcoming_games", "excluded_games"],
+  "additionalProperties": false,
+  "properties": {
+    "league": { "type": "string", "minLength": 1 },
+    "team": { "type": "string", "minLength": 1 },
+    "season": { "type": "string", "minLength": 1 },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "data_source": { "type": "string", "enum": ["live", "fixtures"] },
+    "as_of": { "type": "string", "description": "The date the underlying standings snapshot itself reports as current (not this document's own generated_at) -- e.g. the league's own 'as of' date." },
+    "team_record": { "$ref": "#/$defs/team_standings_row" },
+    "standings_table": {
+      "type": "object",
+      "required": ["scope", "rows"],
+      "additionalProperties": false,
+      "properties": {
+        "scope": { "type": "string", "enum": ["division", "league"], "description": "'division' for NHL (this team's own division table); 'league' for PWHL (the full single-league table -- no divisions)." },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/team_standings_row" }
+        }
+      }
+    },
+    "team_vitals": {
+      "type": "object",
+      "required": ["available", "stats"],
+      "additionalProperties": false,
+      "properties": {
+        "available": { "type": "boolean" },
+        "unavailable_reason": { "type": ["string", "null"] },
+        "stats": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/team_vital_stat" }
+        }
+      }
+    },
+    "recent_results": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/game_result" }
+    },
+    "upcoming_games": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/upcoming_game" }
+    },
+    "excluded_games": {
+      "type": "array",
+      "description": "Games whose finish type (regulation/overtime/shootout) couldn't be determined from the source feed and were therefore excluded from every team's standings record rather than guessed -- always [] for NHL (whose standings come from the league's own already-computed cumulative totals, never a per-game reconstruction) and for PWHL whenever every game on file parsed cleanly. See sources/pwhl.py's parse_pwhl_standings and completeness.py's check_team_record_completeness, which surfaces a non-empty list here as a warning.",
+      "items": { "$ref": "#/$defs/excluded_game" }
+    }
+  },
+  "$defs": {
+    "team_standings_row": {
+      "type": "object",
+      "required": [
+        "team", "name", "is_tracked_team", "games_played", "wins", "losses", "ot_losses",
+        "points", "points_pct", "regulation_wins", "goals_for", "goals_against", "goal_differential",
+        "last_10", "streak", "home", "away", "rank"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "team": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "is_tracked_team": { "type": "boolean" },
+        "conference": { "type": ["string", "null"] },
+        "division": { "type": ["string", "null"] },
+        "games_played": { "type": "integer", "minimum": 0 },
+        "wins": { "type": "integer", "minimum": 0 },
+        "losses": { "type": "integer", "minimum": 0 },
+        "ot_losses": { "type": ["integer", "null"], "minimum": 0 },
+        "shootout_losses": { "type": ["integer", "null"], "minimum": 0 },
+        "ot_wins": { "type": ["integer", "null"], "minimum": 0, "description": "Overtime-or-shootout wins, combined into one count (PWHL only -- the league's own public record format is the four-number RW-OTW-OTL-RL, never splitting OT from shootout wins for display; null for NHL, which has no equivalent combined-wins stat). Not to be confused with `wins`, which is the TOTAL win count (regulation + ot_wins) for both leagues." },
+        "points": { "type": "integer", "minimum": 0 },
+        "points_pct": { "type": "number", "minimum": 0, "maximum": 1 },
+        "regulation_wins": { "type": ["integer", "null"], "minimum": 0 },
+        "goals_for": { "type": "integer", "minimum": 0 },
+        "goals_against": { "type": "integer", "minimum": 0 },
+        "goal_differential": { "type": "integer" },
+        "last_10": {
+          "type": "object",
+          "required": ["wins", "losses", "ot_losses"],
+          "additionalProperties": false,
+          "properties": {
+            "wins": { "type": "integer", "minimum": 0 },
+            "losses": { "type": "integer", "minimum": 0 },
+            "ot_losses": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "streak": {
+          "type": "object",
+          "required": ["code", "count"],
+          "additionalProperties": false,
+          "properties": {
+            "code": { "type": ["string", "null"], "enum": ["W", "L", "OT", null] },
+            "count": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "home": { "$ref": "#/$defs/split_record" },
+        "away": { "$ref": "#/$defs/split_record" },
+        "rank": {
+          "type": "object",
+          "required": ["league"],
+          "additionalProperties": false,
+          "properties": {
+            "division": { "$ref": "#/$defs/rank_of" },
+            "conference": { "$ref": "#/$defs/rank_of" },
+            "wildcard": { "$ref": "#/$defs/rank_of" },
+            "league": { "$ref": "#/$defs/rank_of" }
+          }
+        }
+      }
+    },
+    "split_record": {
+      "type": "object",
+      "required": ["wins", "losses", "ot_losses"],
+      "additionalProperties": false,
+      "properties": {
+        "wins": { "type": "integer", "minimum": 0 },
+        "losses": { "type": "integer", "minimum": 0 },
+        "ot_losses": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "rank_of": {
+      "type": ["object", "null"],
+      "required": ["value", "of", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "value": { "type": "integer", "minimum": 1 },
+        "of": { "type": "integer", "minimum": 1 },
+        "name": { "type": ["string", "null"] },
+        "tie_note": { "type": ["string", "null"], "description": "Set (PWHL only) when this team is tied with one or more others on every tiebreak criterion this derivation can compute (points, points %, regulation wins, regulation-plus-overtime wins) -- `value` is then the shared competition rank (e.g. two teams both at 1, next at 3), never an arbitrarily broken tie. Always absent/null for NHL, whose real standings/now sequence already has no ties." }
+      }
+    },
+    "team_vital_stat": {
+      "type": "object",
+      "required": ["key", "label", "value", "higher_is_better", "rank"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "value": { "type": "number" },
+        "higher_is_better": { "type": "boolean" },
+        "rank": { "$ref": "#/$defs/rank_of" }
+      }
+    },
+    "game_result": {
+      "type": "object",
+      "required": ["game_id", "date", "opponent", "home_away", "team_score", "opponent_score", "result"],
+      "additionalProperties": false,
+      "properties": {
+        "game_id": { "type": "integer" },
+        "date": { "type": "string", "format": "date" },
+        "opponent": { "type": "string", "minLength": 1 },
+        "home_away": { "type": "string", "enum": ["home", "away"] },
+        "team_score": { "type": "integer", "minimum": 0 },
+        "opponent_score": { "type": "integer", "minimum": 0 },
+        "result": { "type": "string", "enum": ["W", "L", "OTL"] }
+      }
+    },
+    "upcoming_game": {
+      "type": "object",
+      "required": ["game_id", "date", "opponent", "home_away"],
+      "additionalProperties": false,
+      "properties": {
+        "game_id": { "type": "integer" },
+        "date": { "type": "string", "format": "date" },
+        "opponent": { "type": "string", "minLength": 1 },
+        "home_away": { "type": "string", "enum": ["home", "away"] }
+      }
+    },
+    "excluded_game": {
+      "type": "object",
+      "required": ["game_id", "date", "home", "away", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "game_id": { "type": "integer" },
+        "date": { "type": "string", "format": "date" },
+        "home": { "type": "string", "minLength": 1 },
+        "away": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

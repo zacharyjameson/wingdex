@@ -1,48 +1,48 @@
 {
-  "schema_version": 22,
+  "schema_version": 23,
   "league": "nhl",
   "team": "DET",
   "season": "20262027",
   "data_source": "live",
-  "generated_at": "2026-12-23T17:40:08+00:00",
+  "generated_at": "2026-12-30T17:30:48+00:00",
   "min_games_played_for_leaders": 10,
-  "team_games_played": 36,
+  "team_games_played": 37,
   "leaders": {
     "points": [
       {
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
-        "value": 35,
-        "games_played": 36
+        "value": 37,
+        "games_played": 37
       },
       {
         "player_id": 8479337,
         "name": "Alex DeBrincat",
         "position": "R",
-        "value": 26,
-        "games_played": 36
+        "value": 28,
+        "games_played": 37
       },
       {
         "player_id": 8478042,
         "name": "Viktor Arvidsson",
         "position": "L",
         "value": 25,
-        "games_played": 36
+        "games_played": 37
       },
       {
         "player_id": 8481542,
         "name": "Moritz Seider",
         "position": "D",
-        "value": 21,
-        "games_played": 36
+        "value": 22,
+        "games_played": 37
       },
       {
         "player_id": 8484471,
         "name": "Emmitt Finnie",
         "position": "C",
         "value": 20,
-        "games_played": 36
+        "games_played": 37
       }
     ],
     "goals": [
@@ -50,36 +50,36 @@
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
-        "value": 13,
-        "games_played": 36
+        "value": 14,
+        "games_played": 37
       },
       {
         "player_id": 8479337,
         "name": "Alex DeBrincat",
         "position": "R",
-        "value": 13,
-        "games_played": 36
+        "value": 14,
+        "games_played": 37
       },
       {
         "player_id": 8484471,
         "name": "Emmitt Finnie",
         "position": "C",
         "value": 12,
-        "games_played": 36
+        "games_played": 37
       },
       {
         "player_id": 8478042,
         "name": "Viktor Arvidsson",
         "position": "L",
         "value": 10,
-        "games_played": 36
+        "games_played": 37
       },
       {
-        "player_id": 8477456,
-        "name": "J.T. Compher",
-        "position": "L",
+        "player_id": 8477429,
+        "name": "Andrew Copp",
+        "position": "C",
         "value": 8,
-        "games_played": 29
+        "games_played": 37
       }
     ],
     "assists": [
@@ -87,36 +87,36 @@
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
-        "value": 22,
-        "games_played": 36
+        "value": 23,
+        "games_played": 37
       },
       {
         "player_id": 8481542,
         "name": "Moritz Seider",
         "position": "D",
-        "value": 20,
-        "games_played": 36
+        "value": 21,
+        "games_played": 37
       },
       {
         "player_id": 8478042,
         "name": "Viktor Arvidsson",
         "position": "L",
         "value": 15,
-        "games_played": 36
+        "games_played": 37
       },
       {
         "player_id": 8479337,
         "name": "Alex DeBrincat",
         "position": "R",
-        "value": 13,
-        "games_played": 36
+        "value": 14,
+        "games_played": 37
       },
       {
         "player_id": 8477429,
         "name": "Andrew Copp",
         "position": "C",
         "value": 12,
-        "games_played": 36
+        "games_played": 37
       }
     ],
     "ice_time": [
@@ -125,14 +125,14 @@
         "name": "Moritz Seider",
         "position": "D",
         "value": 1534,
-        "games_played": 36
+        "games_played": 37
       },
       {
         "player_id": 8475753,
         "name": "Justin Faulk",
         "position": "D",
-        "value": 1282,
-        "games_played": 36
+        "value": 1286,
+        "games_played": 37
       },
       {
         "player_id": 8475279,
@@ -145,15 +145,15 @@
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
-        "value": 1180,
-        "games_played": 36
+        "value": 1177,
+        "games_played": 37
       },
       {
-        "player_id": 8479337,
-        "name": "Alex DeBrincat",
-        "position": "R",
-        "value": 1158,
-        "games_played": 36
+        "player_id": 8477946,
+        "name": "Dylan Larkin",
+        "position": "C",
+        "value": 1153,
+        "games_played": 24
       }
     ],
     "hits": [
@@ -161,17 +161,17 @@
         "player_id": 8484794,
         "name": "Michael Brandsegg-Nyg\u00e5rd",
         "position": "R",
-        "value": 165,
-        "games_played": 36,
-        "per_game": 4.58
+        "value": 172,
+        "games_played": 37,
+        "per_game": 4.65
       },
       {
         "player_id": 8478434,
         "name": "Keegan Kolesar",
         "position": "R",
-        "value": 94,
-        "games_played": 36,
-        "per_game": 2.61
+        "value": 96,
+        "games_played": 37,
+        "per_game": 2.59
       },
       {
         "player_id": 8477971,
@@ -185,9 +185,9 @@
         "player_id": 8481542,
         "name": "Moritz Seider",
         "position": "D",
-        "value": 49,
-        "games_played": 36,
-        "per_game": 1.36
+        "value": 51,
+        "games_played": 37,
+        "per_game": 1.38
       },
       {
         "player_id": 8479992,
@@ -203,11 +203,11 @@
         "player_id": 8485545,
         "name": "Michal Postava",
         "position": "G",
-        "value": 0.94827,
-        "games_played": 6,
-        "shots_against": 116,
-        "gaa": 1.27208,
-        "confidence_tier": "early_read"
+        "value": 0.93571,
+        "games_played": 7,
+        "shots_against": 140,
+        "gaa": 1.57434,
+        "confidence_tier": "settling"
       },
       {
         "player_id": 8480193,
@@ -250,14 +250,35 @@
       }
     ]
   },
-  "active_point_streaks": [],
+  "active_point_streaks": [
+    {
+      "player_id": 8477456,
+      "name": "J.T. Compher",
+      "position": "L",
+      "games": 3,
+      "goals": 2,
+      "assists": 3,
+      "points": 5,
+      "start_date": "2026-12-18"
+    },
+    {
+      "player_id": 8481523,
+      "name": "Kirby Dach",
+      "position": "C",
+      "games": 3,
+      "goals": 1,
+      "assists": 5,
+      "points": 6,
+      "start_date": "2026-12-18"
+    }
+  ],
   "lines": {
     "status": "ok",
     "season": {
-      "games_with_shift_data": 18,
-      "games_played": 36,
+      "games_with_shift_data": 19,
+      "games_played": 37,
       "since_date": "2026-10-02",
-      "through_date": "2026-12-20",
+      "through_date": "2026-12-22",
       "forward_lines": [
         [
           {
@@ -425,27 +446,10 @@
     },
     "last_n": {
       "games_with_shift_data": 10,
-      "games_played": 36,
-      "since_date": "2026-10-31",
-      "through_date": "2026-12-20",
+      "games_played": 37,
+      "since_date": "2026-11-02",
+      "through_date": "2026-12-22",
       "forward_lines": [
-        [
-          {
-            "player_id": 8479337,
-            "name": "A. DeBrincat",
-            "position": "R"
-          },
-          {
-            "player_id": 8484471,
-            "name": "E. Finnie",
-            "position": "C"
-          },
-          {
-            "player_id": 8478042,
-            "name": "V. Arvidsson",
-            "position": "L"
-          }
-        ],
         [
           {
             "player_id": 8477429,
@@ -465,35 +469,18 @@
         ],
         [
           {
-            "player_id": 8477456,
-            "name": "J. Compher",
-            "position": "L"
-          },
-          {
-            "player_id": 8479992,
-            "name": "M. Rasmussen",
-            "position": "C"
-          },
-          {
-            "player_id": 8483464,
-            "name": "M. Kasper",
-            "position": "C"
-          }
-        ],
-        [
-          {
-            "player_id": 8478434,
-            "name": "K. Kolesar",
+            "player_id": 8479337,
+            "name": "A. DeBrincat",
             "position": "R"
           },
           {
-            "player_id": 8480326,
-            "name": "S. Dries",
+            "player_id": 8484471,
+            "name": "E. Finnie",
             "position": "C"
           },
           {
-            "player_id": 8482802,
-            "name": "C. Mazur",
+            "player_id": 8478042,
+            "name": "V. Arvidsson",
             "position": "L"
           }
         ]
@@ -530,8 +517,8 @@
             "position": "D"
           },
           {
-            "player_id": 8477971,
-            "name": "A. Englund",
+            "player_id": 8481607,
+            "name": "A. Johansson (#20)",
             "position": "D"
           }
         ]
@@ -594,17 +581,17 @@
       ]
     },
     "window_games": 10,
-    "latest_game_date": "2026-12-20"
+    "latest_game_date": "2026-12-22"
   },
   "line_effectiveness": {
-    "games_with_shift_and_shot_data": 18,
-    "games_played": 36,
+    "games_with_shift_and_shot_data": 19,
+    "games_played": 37,
     "since_date": "2026-10-02",
-    "through_date": "2026-12-20",
+    "through_date": "2026-12-22",
     "min_shared_toi_minutes": 20,
-    "baseline_attempts_for_per_60": 55.162,
-    "baseline_attempts_against_per_60": 56.85,
-    "baseline_attempt_share": 0.4925,
+    "baseline_attempts_for_per_60": 55.183,
+    "baseline_attempts_against_per_60": 56.716,
+    "baseline_attempt_share": 0.4932,
     "most_effective": {
       "players": [
         {
@@ -623,39 +610,39 @@
           "position": "R"
         }
       ],
-      "shared_ev_seconds": 6405,
-      "games_together": 13,
+      "shared_ev_seconds": 7044,
+      "games_together": 14,
       "confidence_tier": "established",
       "style": "two_way",
-      "attempts_for": 118,
-      "attempts_against": 89,
-      "attempts_for_per_60": 66.323,
-      "attempts_against_per_60": 50.023,
-      "attempt_share": 0.57,
-      "shrunk_attempts_for_per_60": 63.875,
-      "shrunk_attempts_against_per_60": 51.521,
-      "shrunk_attempt_share": 0.5535,
-      "on_goal_for": 52,
-      "on_goal_against": 43,
-      "on_goal_for_per_60": 29.227,
-      "on_goal_against_per_60": 24.169,
-      "missed_for": 32,
-      "missed_against": 23,
-      "blocked_for": 34,
-      "blocked_against": 23,
-      "slot_for": 35,
-      "slot_against": 36,
-      "slot_for_per_60": 19.672,
-      "slot_against_per_60": 20.234,
-      "goals_for": 1,
-      "goals_against": 4
+      "attempts_for": 131,
+      "attempts_against": 96,
+      "attempts_for_per_60": 66.951,
+      "attempts_against_per_60": 49.063,
+      "attempt_share": 0.5771,
+      "shrunk_attempts_for_per_60": 64.556,
+      "shrunk_attempts_against_per_60": 50.621,
+      "shrunk_attempt_share": 0.5605,
+      "on_goal_for": 57,
+      "on_goal_against": 46,
+      "on_goal_for_per_60": 29.131,
+      "on_goal_against_per_60": 23.509,
+      "missed_for": 37,
+      "missed_against": 25,
+      "blocked_for": 37,
+      "blocked_against": 25,
+      "slot_for": 41,
+      "slot_against": 38,
+      "slot_for_per_60": 20.954,
+      "slot_against_per_60": 19.421,
+      "goals_for": 2,
+      "goals_against": 6
     },
     "least_effective": {
       "players": [
         {
-          "player_id": 8477456,
-          "name": "J. Compher",
-          "position": "L"
+          "player_id": 8477429,
+          "name": "A. Copp",
+          "position": "C"
         },
         {
           "player_id": 8478434,
@@ -663,37 +650,37 @@
           "position": "R"
         },
         {
-          "player_id": 8481523,
-          "name": "K. Dach",
+          "player_id": 8479992,
+          "name": "M. Rasmussen",
           "position": "C"
         }
       ],
-      "shared_ev_seconds": 1724,
-      "games_together": 3,
-      "confidence_tier": "early_read",
+      "shared_ev_seconds": 1873,
+      "games_together": 8,
+      "confidence_tier": "settling",
       "style": "getting_outshot",
-      "attempts_for": 12,
-      "attempts_against": 37,
-      "attempts_for_per_60": 25.058,
-      "attempts_against_per_60": 77.262,
-      "attempt_share": 0.2449,
-      "shrunk_attempts_for_per_60": 40.435,
-      "shrunk_attempts_against_per_60": 66.836,
-      "shrunk_attempt_share": 0.3769,
-      "on_goal_for": 4,
-      "on_goal_against": 21,
-      "on_goal_for_per_60": 8.353,
-      "on_goal_against_per_60": 43.852,
-      "missed_for": 4,
-      "missed_against": 6,
+      "attempts_for": 17,
+      "attempts_against": 42,
+      "attempts_for_per_60": 32.675,
+      "attempts_against_per_60": 80.726,
+      "attempt_share": 0.2881,
+      "shrunk_attempts_for_per_60": 43.705,
+      "shrunk_attempts_against_per_60": 68.96,
+      "shrunk_attempt_share": 0.3879,
+      "on_goal_for": 11,
+      "on_goal_against": 14,
+      "on_goal_for_per_60": 21.143,
+      "on_goal_against_per_60": 26.909,
+      "missed_for": 2,
+      "missed_against": 11,
       "blocked_for": 4,
-      "blocked_against": 10,
-      "slot_for": 3,
+      "blocked_against": 17,
+      "slot_for": 7,
       "slot_against": 17,
-      "slot_for_per_60": 6.265,
-      "slot_against_per_60": 35.499,
-      "goals_for": 2,
-      "goals_against": 2
+      "slot_for_per_60": 13.454,
+      "slot_against_per_60": 32.675,
+      "goals_for": 3,
+      "goals_against": 1
     },
     "status": "ok"
   }

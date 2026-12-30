@@ -828,6 +828,104 @@ from a separate, already-cached `.cache/det-roster.json` -- from an
 earlier, unrelated Dec 15 probe, not this one -- at zero additional
 call cost; see `pipeline/tests/fixtures/nhl/README.md`.)
 
+### 1.12 Team-data task, 2026-12-30 — league standings and team-level rate stats (confirmed live)
+
+**`GET https://api-web.nhle.com/v1/standings/now`** (no key/auth, no
+params) returns every team's current full standings row in one call --
+confirmed live 2026-12-30:
+
+```json
+{
+  "wildCardIndicator": true,
+  "standingsDateTimeUtc": "2026-12-30T05:00:00Z",
+  "standings": [
+    {
+      "teamAbbrev": {"default": "DET"}, "teamName": {"default": "Detroit Red Wings"},
+      "conferenceName": "Eastern", "divisionName": "Atlantic",
+      "gamesPlayed": 40, "wins": 15, "losses": 20, "otLosses": 5,
+      "shootoutLosses": 3, "shootoutWins": 2, "points": 35, "pointPctg": 0.4375,
+      "regulationWins": 13, "goalFor": 112, "goalAgainst": 125, "goalDifferential": -13,
+      "l10Wins": 5, "l10Losses": 3, "l10OtLosses": 2,
+      "streakCode": "L", "streakCount": 1,
+      "homeWins": 8, "homeLosses": 10, "homeOtLosses": 3,
+      "roadWins": 7, "roadLosses": 10, "roadOtLosses": 2,
+      "leagueSequence": 28, "conferenceSequence": 14, "divisionSequence": 7,
+      "wildcardSequence": 8
+    }
+  ]
+}
+```
+
+32 rows, every field above present on every row. `shootoutLosses` is a
+SUBSET of `otLosses` (an extra-time loss that specifically went to a
+shootout), not additive -- `otLosses` alone is what adds into `points`
+correctly. `wildcardSequence` is present even for a division's top 3
+teams (who've already clinched a non-wildcard spot); this pipeline
+only surfaces it on a team's own record when it's non-zero. Division
+has 8 teams in the current (post-2021) alignment, conference 16; "of"
+counts for division/conference/wildcard rank are computed from however
+many rows share that `divisionName`/`conferenceName`/non-null
+`wildcardSequence` in whatever standings payload is on hand, not
+hardcoded -- see `sources/nhl.py`'s `parse_nhl_standings`.
+
+**`GET https://api.nhle.com/stats/rest/en/team/summary`** (same
+cayenneExp-query-builder shape already confirmed for skater/goalie
+pulls -- hand-encoded, alphabetically-sorted clauses, a season-id
+RANGE not an equality) returns one row per team:
+
+```json
+{
+  "data": [
+    {
+      "teamFullName": "Detroit Red Wings", "gamesPlayed": 40,
+      "goalsForPerGame": 2.75, "goalsAgainstPerGame": 3.05,
+      "powerPlayPct": 0.21, "penaltyKillPct": 0.747664,
+      "shotsForPerGame": 28.025, "shotsAgainstPerGame": 25.4,
+      "faceoffWinPct": 0.492028, "goalsFor": 112, "goalsAgainst": 125
+    }
+  ],
+  "total": 32
+}
+```
+
+Identifies a team by `teamFullName`, not abbreviation (unlike every
+other endpoint this pipeline reads) -- `sources/nhl.py` carries an
+explicit, hand-reviewed `_TEAM_FULL_NAME_TO_ABBREV` table rather than
+trying to derive one. No `shootingPct`/`savePct` field exists on this
+report; both are computed (`goalsFor / (shotsForPerGame * gamesPlayed)`
+and the save-percentage equivalent) from fields that ARE present.
+Cross-reconciled against `standings/now`: DET's `goalFor`/`gamesPlayed`
+matched exactly between the two endpoints (112/40 both ways).
+
+**Recent results and upcoming schedule cost zero additional calls** --
+the schedule response `ingest_team_games` already fetches every run
+(`club-schedule-season/{team}/now`, section 1.1) already carries real
+final scores on finished games (`homeTeam.score`/`awayTeam.score`) and
+real future games (`gameState: "FUT"`), plus `gameOutcome.lastPeriodType`
+(`"REG"`/`"OT"`/`"SO"`) to tell a regulation loss from an OT/SO loss
+without guessing from the score alone. See `sources/nhl.py`'s
+`build_recent_results`/`build_upcoming_games`.
+
+**No per-game faceoff win/attempt COUNT field exists anywhere on the
+boxscore** -- only `faceoffWinningPctg` (already ingested). Real counts
+DO exist on play-by-play, already fetched once per game by
+`ingest_team_shots` for shot events: every `typeDescKey: "faceoff"`
+event carries `details.winningPlayerId`/`details.losingPlayerId`.
+Confirmed live (`.cache/game-pbp.json`, 57 faceoff events in one real
+game). Deriving faceoff counts from this would be free going forward
+(same already-fetched response, no new call) but was NOT implemented
+this round (see this session's handback) -- the ~36 already-ingested
+real games would permanently lack it regardless, since a game file is
+never rewritten once written.
+
+**Calls used this task: 3 of 8 NHL budget** (`standings/now` x1,
+`team/summary` x2 -- the first `team/summary` response wasn't saved to
+disk before being needed for inspection, so a second, otherwise
+identical call re-fetched and saved it). 5 of 8 left unspent.
+`pipeline/tests/fixtures/nhl/standings_now.json`/`team_summary.json`
+are real, trimmed 6-team subsets of these two live calls (CAR, FLA,
+TBL, BOS, DET, TOR) -- see `pipeline/tests/fixtures/nhl/README.md`.
+
 ---
 
 ## 2. PWHL / HockeyTech (LeagueStat) feed
@@ -1758,6 +1856,162 @@ category guesses, 1 success) -- 0 remaining. Only one PWHL player
 (196, Cayla Barnes) has real bio on file this round; the other 20
 tracked players stay `null` until a future run's own capped fetch
 reaches them.
+
+### 2.17 Team-data task, 2026-12-30 — no standings endpoint exists; derived from `scorebar` instead, and a real conference finding
+
+Three live probes for a dedicated PWHL standings endpoint all failed
+to return usable data:
+
+- `?feed=statviewfeed&view=standings` → `{"error":"InvalidView error: standings"}`
+  (not a recognized view at all).
+- `?feed=modulekit&view=statviewtype&type=standings` → `{"SiteKit":{"Statviewtype":[]}}`
+  (recognized, empty).
+- `?feed=modulekit&view=standings` → `{"SiteKit":{"Standings":null}}`
+  (recognized view, null data -- likely missing a required param that
+  wasn't found by inspection; not pursued further, within this task's
+  exploratory-call budget).
+
+**`?feed=modulekit&view=scorebar&numberofdaysback=N&numberofdaysahead=N`**
+(already confirmed live in earlier probes, never wired into the
+pipeline until now) stands in instead. One call, league-wide, any
+window: every row is one game, carrying BOTH teams' full identity and
+**their current, CUMULATIVE season record** (confirmed live
+2026-12-30: `HomeWins`/`HomeRegulationLosses`/`HomeOTLosses`/
+`HomeShootoutLosses` and the `Visitor*` equivalents are the exact SAME
+values on every row a team appears in across the whole window,
+regardless of that specific game's own date -- a running snapshot, not
+a point-in-time "record entering this game"):
+
+```json
+{
+  "ID": "373", "SeasonID": "11", "Date": "2026-12-12", "GameStatus": "4",
+  "HomeID": "10", "HomeCode": "DET", "HomeLongName": "Detroit Clutch",
+  "HomeDivision": "Western Conference", "HomeGoals": "3",
+  "HomeWins": "3", "HomeRegulationLosses": "0", "HomeOTLosses": "2", "HomeShootoutLosses": "0",
+  "VisitorID": "16", "VisitorCode": "NY", "VisitorLongName": "New York Sirens",
+  "VisitingDivision": "Eastern Conference", "VisitorGoals": "2",
+  "VisitorWins": "...", "VisitorRegulationLosses": "...", "VisitorOTLosses": "...", "VisitorShootoutLosses": "..."
+}
+```
+
+`GameStatus` is the string `"4"` for a finished game (no separate
+`gameState`-equivalent flag, same "numeric score vs. literal `-`"
+convention `list_finished_game_ids` already used is an equally valid
+alternative signal, not used here since `GameStatus` is more direct).
+
+**Real finding that supersedes this doc's and `config/leagues.json`'s
+older "no divisions, single 12-team league" assumption**: `HomeDivision`/
+`VisitingDivision` now read `"Eastern Conference"`/`"Western Conference"`
+for every one of the 12 real teams on file -- the PWHL has split into
+two conferences since that assumption was written (still a single
+12-team table for ranking purposes; no further division layer
+observed within each conference). `config/leagues.json`'s
+`league_team_count_note` for PWHL now documents this.
+
+**Derivation, REWRITTEN (PWHL points-rule bug fix, 2026-12-30) -- the
+original derivation above (now superseded) had two real bugs, both
+confirmed against the league's own published rulebook and fixed:**
+
+1. **Wrong points system.** The original code used the NHL's 2-1-0
+   points (2 for any win, 1 for an OT/shootout loss). The PWHL's real
+   system, confirmed from the league's own beginners-guide page text,
+   is **3-2-1-0**: a regulation win earns 3 points, an overtime-or-
+   shootout win earns 2, an overtime-or-shootout loss earns 1, a
+   regulation loss earns 0. This silently understated every team's
+   real point total whenever it had a regulation win (counted as 2
+   points instead of 3) -- the Clutch's own real total was off by
+   exactly this much (reported as 8 points; the real figure is 11).
+
+2. **Guessed-at OT losses.** The original code never looked at a
+   game's own result at all for win/loss type -- it read each team's
+   cumulative `HomeWins`/`HomeRegulationLosses`/`HomeOTLosses`/
+   `HomeShootoutLosses` snapshot fields (still real and still returned
+   by this feed, described above) directly, then separately marked
+   exactly `ot_losses` of a team's most-recent chronological losses as
+   `"OTL"` for last-10/streak purposes -- an inference, not a
+   per-game fact, and `build_pwhl_recent_results` didn't even attempt
+   that correction, always showing a loss as a plain `"L"`.
+
+**The fix** (`sources/pwhl.py`'s `parse_pwhl_standings`,
+`build_pwhl_recent_results`) ignores those cumulative snapshot fields
+entirely and rebuilds every team's record from its own individual
+finished games. `GameStatusStringLong` is the one field that carries
+real finish-type information per game -- confirmed observed values:
+`"Final"` (regulation), `"Final 1st OT"`/`"Final 2nd OT"`/`"Final 3rd
+OT"` (overtime), `"Final SO"` (shootout). `pwhl_game_finish_type`
+classifies each row; `_pwhl_team_game_outcome` turns that plus the
+real final score into one team's own W/L and finish type for that
+game. A row whose `GameStatusStringLong` doesn't match any of the
+above is **excluded from standings entirely** (not guessed at) and
+recorded in the new top-level `excluded_games` list with its own
+`reason` -- `completeness.py`'s `check_team_record_completeness` warns
+about it and widens its games-played reconciliation by exactly that
+many games, rather than either silently swallowing the gap or failing
+closed on a deliberately-flagged exclusion.
+
+Internally, wins are tracked three ways (regulation / overtime-only /
+shootout-only) because the league's own tiebreak order needs
+"regulation-plus-overtime wins" with shootout wins specifically
+excluded (see below); the persisted `ot_wins` field combines overtime
+and shootout wins into one number, matching the league's public
+four-number record format, RW-OTW-OTL-RL. Losses were never split
+internally at all -- no tiebreaker needs them split, and this mirrors
+the NHL side's own existing streak-code convention, which already
+collapses "O"/"SO" into a single "OT" streak code.
+
+**League rank** uses the PWHL's real tiebreak order (points, then
+points % [equivalent to fewer games played], then regulation wins,
+then regulation-plus-overtime wins with shootout wins excluded --
+corroborated independently via web search, not invented): competition
+ranking (`_assign_ranks_with_ties`), so two teams tied on every
+computable criterion share the same rank value and carry a `tie_note`
+string rather than being arbitrarily broken by goal differential or
+team code the way the old, now-removed tiebreak used to. A real
+example from the fixture data: SEA and MIN are genuinely tied on
+every criterion and both show league rank 1 with a tie note.
+
+A new `as_of_date` parameter lets the whole derivation be re-run as of
+a historical date (filtering the game universe to `Date <=
+as_of_date` before any aggregation) -- used to reproduce the Clutch's
+real state after the 2026-12-19 game (2 regulation wins, 1
+overtime-or-shootout loss, 7 points in 3 games, .778 points %,
+matching the league's own weekly notebook for that date) as a test
+case, not just for the current season-to-date view.
+
+**No team-level rate-stat endpoint** (PP%, PK%, shots for/against per
+game, faceoff%) was found for PWHL -- not probed further this round
+past the standings dead-ends above, within the exploratory-call
+budget. `config/leagues.json`'s `capabilities.team_vitals` is `false`
+for PWHL; the team page renders an honest "not available" placeholder
+for that whole section rather than a partial or fabricated one.
+
+**Calls used this task: 4 of 8 PWHL budget** (3 failed standings
+guesses + 1 successful `scorebar` call) -- 4 remaining, unspent.
+`pipeline/tests/fixtures/pwhl/scorebar.json` is a real, trimmed subset
+of the live `scorebar` response (every season-11 completed game plus
+Detroit's next 6 scheduled games, all 12 real teams represented) --
+see `pipeline/tests/fixtures/pwhl/README.md`.
+
+**Points-rule bug fix task (2026-12-30): zero further live calls.**
+The fixture above was RE-CUT from the same underlying
+`.cache/pwhl-scorebar.json` live capture (no new fetch) -- the
+original cut had trimmed out the `GameStatusStringLong` field
+entirely, which made it unusable once standings needed to classify
+each game's real finish type from that field. Re-cut to every one of
+season_id 11's 37 real completed games plus Detroit's 18 real
+scheduled games (55 rows), covering all 12 teams, both conferences,
+and real examples of every finish type (27 regulation, 6 shootout, 4
+overtime). `data/pwhl/det/team_record.json` was recomputed in place
+from this same cached data, zero live calls.
+
+PWHL's `gamesummary` box score rows already carry real
+`faceoff_wins`/`faceoff_attempts` (not just the percentage) --
+confirmed present in the existing `_parse_pwhl_skater_row` code, which
+currently computes `faceoff_win_pct` from them and discards the raw
+counts. Retaining them would need no new live call for PWHL (unlike
+NHL's play-by-play-derived approach above) and could even backfill the
+3 existing real PWHL games from already-cached raw bytes at zero live-
+call cost -- not implemented this round (see this session's handback).
 
 ---
 

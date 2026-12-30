@@ -7,8 +7,25 @@
       "gameDate": "2026-12-12",
       "gameState": "OFF",
       "gameType": 2,
+      "gameOutcome": {
+        "lastPeriodType": "SO"
+      },
       "awayTeam": {
-        "abbrev": "FLA"
+        "abbrev": "FLA",
+        "score": 5
+      },
+      "homeTeam": {
+        "abbrev": "DET",
+        "score": 4
+      }
+    },
+    {
+      "id": 2026020538,
+      "gameDate": "2026-12-15",
+      "gameState": "FUT",
+      "gameType": 2,
+      "awayTeam": {
+        "abbrev": "LAK"
       },
       "homeTeam": {
         "abbrev": "DET"

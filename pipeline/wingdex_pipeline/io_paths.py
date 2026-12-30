@@ -110,3 +110,13 @@ def team_summary_path(league: str, team: str) -> Path:
     document, not a per-player one.
     """
     return DATA_DIR / league / team.lower() / "team_summary.json"
+
+
+def team_record_path(league: str, team: str) -> Path:
+    """The team home page's data: league standings (full table + this
+    team's own rank context), league-wide team-rate-stat ranks where the
+    league's own feed supports them, this team's own recent results and
+    upcoming schedule. Separate document from team_summary.json (which is
+    player-leader/form-highlight data) -- see metrics/team_record.py.
+    """
+    return DATA_DIR / league / team.lower() / "team_record.json"

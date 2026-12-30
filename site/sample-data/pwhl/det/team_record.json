@@ -1,0 +1,774 @@
+{
+  "league": "pwhl",
+  "team": "DET",
+  "season": "11",
+  "generated_at": "2026-12-30T17:31:42+00:00",
+  "data_source": "fixtures",
+  "as_of": "2026-12-29",
+  "team_record": {
+    "team": "DET",
+    "name": "Detroit Clutch",
+    "is_tracked_team": true,
+    "conference": "Western Conference",
+    "division": null,
+    "games_played": 5,
+    "wins": 3,
+    "losses": 0,
+    "ot_losses": 2,
+    "shootout_losses": null,
+    "ot_wins": 0,
+    "points": 11,
+    "points_pct": 0.7333,
+    "regulation_wins": 3,
+    "goals_for": 16,
+    "goals_against": 15,
+    "goal_differential": 1,
+    "last_10": {
+      "wins": 3,
+      "losses": 0,
+      "ot_losses": 2
+    },
+    "streak": {
+      "code": "W",
+      "count": 1
+    },
+    "home": {
+      "wins": 3,
+      "losses": 0,
+      "ot_losses": 0
+    },
+    "away": {
+      "wins": 0,
+      "losses": 0,
+      "ot_losses": 2
+    },
+    "rank": {
+      "league": {
+        "value": 4,
+        "of": 12,
+        "name": null,
+        "tie_note": null
+      },
+      "conference": {
+        "value": 3,
+        "of": 6,
+        "name": "Western Conference",
+        "tie_note": null
+      }
+    }
+  },
+  "standings_table": {
+    "scope": "league",
+    "rows": [
+      {
+        "team": "MIN",
+        "name": "Minnesota Frost",
+        "is_tracked_team": false,
+        "conference": "Western Conference",
+        "division": null,
+        "games_played": 6,
+        "wins": 4,
+        "losses": 2,
+        "ot_losses": 0,
+        "shootout_losses": null,
+        "ot_wins": 0,
+        "points": 12,
+        "points_pct": 0.6667,
+        "regulation_wins": 4,
+        "goals_for": 16,
+        "goals_against": 13,
+        "goal_differential": 3,
+        "last_10": {
+          "wins": 4,
+          "losses": 2,
+          "ot_losses": 0
+        },
+        "streak": {
+          "code": "W",
+          "count": 3
+        },
+        "home": {
+          "wins": 2,
+          "losses": 1,
+          "ot_losses": 0
+        },
+        "away": {
+          "wins": 2,
+          "losses": 1,
+          "ot_losses": 0
+        },
+        "rank": {
+          "league": {
+            "value": 1,
+            "of": 12,
+            "name": null,
+            "tie_note": "Tied with 1 other team(s) on points, points %, regulation wins, and regulation-plus-overtime wins; further league tiebreakers are not computed here."
+          },
+          "conference": {
+            "value": 1,
+            "of": 6,
+            "name": "Western Conference",
+            "tie_note": "Tied with 1 other team(s) on points, points %, regulation wins, and regulation-plus-overtime wins; further league tiebreakers are not computed here."
+          }
+        }
+      },
+      {
+        "team": "SEA",
+        "name": "Seattle Torrent",
+        "is_tracked_team": false,
+        "conference": "Western Conference",
+        "division": null,
+        "games_played": 6,
+        "wins": 4,
+        "losses": 2,
+        "ot_losses": 0,
+        "shootout_losses": null,
+        "ot_wins": 0,
+        "points": 12,
+        "points_pct": 0.6667,
+        "regulation_wins": 4,
+        "goals_for": 23,
+        "goals_against": 10,
+        "goal_differential": 13,
+        "last_10": {
+          "wins": 4,
+          "losses": 2,
+          "ot_losses": 0
+        },
+        "streak": {
+          "code": "L",
+          "count": 1
+        },
+        "home": {
+          "wins": 2,
+          "losses": 1,
+          "ot_losses": 0
+        },
+        "away": {
+          "wins": 2,
+          "losses": 1,
+          "ot_losses": 0
+        },
+        "rank": {
+          "league": {
+            "value": 1,
+            "of": 12,
+            "name": null,
+            "tie_note": "Tied with 1 other team(s) on points, points %, regulation wins, and regulation-plus-overtime wins; further league tiebreakers are not computed here."
+          },
+          "conference": {
+            "value": 1,
+            "of": 6,
+            "name": "Western Conference",
+            "tie_note": "Tied with 1 other team(s) on points, points %, regulation wins, and regulation-plus-overtime wins; further league tiebreakers are not computed here."
+          }
+        }
+      },
+      {
+        "team": "BOS",
+        "name": "Boston Fleet",
+        "is_tracked_team": false,
+        "conference": "Eastern Conference",
+        "division": null,
+        "games_played": 7,
+        "wins": 4,
+        "losses": 2,
+        "ot_losses": 1,
+        "shootout_losses": null,
+        "ot_wins": 1,
+        "points": 12,
+        "points_pct": 0.5714,
+        "regulation_wins": 3,
+        "goals_for": 13,
+        "goals_against": 16,
+        "goal_differential": -3,
+        "last_10": {
+          "wins": 4,
+          "losses": 2,
+          "ot_losses": 1
+        },
+        "streak": {
+          "code": "OT",
+          "count": 1
+        },
+        "home": {
+          "wins": 2,
+          "losses": 0,
+          "ot_losses": 0
+        },
+        "away": {
+          "wins": 2,
+          "losses": 2,
+          "ot_losses": 1
+        },
+        "rank": {
+          "league": {
+            "value": 3,
+            "of": 12,
+            "name": null,
+            "tie_note": null
+          },
+          "conference": {
+            "value": 1,
+            "of": 6,
+            "name": "Eastern Conference",
+            "tie_note": null
+          }
+        }
+      },
+      {
+        "team": "DET",
+        "name": "Detroit Clutch",
+        "is_tracked_team": true,
+        "conference": "Western Conference",
+        "division": null,
+        "games_played": 5,
+        "wins": 3,
+        "losses": 0,
+        "ot_losses": 2,
+        "shootout_losses": null,
+        "ot_wins": 0,
+        "points": 11,
+        "points_pct": 0.7333,
+        "regulation_wins": 3,
+        "goals_for": 16,
+        "goals_against": 15,
+        "goal_differential": 1,
+        "last_10": {
+          "wins": 3,
+          "losses": 0,
+          "ot_losses": 2
+        },
+        "streak": {
+          "code": "W",
+          "count": 1
+        },
+        "home": {
+          "wins": 3,
+          "losses": 0,
+          "ot_losses": 0
+        },
+        "away": {
+          "wins": 0,
+          "losses": 0,
+          "ot_losses": 2
+        },
+        "rank": {
+          "league": {
+            "value": 4,
+            "of": 12,
+            "name": null,
+            "tie_note": null
+          },
+          "conference": {
+            "value": 3,
+            "of": 6,
+            "name": "Western Conference",
+            "tie_note": null
+          }
+        }
+      },
+      {
+        "team": "TOR",
+        "name": "Toronto Sceptres",
+        "is_tracked_team": false,
+        "conference": "Eastern Conference",
+        "division": null,
+        "games_played": 7,
+        "wins": 4,
+        "losses": 2,
+        "ot_losses": 1,
+        "shootout_losses": null,
+        "ot_wins": 2,
+        "points": 11,
+        "points_pct": 0.5238,
+        "regulation_wins": 2,
+        "goals_for": 27,
+        "goals_against": 19,
+        "goal_differential": 8,
+        "last_10": {
+          "wins": 4,
+          "losses": 2,
+          "ot_losses": 1
+        },
+        "streak": {
+          "code": "L",
+          "count": 1
+        },
+        "home": {
+          "wins": 2,
+          "losses": 1,
+          "ot_losses": 1
+        },
+        "away": {
+          "wins": 2,
+          "losses": 1,
+          "ot_losses": 0
+        },
+        "rank": {
+          "league": {
+            "value": 5,
+            "of": 12,
+            "name": null,
+            "tie_note": null
+          },
+          "conference": {
+            "value": 2,
+            "of": 6,
+            "name": "Eastern Conference",
+            "tie_note": null
+          }
+        }
+      },
+      {
+        "team": "VGS",
+        "name": "Vegas Vanguards",
+        "is_tracked_team": false,
+        "conference": "Western Conference",
+        "division": null,
+        "games_played": 6,
+        "wins": 4,
+        "losses": 2,
+        "ot_losses": 0,
+        "shootout_losses": null,
+        "ot_wins": 2,
+        "points": 10,
+        "points_pct": 0.5556,
+        "regulation_wins": 2,
+        "goals_for": 14,
+        "goals_against": 14,
+        "goal_differential": 0,
+        "last_10": {
+          "wins": 4,
+          "losses": 2,
+          "ot_losses": 0
+        },
+        "streak": {
+          "code": "W",
+          "count": 2
+        },
+        "home": {
+          "wins": 4,
+          "losses": 0,
+          "ot_losses": 0
+        },
+        "away": {
+          "wins": 0,
+          "losses": 2,
+          "ot_losses": 0
+        },
+        "rank": {
+          "league": {
+            "value": 6,
+            "of": 12,
+            "name": null,
+            "tie_note": null
+          },
+          "conference": {
+            "value": 4,
+            "of": 6,
+            "name": "Western Conference",
+            "tie_note": null
+          }
+        }
+      },
+      {
+        "team": "OTT",
+        "name": "Ottawa Charge",
+        "is_tracked_team": false,
+        "conference": "Eastern Conference",
+        "division": null,
+        "games_played": 7,
+        "wins": 4,
+        "losses": 2,
+        "ot_losses": 1,
+        "shootout_losses": null,
+        "ot_wins": 4,
+        "points": 9,
+        "points_pct": 0.4286,
+        "regulation_wins": 0,
+        "goals_for": 17,
+        "goals_against": 18,
+        "goal_differential": -1,
+        "last_10": {
+          "wins": 4,
+          "losses": 2,
+          "ot_losses": 1
+        },
+        "streak": {
+          "code": "W",
+          "count": 2
+        },
+        "home": {
+          "wins": 2,
+          "losses": 0,
+          "ot_losses": 1
+        },
+        "away": {
+          "wins": 2,
+          "losses": 2,
+          "ot_losses": 0
+        },
+        "rank": {
+          "league": {
+            "value": 7,
+            "of": 12,
+            "name": null,
+            "tie_note": null
+          },
+          "conference": {
+            "value": 3,
+            "of": 6,
+            "name": "Eastern Conference",
+            "tie_note": null
+          }
+        }
+      },
+      {
+        "team": "SJ",
+        "name": "San Jose Sea Lions",
+        "is_tracked_team": false,
+        "conference": "Western Conference",
+        "division": null,
+        "games_played": 7,
+        "wins": 2,
+        "losses": 3,
+        "ot_losses": 2,
+        "shootout_losses": null,
+        "ot_wins": 0,
+        "points": 8,
+        "points_pct": 0.381,
+        "regulation_wins": 2,
+        "goals_for": 14,
+        "goals_against": 22,
+        "goal_differential": -8,
+        "last_10": {
+          "wins": 2,
+          "losses": 3,
+          "ot_losses": 2
+        },
+        "streak": {
+          "code": "W",
+          "count": 2
+        },
+        "home": {
+          "wins": 1,
+          "losses": 2,
+          "ot_losses": 0
+        },
+        "away": {
+          "wins": 1,
+          "losses": 1,
+          "ot_losses": 2
+        },
+        "rank": {
+          "league": {
+            "value": 8,
+            "of": 12,
+            "name": null,
+            "tie_note": null
+          },
+          "conference": {
+            "value": 5,
+            "of": 6,
+            "name": "Western Conference",
+            "tie_note": null
+          }
+        }
+      },
+      {
+        "team": "MTL",
+        "name": "Montr\u00e9al Victoire",
+        "is_tracked_team": false,
+        "conference": "Eastern Conference",
+        "division": null,
+        "games_played": 6,
+        "wins": 2,
+        "losses": 3,
+        "ot_losses": 1,
+        "shootout_losses": null,
+        "ot_wins": 0,
+        "points": 7,
+        "points_pct": 0.3889,
+        "regulation_wins": 2,
+        "goals_for": 13,
+        "goals_against": 14,
+        "goal_differential": -1,
+        "last_10": {
+          "wins": 2,
+          "losses": 3,
+          "ot_losses": 1
+        },
+        "streak": {
+          "code": "L",
+          "count": 1
+        },
+        "home": {
+          "wins": 2,
+          "losses": 1,
+          "ot_losses": 1
+        },
+        "away": {
+          "wins": 0,
+          "losses": 2,
+          "ot_losses": 0
+        },
+        "rank": {
+          "league": {
+            "value": 9,
+            "of": 12,
+            "name": null,
+            "tie_note": null
+          },
+          "conference": {
+            "value": 4,
+            "of": 6,
+            "name": "Eastern Conference",
+            "tie_note": null
+          }
+        }
+      },
+      {
+        "team": "HAM",
+        "name": "Hamilton Havoc",
+        "is_tracked_team": false,
+        "conference": "Eastern Conference",
+        "division": null,
+        "games_played": 6,
+        "wins": 2,
+        "losses": 2,
+        "ot_losses": 2,
+        "shootout_losses": null,
+        "ot_wins": 1,
+        "points": 7,
+        "points_pct": 0.3889,
+        "regulation_wins": 1,
+        "goals_for": 12,
+        "goals_against": 20,
+        "goal_differential": -8,
+        "last_10": {
+          "wins": 2,
+          "losses": 2,
+          "ot_losses": 2
+        },
+        "streak": {
+          "code": "W",
+          "count": 1
+        },
+        "home": {
+          "wins": 1,
+          "losses": 0,
+          "ot_losses": 2
+        },
+        "away": {
+          "wins": 1,
+          "losses": 2,
+          "ot_losses": 0
+        },
+        "rank": {
+          "league": {
+            "value": 10,
+            "of": 12,
+            "name": null,
+            "tie_note": null
+          },
+          "conference": {
+            "value": 5,
+            "of": 6,
+            "name": "Eastern Conference",
+            "tie_note": null
+          }
+        }
+      },
+      {
+        "team": "VAN",
+        "name": "Vancouver Goldeneyes",
+        "is_tracked_team": false,
+        "conference": "Western Conference",
+        "division": null,
+        "games_played": 5,
+        "wins": 2,
+        "losses": 3,
+        "ot_losses": 0,
+        "shootout_losses": null,
+        "ot_wins": 0,
+        "points": 6,
+        "points_pct": 0.4,
+        "regulation_wins": 2,
+        "goals_for": 7,
+        "goals_against": 8,
+        "goal_differential": -1,
+        "last_10": {
+          "wins": 2,
+          "losses": 3,
+          "ot_losses": 0
+        },
+        "streak": {
+          "code": "L",
+          "count": 3
+        },
+        "home": {
+          "wins": 2,
+          "losses": 1,
+          "ot_losses": 0
+        },
+        "away": {
+          "wins": 0,
+          "losses": 2,
+          "ot_losses": 0
+        },
+        "rank": {
+          "league": {
+            "value": 11,
+            "of": 12,
+            "name": null,
+            "tie_note": null
+          },
+          "conference": {
+            "value": 6,
+            "of": 6,
+            "name": "Western Conference",
+            "tie_note": null
+          }
+        }
+      },
+      {
+        "team": "NY",
+        "name": "New York Sirens",
+        "is_tracked_team": false,
+        "conference": "Eastern Conference",
+        "division": null,
+        "games_played": 6,
+        "wins": 2,
+        "losses": 4,
+        "ot_losses": 0,
+        "shootout_losses": null,
+        "ot_wins": 0,
+        "points": 6,
+        "points_pct": 0.3333,
+        "regulation_wins": 2,
+        "goals_for": 12,
+        "goals_against": 15,
+        "goal_differential": -3,
+        "last_10": {
+          "wins": 2,
+          "losses": 4,
+          "ot_losses": 0
+        },
+        "streak": {
+          "code": "L",
+          "count": 3
+        },
+        "home": {
+          "wins": 2,
+          "losses": 0,
+          "ot_losses": 0
+        },
+        "away": {
+          "wins": 0,
+          "losses": 4,
+          "ot_losses": 0
+        },
+        "rank": {
+          "league": {
+            "value": 12,
+            "of": 12,
+            "name": null,
+            "tie_note": null
+          },
+          "conference": {
+            "value": 6,
+            "of": 6,
+            "name": "Eastern Conference",
+            "tie_note": null
+          }
+        }
+      }
+    ]
+  },
+  "team_vitals": {
+    "available": false,
+    "unavailable_reason": "No team-level rate-stat endpoint (power play %, penalty kill %, shots for/against, faceoff %) was found live on the PWHL's public feed this round -- see docs/DATA-SOURCES.md's team-data entry.",
+    "stats": []
+  },
+  "recent_results": [
+    {
+      "game_id": 370,
+      "date": "2026-12-06",
+      "opponent": "VGS",
+      "home_away": "away",
+      "team_score": 4,
+      "opponent_score": 5,
+      "result": "OTL"
+    },
+    {
+      "game_id": 373,
+      "date": "2026-12-12",
+      "opponent": "NY",
+      "home_away": "home",
+      "team_score": 3,
+      "opponent_score": 2,
+      "result": "W"
+    },
+    {
+      "game_id": 386,
+      "date": "2026-12-19",
+      "opponent": "VAN",
+      "home_away": "home",
+      "team_score": 2,
+      "opponent_score": 1,
+      "result": "W"
+    },
+    {
+      "game_id": 391,
+      "date": "2026-12-23",
+      "opponent": "OTT",
+      "home_away": "away",
+      "team_score": 3,
+      "opponent_score": 4,
+      "result": "OTL"
+    },
+    {
+      "game_id": 398,
+      "date": "2026-12-28",
+      "opponent": "TOR",
+      "home_away": "home",
+      "team_score": 4,
+      "opponent_score": 3,
+      "result": "W"
+    }
+  ],
+  "upcoming_games": [
+    {
+      "game_id": 409,
+      "date": "2027-01-05",
+      "opponent": "HAM",
+      "home_away": "away"
+    },
+    {
+      "game_id": 415,
+      "date": "2027-01-09",
+      "opponent": "MIN",
+      "home_away": "away"
+    },
+    {
+      "game_id": 428,
+      "date": "2027-01-17",
+      "opponent": "TOR",
+      "home_away": "away"
+    },
+    {
+      "game_id": 431,
+      "date": "2027-01-20",
+      "opponent": "MTL",
+      "home_away": "home"
+    },
+    {
+      "game_id": 436,
+      "date": "2027-01-23",
+      "opponent": "NY",
+      "home_away": "away"
+    }
+  ],
+  "excluded_games": []
+}

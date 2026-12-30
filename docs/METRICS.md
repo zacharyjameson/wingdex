@@ -65,6 +65,121 @@ separate command) and validated against
 document is.
 
 
+## Team record: standings, team vitals, recent/upcoming games (pipeline, 2026-12-30; site, team-home-page task, 2026-12-30)
+
+`metrics/team_record.py` builds `data/<league>/<team>/team_record.json`
+(schema: `data/schema/team_record.schema.json`), read by the site's new
+team home page at "/" and "/clutch/" (`site/src/components/pages/
+TeamHomePage.astro`, via `lib/data/loadTeamRecord.ts`) -- see
+CLAUDE.md's Open items for that page's own writeup. It covers three
+things, all already computed and validated against real data:
+
+- **Standings.** This team's own full record (wins/losses/OT losses,
+  points, points%, goal differential, home/away splits, current
+  streak, last-10 record) plus its rank. "Points%" is the share of
+  every point available so far that a team has actually earned --
+  `points / (games_played * max_points_per_game)` -- the standard way
+  hockey compares teams that have played a different number of games
+  (an OT/shootout result is still worth at least one point, unlike a
+  plain regulation loss, so plain win fraction would understate a team
+  that's lost a lot of close games in extra time). `max_points_per_game`
+  is **2 for the NHL** (2-1-0: a win earns 2, an OT/shootout loss earns
+  1, a regulation loss earns 0) and **3 for the PWHL** (3-2-1-0,
+  confirmed from the league's own published rulebook text -- see the
+  PWHL points system note below); the two percentages are NOT
+  comparable across leagues. For the NHL,
+  the `standings_table` shown is scoped to this team's own **division**
+  (8 teams) -- the real site layout calls for a compact division table,
+  not all 32 teams -- while `rank.league`/`rank.conference`/
+  `rank.wildcard` still give the WIDER context ("28th of 32 in the
+  league", "14th of 16 in the Eastern Conference", "8th of 10 in the
+  wildcard race"). For the PWHL, `standings_table` is the full 12-team
+  league (no division table needed at that size).
+- **Team vitals** (NHL only -- see "Data and limitations" below):
+  goals-for/against per game, power play %, penalty kill %, shots-for/
+  against per game, shooting %, save %, and faceoff %, each shown with
+  this team's own rank ("5th of 32") among every team the league's own
+  stats report covers. **Rank** here just means "where does this
+  number sit compared to every other team's same number, best first"
+  -- for a stat where LOWER is better (goals-against per game, shots-
+  against per game), "best" means smallest, not largest; this is
+  tracked per-stat in config, not assumed.
+- **Recent results and upcoming games.** This team's own last 10
+  finished games (opponent, home/away, final score, W/L/OTL) and next
+  5 scheduled games -- built entirely from data the pipeline already
+  fetches for other reasons (the season schedule for NHL, the same
+  league-wide `scorebar` feed standings are derived from for PWHL), at
+  zero additional live calls beyond what standings/vitals themselves
+  need.
+
+**PWHL points system and record format (points-rule bug fix,
+2026-12-30).** The PWHL does NOT use the NHL's 2-1-0 points -- its own
+published rulebook text specifies **3-2-1-0**: a regulation win earns
+3 points, an overtime-or-shootout win earns 2, an overtime-or-shootout
+loss earns 1, a regulation loss earns 0. Every PWHL record on the site
+shows the league's own four-number format, **RW-OTW-OTL-RL**
+(regulation wins, overtime-or-shootout wins, overtime-or-shootout
+losses, regulation losses), with an `(i)` legend explaining it --
+deliberately NOT the NHL's three-number W-L-OTL shape, since the two
+leagues' points systems aren't the same and showing PWHL in NHL's
+format would silently misstate its real standings. Each team's record
+is derived per-game, not from any cumulative snapshot: `sources/
+pwhl.py`'s `pwhl_game_finish_type` reads the scorebar feed's own
+`GameStatusStringLong` field for each of a team's finished games
+(`"Final"` = regulation, `"Final SO"` = shootout, `"Final <N> OT"` =
+overtime) and credits the right result type; a game whose finish type
+can't be determined is **excluded** from every team's record (never
+guessed at) and listed in a top-level `excluded_games` field with its
+own reason. League/conference rank follows the PWHL's real tiebreak
+order -- points, then points % (fewer games played), then regulation
+wins, then regulation-plus-overtime wins with shootout wins
+specifically excluded from that last criterion -- and when two teams
+are genuinely tied on every one of those, both share the same rank and
+carry a `tie_note` rather than being arbitrarily broken.
+
+**Data and limitations:**
+
+- **PWHL has no team-level rate stats at all, honestly flagged, not
+  faked.** No PWHL endpoint was found (after 3 reasonable probes) that
+  reports PP%/PK%/shots-for-against/faceoff% at the team level --
+  `team_vitals.available` is `false` for PWHL, with a plain-language
+  `unavailable_reason` string, and the team page (once built) is
+  expected to show an honest "not available for the PWHL yet" card
+  rather than an empty or fabricated grid. See
+  `docs/DATA-SOURCES.md` 2.17.
+- **PWHL standings have no dedicated endpoint either** -- derived
+  instead from the same `scorebar` feed that already supplies
+  schedules, which happens to carry every team's current record on
+  every row. One real, documented simplification this carries: the
+  feed's per-team running loss totals don't say WHICH specific losses
+  were OT/shootout losses, only the cumulative count, so this
+  pipeline makes a defensible but not independently-verified choice
+  (mark the most recent `N` losses as OT losses, where `N` is the
+  team's own real current OT-loss total) for that team's own last-10/
+  streak read; the separate per-game "recent results" list does not
+  apply this correction at all and always shows a loss as plain `L`,
+  which is itself documented as a simplification in code
+  (`sources/pwhl.py`'s `build_pwhl_recent_results`).
+- **NHL standings/team-stats reconcile with each other for real.**
+  Cross-checked during this task: Detroit's `goalFor`/`gamesPlayed`
+  matched exactly between `standings/now` and `team/summary` (112/40
+  both ways, real 2026-27 data as of 2026-12-30).
+- **No "should"/causal language anywhere in this data.** A team's rank
+  or vitals describe what already happened this season, not why, and
+  never predict what happens next -- see the project's standing rule
+  against predictions/playoff odds.
+
+This is computed automatically as part of `wingdex-pipeline run` for
+both leagues (2 extra live calls/run for NHL -- `standings/now` +
+`team/summary`; 1 extra live call/run for PWHL -- `scorebar`) and
+validated against `data/schema/team_record.schema.json`. A fail-closed
+completeness check (`completeness.py`'s `check_team_record_completeness`,
+live runs only) confirms the full league standings this run saw really
+does cover every team `config/leagues.json`'s `league_team_count` says
+the league has, and that this team's own reported games-played matches
+the number of game files actually on disk.
+
+
 ## Data and limitations
 
 - **Both APIs are unofficial and undocumented.** The NHL's

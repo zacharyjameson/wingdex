@@ -107,6 +107,14 @@ class IngestResult:
     season: str
     written_game_ids: list[int]
     skipped_game_ids: list[int]
+    schedule: dict | None = None
+    """The raw club-schedule-season response this call already fetched --
+    team-data task (2026-12-30). Carried through so a later step
+    (metrics/team_record.py's recent-results/upcoming-games builders)
+    can reuse it at zero extra live-call cost instead of re-fetching the
+    same schedule. `None` only for a caller that never actually fetched
+    a schedule (not a real code path today -- every `ingest_team_games`
+    call does)."""
 
 
 def determine_season(schedule: dict) -> str:
@@ -156,7 +164,7 @@ def ingest_team_games(source: NHLSource, *, team: str, league: str = "nhl") -> I
     expected_ids = {g["id"] for g in finished_games}
     check_schedule_completeness(expected_ids, league=league, team=team)
 
-    return IngestResult(season=season, written_game_ids=written, skipped_game_ids=skipped)
+    return IngestResult(season=season, written_game_ids=written, skipped_game_ids=skipped, schedule=schedule)
 
 
 @dataclass(frozen=True)

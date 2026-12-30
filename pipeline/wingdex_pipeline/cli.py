@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 from wingdex_pipeline import inspect as inspect_module
+from wingdex_pipeline.completeness import check_team_record_completeness
 from wingdex_pipeline.contract_canary import run_live_canary, run_live_pwhl_canary
 from wingdex_pipeline.http import RateLimitedSession
 from wingdex_pipeline.ingest import (
@@ -31,6 +32,7 @@ from wingdex_pipeline.ingest import (
 from wingdex_pipeline.labels_config import publish_labels
 from wingdex_pipeline.league_config import publish_league_capabilities
 from wingdex_pipeline.metrics.player_metrics import compute_and_write_player_metrics
+from wingdex_pipeline.metrics.team_record import compute_and_write_team_record
 from wingdex_pipeline.metrics.team_summary import compute_and_write_team_summary
 from wingdex_pipeline.migrations import migrate_career_baselines_on_disk
 from wingdex_pipeline.peers import now_iso, refresh_league_peers, refresh_pwhl_league_peers
@@ -187,6 +189,30 @@ def run(
     form_counts = {k: len(v) for k, v in team_summary["form"].items()}
     print(f"  season {team_summary['season']}: form highlights {form_counts}")
 
+    print(
+        "[wingdex-pipeline] computing team record (standings, team vitals, recent/upcoming "
+        "games -- 2 extra calls: standings/now + team/summary)..."
+    )
+    standings_fetch = source.get_standings_now()
+    team_stats_fetch = source.get_team_stats_league_wide(ingest_result.season)
+    team_record = compute_and_write_team_record(
+        league="nhl",
+        team=team,
+        season=ingest_result.season,
+        generated_at=now_iso(),
+        data_source=source_name,
+        standings_fetch=standings_fetch,
+        team_stats_fetch=team_stats_fetch,
+        schedule=ingest_result.schedule,
+    )
+    if source_name == "live":
+        check_team_record_completeness(team_record, league="nhl", team=team)
+    print(
+        f"  rank {team_record['team_record']['rank']['league']['value']} of "
+        f"{team_record['team_record']['rank']['league']['of']}, "
+        f"{team_record['team_record']['points']} points"
+    )
+
     if json_summary_path is not None:
         _write_json_summary(
             json_summary_path,
@@ -315,6 +341,32 @@ def run_pwhl(
     )
     form_counts = {k: len(v) for k, v in team_summary["form"].items()}
     print(f"  season {team_summary['season']}: form highlights {form_counts}")
+
+    print(
+        "[wingdex-pipeline] computing PWHL team record (standings derived from the scorebar "
+        "feed, no separate standings endpoint exists -- 1 extra call)..."
+    )
+    # Wide enough window to cover a full PWHL regular season (currently
+    # ~24 games per team, roughly Nov-May) -- see build_scorebar_url's
+    # docstring for why this feed stands in for a dedicated standings
+    # endpoint. 200 days back/ahead is a deliberately generous margin,
+    # not tuned to the exact season length.
+    scorebar_fetch = source.get_scorebar(days_back=200, days_ahead=200)
+    team_record = compute_and_write_team_record(
+        league="pwhl",
+        team=team,
+        season=ingest_result.season_id,
+        generated_at=now_iso(),
+        data_source=source_name,
+        scorebar_rows=scorebar_fetch.rows,
+    )
+    if source_name == "live":
+        check_team_record_completeness(team_record, league="pwhl", team=team)
+    print(
+        f"  rank {team_record['team_record']['rank']['league']['value']} of "
+        f"{team_record['team_record']['rank']['league']['of']}, "
+        f"{team_record['team_record']['points']} points"
+    )
 
     if json_summary_path is not None:
         _write_json_summary(

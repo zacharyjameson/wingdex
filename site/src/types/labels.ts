@@ -31,7 +31,20 @@ export interface InfoText {
   shot_summary: string;
   deployment: string;
   line_effectiveness: string;
+  // Pre-existing gap, fixed in passing (2026-12-30): tier_scaling has
+  // been a required schema field (and real rendered text, see
+  // PlayersIndexPage.astro/LeadersPage.astro's own tier_scaling info
+  // icons) since the tier-scaling task -- it was just never added to
+  // this TS interface, so `labels.info.tier_scaling` type-checked as an
+  // error despite always being present at runtime.
+  tier_scaling: string;
   on_ice_impact: string;
+  team_vitals: string;
+  standings: string;
+  // PWHL points-rule bug fix (2026-12-30): the PWHL's own real 3-2-1-0
+  // points system and RW-OTW-OTL-RL record format -- shown only on
+  // PWHL pages.
+  pwhl_record_format: string;
 }
 
 // The four confidence_tier values that have display text (see
@@ -254,6 +267,27 @@ export interface LineEffectivenessLabels {
   style_balanced: string;
 }
 
+// Team home page (team-home-page task, 2026-12-30) -- see
+// components/pages/TeamHomePage.astro.
+export interface TeamHomeLabels {
+  intro_template: string;
+  standings_heading: string;
+  vitals_heading: string;
+  vitals_based_on_games_template: string;
+  strengths_heading: string;
+  weaknesses_heading: string;
+  strengths_weaknesses_empty_text: string;
+  recent_results_heading: string;
+  upcoming_games_heading: string;
+  no_recent_results_text: string;
+  no_upcoming_games_text: string;
+  team_leaders_heading: string;
+  view_full_leaders_label: string;
+  as_of_label: string;
+  wildcard_template: string;
+  full_table_disclosure_label: string;
+}
+
 export interface PositionLabels {
   C: string;
   L: string;
@@ -273,6 +307,7 @@ export interface LabelsDoc {
   shot_summary: ShotSummaryLabels;
   deployment: DeploymentLabels;
   line_effectiveness: LineEffectivenessLabels;
+  team_home: TeamHomeLabels;
   headline: {
     points_per_60: TagText;
     points_per_game: TagText;

@@ -98,11 +98,30 @@ describe("League switch — present on every page, correct per-page state", () =
     );
   });
 
-  it("switching league from the Leaders/home page still goes to the other league's Leaders/home page (no sub-page prop)", () => {
+  it("switching league from the Team/home page still goes to the other league's Team/home page", () => {
     const html = readDist("index.html");
     if (!html) return;
     const switchHtml = extractSwitch(html);
     expect(switchHtml).toMatch(/<a class="league-option" href="\/clutch\/"[^>]*>Clutch<\/a>/);
+  });
+
+  // Team-home-page task (2026-12-30): /leaders/ and /players/ are new
+  // subpage cases for Header.astro's leagueHomeHref -- switching league
+  // from either must preserve that same sub-page, not fall back to the
+  // Team page.
+  it("switching league from /leaders/ goes to the other league's own Leaders page", () => {
+    const html = readDist("leaders/index.html");
+    if (!html) return;
+    const switchHtml = extractSwitch(html);
+    expect(switchHtml).toMatch(/<a class="league-option" href="\/leaders\/" aria-current="page"[^>]*>Red Wings<\/a>/);
+    expect(switchHtml).toMatch(/<a class="league-option" href="\/clutch\/leaders\/"[^>]*>Clutch<\/a>/);
+  });
+
+  it("switching league from /players/ goes to the other league's own Players page", () => {
+    const html = readDist("players/index.html");
+    if (!html) return;
+    const switchHtml = extractSwitch(html);
+    expect(switchHtml).toMatch(/<a class="league-option" href="\/clutch\/players\/"[^>]*>Clutch<\/a>/);
   });
 
   it("is in the same place (inside the site header) on every route", () => {

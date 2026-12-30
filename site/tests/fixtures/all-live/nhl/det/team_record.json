@@ -1,0 +1,669 @@
+{
+  "league": "nhl",
+  "team": "DET",
+  "season": "20262027",
+  "generated_at": "2026-12-30T00:00:00Z",
+  "data_source": "live",
+  "as_of": "2026-12-30",
+  "team_record": {
+    "team": "DET",
+    "name": "Detroit Red Wings",
+    "is_tracked_team": true,
+    "conference": "Eastern",
+    "division": "Atlantic",
+    "games_played": 40,
+    "wins": 15,
+    "losses": 20,
+    "ot_losses": 5,
+    "shootout_losses": 3,
+    "points": 35,
+    "points_pct": 0.4375,
+    "regulation_wins": 13,
+    "goals_for": 112,
+    "goals_against": 125,
+    "goal_differential": -13,
+    "last_10": {
+      "wins": 5,
+      "losses": 3,
+      "ot_losses": 2
+    },
+    "streak": {
+      "code": "L",
+      "count": 1
+    },
+    "home": {
+      "wins": 8,
+      "losses": 10,
+      "ot_losses": 3
+    },
+    "away": {
+      "wins": 7,
+      "losses": 10,
+      "ot_losses": 2
+    },
+    "rank": {
+      "league": {
+        "value": 28,
+        "of": 32,
+        "name": null
+      },
+      "division": {
+        "value": 7,
+        "of": 8,
+        "name": "Atlantic"
+      },
+      "conference": {
+        "value": 14,
+        "of": 16,
+        "name": "Eastern"
+      },
+      "wildcard": {
+        "value": 8,
+        "of": 10,
+        "name": null
+      }
+    }
+  },
+  "standings_table": {
+    "scope": "division",
+    "rows": [
+      {
+        "team": "OTT",
+        "name": "Ottawa Senators",
+        "is_tracked_team": false,
+        "conference": "Eastern",
+        "division": "Atlantic",
+        "games_played": 40,
+        "wins": 24,
+        "losses": 11,
+        "ot_losses": 5,
+        "shootout_losses": 0,
+        "points": 53,
+        "points_pct": 0.6625,
+        "regulation_wins": 21,
+        "goals_for": 128,
+        "goals_against": 108,
+        "goal_differential": 20,
+        "last_10": {
+          "wins": 6,
+          "losses": 2,
+          "ot_losses": 2
+        },
+        "streak": {
+          "code": "W",
+          "count": 1
+        },
+        "home": {
+          "wins": 13,
+          "losses": 4,
+          "ot_losses": 4
+        },
+        "away": {
+          "wins": 11,
+          "losses": 7,
+          "ot_losses": 1
+        },
+        "rank": {
+          "league": {
+            "value": 5,
+            "of": 32,
+            "name": null
+          }
+        }
+      },
+      {
+        "team": "FLA",
+        "name": "Florida Panthers",
+        "is_tracked_team": false,
+        "conference": "Eastern",
+        "division": "Atlantic",
+        "games_played": 39,
+        "wins": 23,
+        "losses": 11,
+        "ot_losses": 5,
+        "shootout_losses": 1,
+        "points": 51,
+        "points_pct": 0.653846,
+        "regulation_wins": 19,
+        "goals_for": 131,
+        "goals_against": 112,
+        "goal_differential": 19,
+        "last_10": {
+          "wins": 6,
+          "losses": 2,
+          "ot_losses": 2
+        },
+        "streak": {
+          "code": "W",
+          "count": 2
+        },
+        "home": {
+          "wins": 12,
+          "losses": 5,
+          "ot_losses": 0
+        },
+        "away": {
+          "wins": 11,
+          "losses": 6,
+          "ot_losses": 5
+        },
+        "rank": {
+          "league": {
+            "value": 8,
+            "of": 32,
+            "name": null
+          }
+        }
+      },
+      {
+        "team": "MTL",
+        "name": "Montr\u00e9al Canadiens",
+        "is_tracked_team": false,
+        "conference": "Eastern",
+        "division": "Atlantic",
+        "games_played": 41,
+        "wins": 20,
+        "losses": 13,
+        "ot_losses": 8,
+        "shootout_losses": 0,
+        "points": 48,
+        "points_pct": 0.585366,
+        "regulation_wins": 12,
+        "goals_for": 120,
+        "goals_against": 123,
+        "goal_differential": -3,
+        "last_10": {
+          "wins": 5,
+          "losses": 2,
+          "ot_losses": 3
+        },
+        "streak": {
+          "code": "L",
+          "count": 1
+        },
+        "home": {
+          "wins": 9,
+          "losses": 9,
+          "ot_losses": 4
+        },
+        "away": {
+          "wins": 11,
+          "losses": 4,
+          "ot_losses": 4
+        },
+        "rank": {
+          "league": {
+            "value": 10,
+            "of": 32,
+            "name": null
+          }
+        }
+      },
+      {
+        "team": "TBL",
+        "name": "Tampa Bay Lightning",
+        "is_tracked_team": false,
+        "conference": "Eastern",
+        "division": "Atlantic",
+        "games_played": 40,
+        "wins": 20,
+        "losses": 14,
+        "ot_losses": 6,
+        "shootout_losses": 5,
+        "points": 46,
+        "points_pct": 0.575,
+        "regulation_wins": 17,
+        "goals_for": 122,
+        "goals_against": 126,
+        "goal_differential": -4,
+        "last_10": {
+          "wins": 3,
+          "losses": 4,
+          "ot_losses": 3
+        },
+        "streak": {
+          "code": "OT",
+          "count": 1
+        },
+        "home": {
+          "wins": 11,
+          "losses": 5,
+          "ot_losses": 4
+        },
+        "away": {
+          "wins": 9,
+          "losses": 9,
+          "ot_losses": 2
+        },
+        "rank": {
+          "league": {
+            "value": 13,
+            "of": 32,
+            "name": null
+          }
+        }
+      },
+      {
+        "team": "BUF",
+        "name": "Buffalo Sabres",
+        "is_tracked_team": false,
+        "conference": "Eastern",
+        "division": "Atlantic",
+        "games_played": 39,
+        "wins": 20,
+        "losses": 14,
+        "ot_losses": 5,
+        "shootout_losses": 2,
+        "points": 45,
+        "points_pct": 0.576923,
+        "regulation_wins": 14,
+        "goals_for": 128,
+        "goals_against": 128,
+        "goal_differential": 0,
+        "last_10": {
+          "wins": 7,
+          "losses": 3,
+          "ot_losses": 0
+        },
+        "streak": {
+          "code": "L",
+          "count": 1
+        },
+        "home": {
+          "wins": 10,
+          "losses": 9,
+          "ot_losses": 0
+        },
+        "away": {
+          "wins": 10,
+          "losses": 5,
+          "ot_losses": 5
+        },
+        "rank": {
+          "league": {
+            "value": 15,
+            "of": 32,
+            "name": null
+          }
+        }
+      },
+      {
+        "team": "BOS",
+        "name": "Boston Bruins",
+        "is_tracked_team": false,
+        "conference": "Eastern",
+        "division": "Atlantic",
+        "games_played": 39,
+        "wins": 21,
+        "losses": 17,
+        "ot_losses": 1,
+        "shootout_losses": 0,
+        "points": 43,
+        "points_pct": 0.551282,
+        "regulation_wins": 16,
+        "goals_for": 132,
+        "goals_against": 122,
+        "goal_differential": 10,
+        "last_10": {
+          "wins": 4,
+          "losses": 6,
+          "ot_losses": 0
+        },
+        "streak": {
+          "code": "W",
+          "count": 2
+        },
+        "home": {
+          "wins": 13,
+          "losses": 10,
+          "ot_losses": 0
+        },
+        "away": {
+          "wins": 8,
+          "losses": 7,
+          "ot_losses": 1
+        },
+        "rank": {
+          "league": {
+            "value": 20,
+            "of": 32,
+            "name": null
+          }
+        }
+      },
+      {
+        "team": "DET",
+        "name": "Detroit Red Wings",
+        "is_tracked_team": true,
+        "conference": "Eastern",
+        "division": "Atlantic",
+        "games_played": 40,
+        "wins": 15,
+        "losses": 20,
+        "ot_losses": 5,
+        "shootout_losses": 3,
+        "points": 35,
+        "points_pct": 0.4375,
+        "regulation_wins": 13,
+        "goals_for": 112,
+        "goals_against": 125,
+        "goal_differential": -13,
+        "last_10": {
+          "wins": 5,
+          "losses": 3,
+          "ot_losses": 2
+        },
+        "streak": {
+          "code": "L",
+          "count": 1
+        },
+        "home": {
+          "wins": 8,
+          "losses": 10,
+          "ot_losses": 3
+        },
+        "away": {
+          "wins": 7,
+          "losses": 10,
+          "ot_losses": 2
+        },
+        "rank": {
+          "league": {
+            "value": 28,
+            "of": 32,
+            "name": null
+          },
+          "division": {
+            "value": 7,
+            "of": 8,
+            "name": "Atlantic"
+          },
+          "conference": {
+            "value": 14,
+            "of": 16,
+            "name": "Eastern"
+          },
+          "wildcard": {
+            "value": 8,
+            "of": 10,
+            "name": null
+          }
+        }
+      },
+      {
+        "team": "TOR",
+        "name": "Toronto Maple Leafs",
+        "is_tracked_team": false,
+        "conference": "Eastern",
+        "division": "Atlantic",
+        "games_played": 41,
+        "wins": 13,
+        "losses": 21,
+        "ot_losses": 7,
+        "shootout_losses": 2,
+        "points": 33,
+        "points_pct": 0.402439,
+        "regulation_wins": 11,
+        "goals_for": 115,
+        "goals_against": 138,
+        "goal_differential": -23,
+        "last_10": {
+          "wins": 2,
+          "losses": 6,
+          "ot_losses": 2
+        },
+        "streak": {
+          "code": "W",
+          "count": 1
+        },
+        "home": {
+          "wins": 6,
+          "losses": 14,
+          "ot_losses": 2
+        },
+        "away": {
+          "wins": 7,
+          "losses": 7,
+          "ot_losses": 5
+        },
+        "rank": {
+          "league": {
+            "value": 30,
+            "of": 32,
+            "name": null
+          }
+        }
+      }
+    ]
+  },
+  "team_vitals": {
+    "available": true,
+    "unavailable_reason": null,
+    "stats": [
+      {
+        "key": "goals_for_per_game",
+        "label": "Goals for per game",
+        "value": 2.75,
+        "higher_is_better": true,
+        "rank": {
+          "value": 28,
+          "of": 32,
+          "name": null
+        }
+      },
+      {
+        "key": "goals_against_per_game",
+        "label": "Goals against per game",
+        "value": 3.05,
+        "higher_is_better": false,
+        "rank": {
+          "value": 14,
+          "of": 32,
+          "name": null
+        }
+      },
+      {
+        "key": "power_play_pct",
+        "label": "Power play %",
+        "value": 0.21,
+        "higher_is_better": true,
+        "rank": {
+          "value": 19,
+          "of": 32,
+          "name": null
+        }
+      },
+      {
+        "key": "penalty_kill_pct",
+        "label": "Penalty kill %",
+        "value": 0.747664,
+        "higher_is_better": true,
+        "rank": {
+          "value": 27,
+          "of": 32,
+          "name": null
+        }
+      },
+      {
+        "key": "shots_for_per_game",
+        "label": "Shots for per game",
+        "value": 28.025,
+        "higher_is_better": true,
+        "rank": {
+          "value": 12,
+          "of": 32,
+          "name": null
+        }
+      },
+      {
+        "key": "shots_against_per_game",
+        "label": "Shots against per game",
+        "value": 25.4,
+        "higher_is_better": false,
+        "rank": {
+          "value": 4,
+          "of": 32,
+          "name": null
+        }
+      },
+      {
+        "key": "shooting_pct",
+        "label": "Team shooting %",
+        "value": 0.09812667261373774,
+        "higher_is_better": true,
+        "rank": {
+          "value": 31,
+          "of": 32,
+          "name": null
+        }
+      },
+      {
+        "key": "save_pct",
+        "label": "Team save %",
+        "value": 0.8799212598425197,
+        "higher_is_better": true,
+        "rank": {
+          "value": 26,
+          "of": 32,
+          "name": null
+        }
+      },
+      {
+        "key": "faceoff_pct",
+        "label": "Faceoff %",
+        "value": 0.492028,
+        "higher_is_better": true,
+        "rank": {
+          "value": 18,
+          "of": 32,
+          "name": null
+        }
+      }
+    ]
+  },
+  "recent_results": [
+    {
+      "game_id": 2026020367,
+      "date": "2026-11-21",
+      "opponent": "NYI",
+      "home_away": "home",
+      "team_score": 2,
+      "opponent_score": 3,
+      "result": "L"
+    },
+    {
+      "game_id": 2026020394,
+      "date": "2026-11-25",
+      "opponent": "VAN",
+      "home_away": "home",
+      "team_score": 5,
+      "opponent_score": 1,
+      "result": "W"
+    },
+    {
+      "game_id": 2026020407,
+      "date": "2026-11-27",
+      "opponent": "CBJ",
+      "home_away": "away",
+      "team_score": 2,
+      "opponent_score": 0,
+      "result": "W"
+    },
+    {
+      "game_id": 2026020417,
+      "date": "2026-11-28",
+      "opponent": "NSH",
+      "home_away": "home",
+      "team_score": 2,
+      "opponent_score": 3,
+      "result": "L"
+    },
+    {
+      "game_id": 2026020436,
+      "date": "2026-12-01",
+      "opponent": "CGY",
+      "home_away": "home",
+      "team_score": 1,
+      "opponent_score": 3,
+      "result": "L"
+    },
+    {
+      "game_id": 2026020450,
+      "date": "2026-12-03",
+      "opponent": "COL",
+      "home_away": "home",
+      "team_score": 0,
+      "opponent_score": 4,
+      "result": "L"
+    },
+    {
+      "game_id": 2026020464,
+      "date": "2026-12-05",
+      "opponent": "BOS",
+      "home_away": "away",
+      "team_score": 3,
+      "opponent_score": 6,
+      "result": "L"
+    },
+    {
+      "game_id": 2026020496,
+      "date": "2026-12-09",
+      "opponent": "NJD",
+      "home_away": "away",
+      "team_score": 1,
+      "opponent_score": 7,
+      "result": "L"
+    },
+    {
+      "game_id": 2026020510,
+      "date": "2026-12-11",
+      "opponent": "NYR",
+      "home_away": "home",
+      "team_score": 4,
+      "opponent_score": 5,
+      "result": "OTL"
+    },
+    {
+      "game_id": 2026020521,
+      "date": "2026-12-12",
+      "opponent": "FLA",
+      "home_away": "home",
+      "team_score": 4,
+      "opponent_score": 5,
+      "result": "OTL"
+    }
+  ],
+  "upcoming_games": [
+    {
+      "game_id": 2026020538,
+      "date": "2026-12-15",
+      "opponent": "LAK",
+      "home_away": "home"
+    },
+    {
+      "game_id": 2026020555,
+      "date": "2026-12-17",
+      "opponent": "WSH",
+      "home_away": "away"
+    },
+    {
+      "game_id": 2026020562,
+      "date": "2026-12-18",
+      "opponent": "PHI",
+      "home_away": "away"
+    },
+    {
+      "game_id": 2026020578,
+      "date": "2026-12-20",
+      "opponent": "TBL",
+      "home_away": "home"
+    },
+    {
+      "game_id": 2026020595,
+      "date": "2026-12-22",
+      "opponent": "TOR",
+      "home_away": "home"
+    }
+  ],
+  "excluded_games": []
+}

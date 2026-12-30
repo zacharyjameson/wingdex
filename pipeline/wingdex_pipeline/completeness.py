@@ -107,6 +107,27 @@ work purely from data the pipeline has already fetched/written this run.
    a part, not the whole, of his season total) -- exceeding it is
    impossible and hard-fails; being less than it is expected and never
    warned about.
+
+5. **Team-record completeness** (`check_team_record_completeness`,
+   team-data task, 2026-12-30): two fail-closed checks on the just-built
+   team_record.json document. (a) The standings table's row count must
+   equal `config/leagues.json`'s own `league_team_count` for that league
+   (32 NHL, 12 PWHL at this writing) -- a parsing bug or a partial fetch
+   that silently drops teams would otherwise publish a standings table
+   that LOOKS complete but isn't. (b) This team's own `games_played` (as
+   read off its standings row) must equal the number of game files
+   already on disk under `data/<league>/<team>/games/` -- the same
+   "two different ways of counting the same underlying games must
+   agree" logic `check_player_games_reconciliation` already applies,
+   just at the team level -- widened (PWHL points-rule fix, 2026-12-30)
+   to also accept a game the document's own `excluded_games` list
+   reports as deliberately excluded (a flagged exclusion, not a silent
+   drop -- see that check's own docstring), and to print one soft
+   warning per such game. Does NOT reconcile wins/losses/points against
+   our own game files (this pipeline's own per-game documents don't
+   store the final score at the team level -- only player-level stat
+   lines -- so there is nothing to cross-check there without a new,
+   unrequested field).
 """
 
 from __future__ import annotations
@@ -114,6 +135,7 @@ from __future__ import annotations
 from typing import Any
 
 from wingdex_pipeline.io_paths import games_dir
+from wingdex_pipeline.league_config import league_team_count
 
 
 class CompletenessError(Exception):
@@ -434,4 +456,68 @@ def check_toi_reconciliation(
     for warning in warnings:
         print(f"[wingdex-pipeline] WARNING: {warning}")
 
+    return warnings
+
+
+def check_team_record_completeness(document: dict, *, league: str, team: str) -> list[str]:
+    """Raise CompletenessError if the just-built team_record.json
+    document's FULL-LEAGUE standings universe is short a team, or if
+    this team's own games-played (per its standings row) doesn't match
+    the number of game files actually on disk -- see module docstring
+    item 5. Returns the list of soft-warning strings (empty if none,
+    printed the same way `check_game_toi_plausibility`'s are) for any
+    of this team's own games the document's `excluded_games` list
+    reports (PWHL points-rule fix, 2026-12-30 -- `sources/pwhl.py`'s
+    `parse_pwhl_standings` excludes, rather than guesses at, a game
+    whose finish type it couldn't determine). A non-empty
+    `excluded_games` list is never itself fail-closed -- it only widens
+    the games-played reconciliation below by exactly that many games, so
+    a DELIBERATELY excluded-and-flagged game doesn't trip the same
+    check that exists to catch a SILENTLY dropped one; always empty for
+    NHL, whose standings come from the league's own already-computed
+    cumulative totals.
+
+    Reads `team_record.rank.league.of` for the team-count check, NOT
+    `len(standings_table.rows)` -- `standings_table` is deliberately
+    narrower than the full league for NHL (scoped to this team's own
+    division, by the site layout's own design: see
+    data/schema/team_record.schema.json's `scope` field), while
+    `rank.league.of` is always computed from the full, un-narrowed
+    standings response in both sources/nhl.py's `parse_nhl_standings`
+    and sources/pwhl.py's `parse_pwhl_standings` -- the right field to
+    assert "we really did see every team" against.
+    """
+    expected_teams = league_team_count(league)
+    actual_teams = document["team_record"]["rank"]["league"]["of"]
+    if actual_teams != expected_teams:
+        raise CompletenessError(
+            f"team-record completeness check failed for {league}/{team}: expected "
+            f"{expected_teams} teams in the full league standings (config/leagues.json's "
+            f"league_team_count), found {actual_teams}. This is a fail-closed "
+            "invariant -- see pipeline/wingdex_pipeline/completeness.py item 5."
+        )
+
+    excluded_for_team = [g for g in document.get("excluded_games", []) if team in (g["home"], g["away"])]
+    warnings = [
+        f"{league}/{team}: game {g['game_id']} ({g['home']} vs. {g['away']}, {g['date']}) excluded "
+        f"from standings -- {g['reason']}"
+        for g in excluded_for_team
+    ]
+    for warning in warnings:
+        print(f"[wingdex-pipeline] WARNING: {warning}")
+
+    directory = games_dir(league, team)
+    on_disk_count = len(list(directory.glob("*.json"))) if directory.exists() else 0
+    reported_gp = document["team_record"]["games_played"]
+    expected_on_disk = reported_gp + len(excluded_for_team)
+    if on_disk_count != expected_on_disk:
+        raise CompletenessError(
+            f"team-record completeness check failed for {league}/{team}: the "
+            f"standings row reports {reported_gp} games played ({len(excluded_for_team)} "
+            f"excluded game(s) on top of that), so {expected_on_disk} game file(s) were "
+            f"expected on disk, but {on_disk_count} exist under data/{league}/{team}/games/. "
+            "This is a fail-closed invariant -- see pipeline/wingdex_pipeline/completeness.py "
+            "item 5. Re-run `wingdex-pipeline run` once the cause is understood; do "
+            "not hand-edit data/ to make this pass."
+        )
     return warnings

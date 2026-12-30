@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 // task (2026-12-23): the former single home page's trending section
 // (with its not-available cards for PWHL's career-gated lists) moved to
 // /trending/ and /clutch/trending/ -- see card-grid checks there and in
-// not-available.test.ts.
+// not-available.test.ts. Team-home-page task (2026-12-30): the leader/
+// streak card grids checked below live at /leaders/ and
+// /clutch/leaders/ now (the bare route is the new Team page instead).
 
 const SITE_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const distDir = path.join(SITE_ROOT, "dist");
@@ -19,16 +21,16 @@ function read(relPath: string): string | null {
   return fs.existsSync(file) ? fs.readFileSync(file, "utf-8") : null;
 }
 
-describe("Home page — card-grid layout, both leagues", () => {
-  it("the NHL home page lays out leaders and form/streak lists in card grids", () => {
-    const html = read("index.html");
+describe("Leaders page — card-grid layout, both leagues", () => {
+  it("the NHL Leaders page lays out leaders and streak lists in card grids", () => {
+    const html = read("leaders/index.html");
     if (!html) return;
     const grids = html.match(/class="card-grid"/g) ?? [];
     expect(grids.length).toBeGreaterThanOrEqual(2);
   });
 
   it("the Clutch Leaders page also uses card grids", () => {
-    const html = read("clutch/index.html");
+    const html = read("clutch/leaders/index.html");
     if (!html) return;
     const grids = html.match(/class="card-grid"/g) ?? [];
     expect(grids.length).toBeGreaterThanOrEqual(2);

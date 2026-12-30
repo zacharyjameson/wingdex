@@ -95,26 +95,44 @@ result (not wired up yet -- see Open items).
   threshold, not fail-closed by default; see that module's docstring
   for the exact bands), `contract_canary.py`, `migrations.py`,
   `schema_version.py`.
-- `site/src/pages/` -- thin per-league route wrappers only:
-  `index.astro`/`players/index.astro`/`players/[id].astro` (NHL, at the
-  un-prefixed routes) and `clutch/index.astro`/`clutch/players/
-  index.astro`/`clutch/players/[id].astro` (PWHL, under `/clutch/`).
-  All the actual page content is shared, in `components/pages/`
-  (`HomePage.astro`, `PlayersIndexPage.astro`, `PlayerPage.astro`),
-  each taking a `league: "nhl" | "pwhl"` prop (`lib/paths.ts`'s
-  `League` type) -- no analysis on the home page, by design, in either
-  league. `lib/data/` -- validate-then-cache loaders, one per league
-  where the underlying file is per-league (`loadPlayers`,
-  `loadTeamSummary`), one shared otherwise (`loadLabels`,
-  `loadLeagueCapabilities`/`leagueEntry`, for `config/leagues.json`'s
-  republished capabilities -- `rate_form`/`style`/`career` (split from
-  one combined `advanced_metrics` flag, Phase C), read by the shared
-  page components to decide when to render an honest "not available
-  for the PWHL yet" state instead of a list that can never populate --
-  PWHL now has `rate_form`/`style` true, `career` still false, see Open
-  items). `lib/format/` -- pure display-text helpers (unit tested,
-  no stat logic). `lib/urls.ts` -- `homeHref`/`playersIndexHref`/
-  `playerHref`, each `League`-aware (adds the `/clutch/` prefix).
+- `site/src/pages/` -- thin per-league route wrappers only, six per
+  league as of the team-home-page task (2026-12-30): `index.astro`
+  (the TEAM page -- standings/vitals/strengths-weaknesses/recent+
+  upcoming games/a compact team-leaders strip; this used to be the
+  Leaders page's own route before this task), `leaders/index.astro`
+  (the former home page's player-leaderboards content, moved here),
+  `lines/index.astro`, `trending/index.astro`, `players/index.astro`,
+  `players/[id].astro` (NHL, un-prefixed) and the same six under
+  `clutch/` (PWHL). All the actual page content is shared, in
+  `components/pages/` (`TeamHomePage.astro`, `LeadersPage.astro`,
+  `LinesPage.astro`, `TrendingPage.astro`, `PlayersIndexPage.astro`,
+  `PlayerPage.astro`), each taking a `league: "nhl" | "pwhl"` prop
+  (`lib/paths.ts`'s `League` type) -- no analysis on the Team or
+  Leaders pages, by design, in either league (`TeamHomePage.astro`
+  reads `team_record.json`, already fully computed by the pipeline's
+  `metrics/team_record.py`, plus the top entry of each of
+  `team_summary.json`'s existing leader lists for its own compact
+  strip -- see `docs/METRICS.md`'s "Team record" section). A 5-tab
+  sub-nav (`components/HomeSubNav.astro`: Team/Leaders/Lines/Trending/
+  Players) renders on every one of those five list pages, league-aware
+  via `lib/urls.ts`'s `homeHref`/`leadersHref`/`linesHref`/
+  `trendingHref`/`playersIndexHref`. `lib/data/` -- validate-then-cache
+  loaders, one per league where the underlying file is per-league
+  (`loadPlayers`, `loadTeamSummary`, `loadTeamRecord`), one shared
+  otherwise (`loadLabels`, `loadLeagueCapabilities`/`leagueEntry`, for
+  `config/leagues.json`'s republished capabilities -- `rate_form`/
+  `style`/`career` (split from one combined `advanced_metrics` flag,
+  Phase C), read by the shared page components to decide when to
+  render an honest "not available for the PWHL yet" state instead of a
+  list that can never populate -- PWHL now has `rate_form`/`style`
+  true, `career` still false, `team_vitals` still false too (team
+  vitals, not career, see Open items). `lib/format/` -- pure
+  display-text helpers (unit tested, no stat logic), including
+  `rankTier.ts` (a team vital's rank -> top/middle/bottom-third tier +
+  its own text label, never color alone). `lib/urls.ts` --
+  `homeHref`/`leadersHref`/`playersIndexHref`/`linesHref`/
+  `trendingHref`/`playerHref`, each `League`-aware (adds the `/clutch/`
+  prefix); `homeHref` is the Team page's own URL, not Leaders'.
   `components/InfoIcon.astro` -- the "(i)" affordance next to a label
   (pure CSS `:hover`/`:focus-within`, no script); its text comes from
   `config/labels.json`'s `info` block (stat concepts: percentile,
@@ -758,4 +776,286 @@ npm test        # build + vitest + external-ref scan
   --source live` call itself, so config validation/status-JSON-building
   are exercised for real, not reimplemented in a stub. Pipeline test
   count: 796 passed (up from 774)/ruff clean. No live calls, no commits,
+  no AI attribution added.
+- Two parallel tasks, 2026-12-30: a team-record data layer (pipeline-only,
+  partially complete), and a new `docs/HOSTING-OPTIONS.md` (discovery-only,
+  complete). Coordinator verified both against the real, merged repo
+  afterward (build + serve + curl, pytest + ruff) rather than taking either
+  on faith -- see `docs/HOSTING-OPTIONS.md`'s own "Verified against the
+  current routes" section for that check's results.
+  **Team-record data layer: Task 1 of 3 done, Tasks 2-3 explicitly not
+  attempted this round.** New `data/schema/team_record.schema.json` +
+  `metrics/team_record.py` compute NHL standings (full, all fields, via
+  `standings/now` + `team/summary`) and vitals (GF/GP, GA/GP, PP%, PK%,
+  shots-for/against per game, faceoff%, computed shooting%/save%) and PWHL
+  standings (derived from `?feed=modulekit&view=scorebar` -- confirmed no
+  dedicated PWHL standings endpoint exists, three dead-end probes logged in
+  `docs/DATA-SOURCES.md` 2.17); PWHL has **no** team-vitals equivalent
+  (`capabilities.team_vitals: false` for PWHL, `true` for NHL -- an honest
+  gap, not a partial grid). New finding that corrects a standing
+  assumption: PWHL now has real Eastern/Western conferences (`docs/
+  DATA-SOURCES.md` 2.17), not the single flat 12-team league this doc
+  previously assumed. Real reconciled data as of this writing: DET (NHL)
+  15-20-5 (35 pts, rank 28/32), Clutch (PWHL) 3-0-2 OTL (8 pts, rank 7/12)
+  -- both cross-checked two independent ways, zero mismatches. **The
+  PWHL figure above was WRONG -- see the points-rule bug fix entry
+  below (2026-12-30): the PWHL's real points system is 3-2-1-0, not
+  the NHL's 2-1-0, so the Clutch's real total is 11 points, not 8.**
+  `completeness.py` gained `check_team_record_completeness` (league-wide
+  team-count check via `rank.league.of`, never the division-scoped
+  `standings_table` row count; Detroit's own games-played reconciled
+  against on-disk game files). `cli.py`'s `run`/`run_pwhl` now also fetch
+  team-record data every run (**+2 NHL / +1 PWHL calls going forward --
+  `docs/OPERATIONS.md`'s call-budget table is now stale and needs updating
+  before the next real scheduled run**, not done this round per explicit
+  task scope). Pipeline: 820 passed (up from 796)/ruff clean, both
+  independently re-confirmed by the coordinator, not just reported.
+  **Not built this round, deliberately, to avoid shipping either half-done:**
+  Task 2 (a faceoffs stat/card -- NHL boxscore has no raw win/attempt
+  counts, only `faceoffWinningPctg`, but play-by-play `faceoff` events
+  already carry `winningPlayerId`/`losingPlayerId` for free going forward,
+  for games ingested from here on; PWHL's `gamesummary` already computes
+  real `faceoff_wins`/`faceoff_attempts` internally and currently discards
+  them -- zero new calls needed to retain them, including backfilling the
+  3 already-ingested real PWHL games from cached raw bytes) and Task 3 (the
+  site-side team-home-page routes and nav restructuring this data layer was
+  built for -- `/` and `/clutch/` are still the player-leaders pages, no
+  `/leaders/` route exists yet, confirmed directly: same 59 built pages,
+  same ten route files, as before this round). **Owner decisions flagged,
+  not yet made:** `config/leagues.json`'s new `team_vitals_stats` array
+  (9 NHL stat defs) is unreviewed; ~~PWHL's OTL-attribution in
+  `parse_pwhl_standings` (marking the N most-recent losses as OT losses
+  from a cumulative total, since the feed never says which specific game)
+  is a judgment call, flagged in code and docs, not a verified fact.~~
+  **Fixed, see the points-rule bug fix entry below (2026-12-30) --
+  `parse_pwhl_standings` no longer infers anything; it reads each
+  game's own real finish type.**
+- `docs/HOSTING-OPTIONS.md` (new, 2026-12-30): a restricted-access hosting
+  design for the site (the owner wants it shareable with a short invite
+  list, not publicly launched -- GitHub Pages stays a later, separate
+  phase). Recommends LAN-only (Caddy bound to the Mac's LAN IP, $0) as the
+  baseline plus Tailscale (free Personal plan, <=6 users, unlimited
+  devices, no domain needed) for the invited-people case; Cloudflare
+  Tunnel + Access is the documented fallback if invitees won't install an
+  app and a domain gets bought (confirmed from Cloudflare's own docs:
+  Access can't protect a bare `*.pages.dev` without an onboarded domain).
+  Confirmed nothing in the site breaks behind plain HTTP, a tunnel, or a
+  same-origin reverse proxy -- the CSP and every link/asset path are
+  scheme- and host-agnostic; a path-*prefix* deploy (not tested as part of
+  the recommended designs, which all serve from a hostname's root) needs
+  `WINGDEX_BASE_PATH` set at build time, confirmed by diffing a default
+  build against one built with it set. One real, confirmed gap: the site
+  has no custom `404.html`, and a non-slash URL (e.g. `/players`)
+  302/301s to the slash form under every server checked -- whatever real
+  server gets chosen needs to preserve that behavior (Caddy/nginx do by
+  default). **Name-exposure findings:** the owner's name/email appear
+  nowhere in any tracked file's contents (confirmed by a full-tree grep)
+  -- the only places they appear are git commit author metadata (one
+  email across all 17 commits, two different author display names) and
+  `.git/config`'s remote URL (his GitHub username, local-only, never
+  pushed). `http.py`'s `USER_AGENT` already uses a placeholder, non-real
+  GitHub URL -- no change needed there. Confirmed from GitHub's own ToS
+  that a second free personal account (one option the owner asked about)
+  is against GitHub's one-account-per-person policy; a free org with a
+  neutral name is the clean way to keep his username out of a future
+  public Pages URL instead (Pages project-site URLs are literally
+  `<owner>.github.io/<repo>`). Per-league call-budget caps in
+  `config/refresh.json` (NHL 60/150, PWHL 20/40) were cross-checked
+  against `docs/DATA-SOURCES.md`'s own observed per-endpoint counts and
+  still look sensible -- **not yet re-checked against this same session's
+  new team-record calls (+2 NHL/+1 PWHL per run, see the entry above)**,
+  since that landed in a parallel task after this doc was written. No live
+  sports-API calls made researching this doc; all vendor claims cited with
+  URL + date, anything unconfirmed marked UNVERIFIED in-doc. Full
+  comparison table, numbered setup/verification plan, security checklist,
+  and open questions for the owner (Mac vs. Pi, always-on?, router model,
+  hostname preference, who/how many need access, domain tolerance, app-
+  install tolerance) are in the doc itself, not duplicated here.
+- Team home page (team-home-page task, 2026-12-30): "/" and "/clutch/"
+  are now a real TEAM page (`components/pages/TeamHomePage.astro`) --
+  header strip (record/points/points%/division-or-conference rank/
+  league rank/streak/last 10/a "data as of" stamp), a standings table
+  (NHL: the Red Wings' own division, real `<table>`/`<caption>`/
+  `scope="col|row"` markup, Detroit highlighted via a `.tracked-row`
+  CSS class **and** its own bold name text, never color alone, plus a
+  plain-text wild-card note when `rank.wildcard` is present; PWHL: the
+  Clutch's own conference, filtered client-side from the full 12-team
+  `standings_table` the pipeline already returns -- a display filter
+  over already-computed rows, same category as `PlayersIndexPage`
+  filtering its roster by position group, not new stat logic -- with a
+  zero-JS `<details>` disclosure to the full league table), a team-
+  vitals grid (each vital's rank -> a top/middle/bottom-third tier via
+  the new `lib/format/rankTier.ts`, shown as text **and** a reused
+  percentile-bar-style fill, never color alone; an honest
+  `NotAvailableCard` for PWHL, whose `capabilities.team_vitals` is
+  still `false`), three best/worst vitals as plain descriptive
+  sentences (no "should"/causal language), recent-results/upcoming-
+  games lists, and a compact team-leaders strip (top entry of each of
+  `team_summary.json`'s existing points/goals/assists/save_pct leader
+  lists, plus one documented exception: a +/- leader, computed as a
+  plain `Math.max` pick over already-loaded player docs' own
+  `season_totals_with_team.plus_minus` -- same "pick the biggest
+  already-computed number" category as `lib/format/lastUpdated.ts`'s
+  `latestGeneratedAt`, chosen over adding a new `team_summary.schema.
+  json` field for one stat). The former home page (player leaderboards
+  + active point streaks) moved to its own `/leaders/` and
+  `/clutch/leaders/` routes, unchanged content; Lines/Trending/Players
+  are unchanged routes. `components/HomeSubNav.astro` grew a 5th
+  ("Team") and 6th-in-practice ("Players") tab -- every one of Team/
+  Leaders/Lines/Trending/Players now shows the same 5-tab strip
+  (`lib/paths.ts`'s `HomeSubpage` type: `"team" | "leaders" | "lines" |
+  "trending" | "players"`); `Header.astro`'s league switch preserves
+  all five across a league switch. New
+  `data/schema/labels.schema.json` block `team_home` (+
+  `info.team_vitals`/`info.standings`) for this page's own copy,
+  republished to the usual four mirrors by hand this round (see below
+  -- `publish_labels()` normally does this, but couldn't be run live
+  this session). One real pipeline fix, not just a site change:
+  `rank.conference` was an optional schema field built for NHL and
+  never populated for PWHL -- the league really does have two
+  conferences now (`docs/DATA-SOURCES.md` 2.17), so
+  `sources/pwhl.py`'s `parse_pwhl_standings` now ranks each PWHL team
+  within its own conference too (same points/reg-wins/goal-diff/team-
+  code tiebreak as the league-wide rank), no schema change needed.
+  Pipeline: 821 passed (up from 820)/ruff clean. New site tests:
+  `rank-tier.test.ts` (pure function), `team-home.test.ts` (both
+  leagues render, sub-nav tabs, standings accessibility/highlighting,
+  vitals never color-only, no inline style/script), and a new build-
+  time `internal-link-check.test.ts` (every same-origin `<a href>`
+  anywhere in the built site resolves to a real page in `dist/`) --
+  plus route/content updates to `routes.test.ts`, `league-switch.
+  test.ts`, `card-grid.test.ts`, `leader-row-format.test.ts`, and
+  `streaks-display.test.ts`, each of which had hardcoded the bare
+  route as the Leaders page (one of those, the form-highlight-row
+  check in `leader-row-format.test.ts`, had been silently skipping via
+  its own empty-match guard since the 2026-12-23 home-page split moved
+  that content to `/trending/` and nobody had re-pointed it -- fixed
+  here, not new breakage from this task). **Still open, pending owner
+  approval of the pipeline run this task's own harness declined to run
+  automatically (classified as a destructive/unwanted action -- see
+  this session's own handback for the exact commands):** `uv run
+  wingdex-pipeline run --source fixtures` for both leagues (needed to
+  regenerate `site/sample-data/` and `pipeline/tests/fixtures/*` with
+  real `team_record.json` output, so a build against the committed
+  sample dataset -- and `site/tests/fixtures/all-live/` -- succeeds
+  again; right now it fails closed on a missing file, by design, same
+  as any other missing contract file) and populating the real,
+  gitignored `data/nhl/det/team_record.json` / `data/pwhl/det/
+  team_record.json` (the cached raw bytes from the prior team-data
+  task's live probe -- `.cache/nhl-standings-now.json`/`nhl-team-
+  summary.json`/`pwhl-scorebar.json` -- are sitting there ready to
+  replay offline at zero further live calls, same established pattern
+  as every prior "recompute from already-cached raw bytes" round, just
+  not run this session). Until one of those runs, `npm run build`
+  against either the sample dataset or the real `data/` dir fails
+  closed on the new page's missing `team_record.json`; this is the one
+  piece of Task 3 ("a production build on the REAL data") not
+  completed this round. `label.json`'s four mirrors (`data/labels.
+  json`, `site/sample-data/labels.json`, `site/tests/fixtures/{all-
+  live,invalid-player}/labels.json`) WERE already hand-synced this
+  round (a pure, validated `json.dump` republish via a one-off script,
+  not hand-edited) since that part needed no pipeline run. The dev-only
+  `npm run layout-check` script was not run against the new page this
+  round for the same reason (no successful build to check yet) --
+  worth doing once the above is unblocked.
+- **PWHL points-rule bug fix (2026-12-30): a real bug, not a style
+  choice.** The PWHL does NOT use the NHL's 2-1-0 points -- its own
+  published rulebook text (fetched live via a web-fetch, not a sports-
+  API call) specifies **3-2-1-0**: a regulation win earns 3 points, an
+  overtime-or-shootout win earns 2, an overtime-or-shootout loss earns
+  1, a regulation loss earns 0. `parse_pwhl_standings`/
+  `build_pwhl_recent_results` (`sources/pwhl.py`) are fully rewritten:
+  every team's record is now rebuilt from its own individual finished
+  games (`pwhl_game_finish_type` classifies each one from the scorebar
+  feed's own `GameStatusStringLong` field -- `"Final"` regulation,
+  `"Final SO"` shootout, `"Final <N> OT"` overtime), not from the old
+  cumulative-snapshot fields plus a "mark the N most recent losses as
+  OTL" inference, which is gone entirely. A game whose finish type
+  can't be determined is **excluded**, never guessed -- new top-level
+  `excluded_games` field, with `completeness.py`'s
+  `check_team_record_completeness` widened to warn about (not fail on)
+  exactly that many missing game files. League/conference rank uses
+  the PWHL's real tiebreak order (points, points %, regulation wins,
+  then regulation-plus-overtime wins with shootout wins excluded) via
+  new competition-ranking logic (`_assign_ranks_with_ties`) -- a
+  genuine tie (confirmed real in the fixture data: SEA/MIN) now shares
+  a rank value and carries a `tie_note`, never arbitrarily broken. New
+  `as_of_date` parameter reproduces a historical standings snapshot
+  (used to test the Clutch's real 12/19 state: 2 RW/0 OTW/1 OTL/0 RL,
+  7 points in 3 games, .778 points % -- matches the league's own
+  weekly notebook for that date). **Corrected real figure:** the
+  Clutch's actual record is **3 RW-0 OTW-2 OTL-0 RL, 11 points**
+  (rank 4 of 12 league, 3 of 6 Western Conference) -- not the "8
+  points, rank 7/12" reported by the now-fixed bug above.
+  `data/schema/team_record.schema.json` gained `excluded_games`
+  (top-level, required), `ot_wins` (`team_standings_row`, optional,
+  PWHL only), `tie_note` (`rank_of`, optional, PWHL only) --
+  deliberately never added to any NHL-touching `required` list, so
+  `sources/nhl.py` needed zero changes and NHL's own 2-1-0 points stay
+  completely untouched. `CURRENT_SCHEMA_VERSION`/`SUPPORTED_SCHEMA_
+  VERSION` bumped 22 -> 23 (pure bookkeeping, `migrations.py` gained
+  `migrate_any_role_baseline_v22_to_v23`) -- real on-disk career
+  baselines were bridged in place and player-metrics/team-summary
+  recomputed directly against already-on-disk games/peers/shifts/shots
+  for both leagues (zero live calls, a hard `max_calls_per_run=0`
+  safety net on the source objects used for the recompute, in case
+  that assumption was wrong) to pick up the new stamp; every PWHL
+  skater/goalie page and the Clutch's own team_summary.json are now at
+  schema_version 23 for real, not just team_record.json. Site: PWHL
+  records everywhere (hero stat, standings table, both leagues'
+  compact + full disclosure tables) now show the league's own
+  four-number RW-OTW-OTL-RL format via a league-conditional branch in
+  `TeamHomePage.astro` (`formatRecord`'s `forLeague` param, an
+  `isPwhl` flag gating two parallel `<table>` blocks) with a visible
+  `(i)` legend (`config/labels.json`'s new `info.pwhl_record_format`);
+  NHL's three-number W-L-OTL format and its own table markup are
+  byte-for-byte unchanged (verified directly in the built HTML, not
+  just by code review). A real tie renders as visible "(tied)" text
+  next to the team name (plus the full explanation in a `title`
+  attribute) -- never color alone. `types/teamRecord.ts` gained
+  `ot_wins`/`tie_note`/`ExcludedGame`; a pre-existing, unrelated gap
+  (`InfoText` missing `tier_scaling`, a field that's been real and
+  required since an earlier task) was fixed in passing. Real
+  `data/nhl/det/team_record.json` and `data/pwhl/det/team_record.json`
+  populated for the first time, from already-cached raw bytes
+  (`.cache/nhl-standings-now.json`/`nhl-team-summary.json`/`det-
+  schedule-season.json`/`pwhl-scorebar.json`), zero live calls.
+  **One honest, confirmed gap, not hidden:** `check_team_record_
+  completeness` fails when run against this populated real data --
+  the standings snapshot (cached 2026-12-30) reports 40 NHL / 5 PWHL
+  games played, but `data/{nhl,pwhl}/det/games/` only has 37 / 4 game
+  files on disk (last refreshed 2026-12-25), a real cross-cache timing
+  gap between this task's standings-only probe and the last full live
+  ingest, not a bug in the completeness check itself or in this task's
+  logic -- it will self-resolve on the next real `--source live` run,
+  which fetches both from the same moment. `pipeline/tests/fixtures/
+  pwhl/scorebar.json` was RE-CUT (the previous trim, from the prior
+  team-data task, had dropped the one field --
+  `GameStatusStringLong` -- this whole fix depends on) from the same
+  underlying live capture, 55 real rows (37 finished + Detroit's 18
+  scheduled), zero new live calls; `pipeline/tests/test_team_record.py`
+  gained tests for every result type (regulation/overtime/shootout
+  win and loss), the tiebreak order, the as-of-date snapshot, an
+  undeterminable-finish-type exclusion, last-10/streak, and the
+  completeness check's new excluded-games handling (both the warn-and-
+  pass and the still-fails-when-genuinely-short paths). `docs/DATA-
+  SOURCES.md`, `docs/METRICS.md`, and `README.md`'s stale "PWHL
+  ingestion doesn't exist yet" line were all updated; this entry's own
+  "8 points"/OTL-heuristic mentions above are struck through and
+  cross-referenced here rather than rewritten, per this file's own
+  running-log convention. Pipeline: 831 passed (up from 821)/ruff
+  clean. Site: 260 passed (up from 237 -- new `rank-tier.test.ts`,
+  `team-home.test.ts`, `internal-link-check.test.ts` now actually
+  EXECUTE against a real build for the first time, having been written
+  but blocked by the missing-`team_record.json` gap in the prior
+  task), 61 pages built (up from 59 -- the `/leaders/`+`/clutch/
+  leaders/` routes from the prior task), `npm run layout-check` clean
+  (24 page/width combinations), external-refs check clean. One test
+  bug fixed in passing, not a regression this task caused: `team-
+  home.test.ts`'s own `<table>` regex never matched a real build
+  (Astro injects a `data-astro-cid-*` attribute onto every element in
+  a styled component, including `<table>` itself) -- this test had
+  never actually run against a real build before (same missing-
+  `team_record.json` blocker), so the bug was latent, not newly
+  introduced. No live calls beyond what's described above, no commits,
   no AI attribution added.

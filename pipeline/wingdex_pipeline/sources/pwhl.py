@@ -196,6 +196,34 @@ def build_player_profile_url(player_id: str) -> str:
     return _build_url({"feed": "modulekit", "view": "player", "category": "profile", "player_id": player_id})
 
 
+def build_scorebar_url(*, days_back: int, days_ahead: int) -> str:
+    """Team-data task (2026-12-30): no dedicated PWHL standings view was
+    found live (3 guesses against this feed all failed to return usable
+    data -- `statviewfeed&view=standings` is an invalid view entirely;
+    `modulekit&view=statviewtype&type=standings` returns an empty list;
+    `modulekit&view=standings` is a recognized view but returns a null
+    `Standings` key for the current season -- see docs/DATA-SOURCES.md's
+    team-data entry for the exact responses). Standings are derived
+    instead from this already-confirmed-live league-wide schedule/
+    results feed (docs/DATA-SOURCES.md 2.11.3): every row carries BOTH
+    teams' real, CURRENT season record (wins/regulation losses/OT
+    losses/shootout losses -- the SAME values repeated on every row a
+    team appears in, confirmed live 2026-12-30, not a point-in-time
+    snapshot as of that specific game) and, for a completed game, real
+    final scores -- enough to derive the full league standings table
+    (GP/W/L/OTL/SOL/PTS/GF/GA/diff/rank) plus a team's own recent
+    results and upcoming schedule, all from one call.
+    """
+    return _build_url(
+        {
+            "feed": "modulekit",
+            "view": "scorebar",
+            "numberofdaysback": str(days_back),
+            "numberofdaysahead": str(days_ahead),
+        }
+    )
+
+
 def latest_regular_season(seasons: list[dict[str, Any]]) -> dict[str, Any]:
     """The current regular season row from `?feed=modulekit&view=seasons`
     -- the row with the highest `season_id` among those whose
@@ -224,6 +252,436 @@ def resolve_team_id(teams: list[dict[str, Any]], team_code: str) -> str:
 
 def team_code_by_id(teams: list[dict[str, Any]]) -> dict[str, str]:
     return {str(t["id"]): t["code"] for t in teams}
+
+
+FINISHED_SCOREBAR_STATUS = "4"
+
+
+def _int(value: Any, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+_REGULATION_STATUS = "Final"
+_SHOOTOUT_STATUS = "Final SO"
+
+
+def pwhl_game_finish_type(row: dict[str, Any]) -> str | None:
+    """Classify a finished scorebar row's finish type from its own
+    `GameStatusStringLong` field -- the only field this feed carries
+    that actually says how a game ended. Real observed values (season
+    11, 2026-12-30 re-check): "Final" (regulation), "Final SO"
+    (shootout), "Final 1st OT"/"Final 2nd OT"/"Final 3rd OT" (overtime,
+    multi-OT games really do occur). Returns `None` when the string is
+    missing or matches none of these -- the caller must then exclude
+    that one game from standings math rather than guess (see
+    `parse_pwhl_standings`'s own docstring: this is the fail-closed path
+    the owner's points-rule bug report explicitly asked for, replacing
+    the old "mark the N most recent losses as OTL" inference, which is
+    now removed entirely).
+    """
+    status = row.get("GameStatusStringLong")
+    if not isinstance(status, str):
+        return None
+    if status == _REGULATION_STATUS:
+        return "regulation"
+    if status == _SHOOTOUT_STATUS:
+        return "shootout"
+    if status.startswith(_REGULATION_STATUS) and "OT" in status:
+        return "overtime"
+    return None
+
+
+class _GameOutcome:
+    __slots__ = ("date", "finish", "is_win", "team_goals", "opp_goals", "is_home")
+
+    def __init__(
+        self,
+        *,
+        date: str,
+        finish: str,
+        is_win: bool,
+        team_goals: int,
+        opp_goals: int,
+        is_home: bool,
+    ):
+        self.date = date
+        self.finish = finish
+        self.is_win = is_win
+        self.team_goals = team_goals
+        self.opp_goals = opp_goals
+        self.is_home = is_home
+
+
+def _pwhl_team_game_outcome(row: dict[str, Any], code: str) -> _GameOutcome | None:
+    """One team's own result in a single finished scorebar row, or
+    `None` if the finish type can't be determined (see
+    `pwhl_game_finish_type`) -- the win/loss itself is always knowable
+    from the score alone, but whether a LOSS was regulation or extra-time
+    depends on the finish type, so an undeterminable game is excluded
+    uniformly rather than guessed at either outcome.
+    """
+    finish = pwhl_game_finish_type(row)
+    if finish is None:
+        return None
+    is_home = row["HomeCode"] == code
+    team_goals = _int(row["HomeGoals"]) if is_home else _int(row["VisitorGoals"])
+    opp_goals = _int(row["VisitorGoals"]) if is_home else _int(row["HomeGoals"])
+    return _GameOutcome(
+        date=row["Date"],
+        finish=finish,
+        is_win=team_goals > opp_goals,
+        team_goals=team_goals,
+        opp_goals=opp_goals,
+        is_home=is_home,
+    )
+
+
+def _assign_ranks_with_ties(
+    rows: list[dict[str, Any]],
+    *,
+    key: Any,
+    rank_field: str,
+    conference_name: str | None = None,
+) -> None:
+    """Competition ranking (1, 1, 3, 4, ...): rows sharing an identical
+    tiebreak key get the SAME rank value and a visible `tie_note` --
+    the league's own tiebreak order (points, then points %, then
+    regulation wins, then regulation-plus-overtime wins) is the most
+    this derivation can compute from the scorebar feed alone; a tie
+    surviving all four is marked, never arbitrarily broken by team code
+    or any other guess (the owner's bug report's explicit "do NOT
+    guess" instruction). Mutates each row's own `rank[rank_field]` in
+    place.
+    """
+    ordered = sorted(rows, key=key)
+    total = len(ordered)
+    i = 0
+    while i < total:
+        j = i
+        while j + 1 < total and key(ordered[j + 1]) == key(ordered[i]):
+            j += 1
+        group = ordered[i : j + 1]
+        rank_value = i + 1
+        tie_note = (
+            f"Tied with {len(group) - 1} other team(s) on points, points %, regulation wins, and "
+            "regulation-plus-overtime wins; further league tiebreakers are not computed here."
+            if len(group) > 1
+            else None
+        )
+        for row in group:
+            row["rank"][rank_field] = {
+                "value": rank_value,
+                "of": total,
+                "name": conference_name,
+                "tie_note": tie_note,
+            }
+        i = j + 1
+
+
+def parse_pwhl_standings(
+    rows: list[dict[str, Any]],
+    *,
+    team: str,
+    season_id: str,
+    as_of_date: str | None = None,
+) -> dict[str, Any]:
+    """Build the full league standings table from the scorebar feed --
+    team-data task (2026-12-30, see `build_scorebar_url`'s docstring for
+    why), REBUILT from the ground up (2026-12-30 points-rule bug fix) to
+    use the league's real 3-2-1-0 points system (regulation win 3,
+    overtime-or-shootout win 2, overtime-or-shootout loss 1, regulation
+    loss 0 -- confirmed against the PWHL's own published rulebook/
+    beginners-guide text, not assumed) instead of the NHL's 2-1-0, and
+    to derive every team's record from PER-GAME results rather than
+    trusting this feed's own running cumulative win/loss totals (which
+    don't split wins by how they were won at all, and whose OT-vs-
+    shootout LOSS split can't be attributed to specific games -- the old
+    code's "mark the N most recent losses as OTL" inference is gone).
+
+    Each completed game's finish type (regulation/overtime/shootout)
+    comes from its own `GameStatusStringLong` field via
+    `pwhl_game_finish_type`. A game whose finish type can't be
+    determined is EXCLUDED from every team's record entirely (never
+    guessed either way) and reported in the returned `excluded_games`
+    list, which the completeness check and the site can both surface.
+
+    Win/loss categories tracked per team: RW (regulation win), OTW
+    (overtime win), SOW (shootout win), RL (regulation loss). Losses in
+    overtime or a shootout are folded into ONE combined `ot_losses`
+    count (not split), since (a) the league's own public standings
+    format displays one combined OTL number, and (b) no tiebreaker this
+    function computes needs them split -- documented here as the
+    deliberate resolution of that choice. Wins, by contrast, ARE tracked
+    three ways internally (RW/OTW/SOW) because the league's own
+    tiebreak order needs "regulation-plus-overtime wins" with shootout
+    wins specifically EXCLUDED -- see `_assign_ranks_with_ties`. The
+    persisted `ot_wins` field is OTW+SOW combined (matching the public
+    "RW-OTW-OTL-RL" four-number record format), never split in the
+    document itself.
+
+    Points = 3*RW + 2*(OTW+SOW) + 1*OTL. Points % = points / (games
+    played * 3) -- 3 being the maximum points available per game under
+    this system (mirrors how points_pct is computed for the NHL's own
+    2-point system elsewhere, just with this league's own per-game
+    ceiling). Rank is computed by the league's own tiebreak order
+    (points, then points %, then regulation wins, then regulation-plus-
+    overtime wins); any tie surviving all four is marked with a visible
+    `tie_note`, never arbitrarily broken.
+
+    `as_of_date` (optional, "YYYY-MM-DD") restricts every computation to
+    games on or before that date -- lets this function reproduce the
+    standings as they stood at any past point in the season (used by
+    this module's own tests to reproduce a real, independently-known
+    historical snapshot). When omitted, every game in `rows` for this
+    `season_id` is considered.
+    """
+    season_rows = [r for r in rows if r.get("SeasonID") == season_id]
+    if not season_rows:
+        raise ValueError(f"No scorebar rows found for season_id={season_id!r}")
+    universe_rows = season_rows if as_of_date is None else [r for r in season_rows if r["Date"] <= as_of_date]
+
+    team_names: dict[str, str] = {}
+    team_conference: dict[str, str] = {}
+    games_by_team: dict[str, list[dict[str, Any]]] = {}
+    for row in season_rows:
+        for side in ("Home", "Visitor"):
+            code = row[f"{side}Code"]
+            team_names[code] = row[f"{side}LongName"]
+            team_conference[code] = row[f"{side}Division"] if side == "Home" else row["VisitingDivision"]
+            games_by_team.setdefault(code, [])
+    for row in universe_rows:
+        for side in ("Home", "Visitor"):
+            games_by_team[row[f"{side}Code"]].append(row)
+
+    if team not in team_names:
+        raise KeyError(f"Team {team!r} not found in scorebar response for season {season_id!r}")
+
+    excluded_games: dict[int, dict[str, Any]] = {}  # game_id -> record, de-duped across both participants
+    parsed_rows: list[dict[str, Any]] = []
+
+    for code, name in team_names.items():
+        completed = [g for g in games_by_team[code] if g.get("GameStatus") == FINISHED_SCOREBAR_STATUS]
+        completed.sort(key=lambda g: g["Date"])
+
+        rw = otw = sow = rl = otl = 0
+        gf = ga = 0
+        game_outcomes: list[str] = []  # chronological "W"/"L"/"OTL" -- OT and SO losses share one code here
+        # too, same as the streak vocabulary NHL's own _STREAK_CODE_MAP already
+        # collapses "O"/"SO" into one "OT" streak code -- never split for this purpose.
+        home_split = {"wins": 0, "losses": 0, "ot_losses": 0}
+        away_split = {"wins": 0, "losses": 0, "ot_losses": 0}
+
+        for g in completed:
+            outcome = _pwhl_team_game_outcome(g, code)
+            if outcome is None:
+                game_id = int(g["ID"])
+                excluded_games.setdefault(
+                    game_id,
+                    {
+                        "game_id": game_id,
+                        "date": g["Date"],
+                        "home": g["HomeCode"],
+                        "away": g["VisitorCode"],
+                        "reason": (
+                            "finish type could not be determined from GameStatusStringLong="
+                            f"{g.get('GameStatusStringLong')!r}"
+                        ),
+                    },
+                )
+                continue
+
+            gf += outcome.team_goals
+            ga += outcome.opp_goals
+            split = home_split if outcome.is_home else away_split
+
+            if outcome.is_win:
+                if outcome.finish == "regulation":
+                    rw += 1
+                elif outcome.finish == "overtime":
+                    otw += 1
+                else:
+                    sow += 1
+                game_outcomes.append("W")
+                split["wins"] += 1
+            elif outcome.finish == "regulation":
+                rl += 1
+                game_outcomes.append("L")
+                split["losses"] += 1
+            else:
+                otl += 1
+                game_outcomes.append("OTL")
+                split["ot_losses"] += 1
+
+        ot_wins_combined = otw + sow
+        wins_total = rw + ot_wins_combined
+        games_played = wins_total + rl + otl
+        points = rw * 3 + ot_wins_combined * 2 + otl
+        points_pct = round(points / (games_played * 3), 4) if games_played else 0.0
+
+        last10 = game_outcomes[-10:]
+        last10_summary = {
+            "wins": last10.count("W"),
+            "losses": last10.count("L"),
+            "ot_losses": last10.count("OTL"),
+        }
+        streak_code, streak_count = None, 0
+        if game_outcomes:
+            last = game_outcomes[-1]
+            streak_code = "OT" if last == "OTL" else last
+            for outcome_code in reversed(game_outcomes):
+                this_code = "OT" if outcome_code == "OTL" else outcome_code
+                if this_code != streak_code:
+                    break
+                streak_count += 1
+
+        parsed_rows.append(
+            {
+                "team": code,
+                "name": name,
+                "is_tracked_team": code == team,
+                "conference": team_conference[code],
+                "division": None,
+                "games_played": games_played,
+                "wins": wins_total,
+                "losses": rl,
+                "ot_losses": otl,
+                "shootout_losses": None,
+                "ot_wins": ot_wins_combined,
+                "points": points,
+                "points_pct": points_pct,
+                "regulation_wins": rw,
+                "goals_for": gf,
+                "goals_against": ga,
+                "goal_differential": gf - ga,
+                "last_10": last10_summary,
+                "streak": {"code": streak_code, "count": streak_count},
+                "home": home_split,
+                "away": away_split,
+                "rank": {"league": {"value": 0, "of": len(team_names), "name": None, "tie_note": None}},
+                "_reg_plus_ot_wins": rw + otw,  # tiebreak-only; stripped before returning
+            }
+        )
+
+    # League tiebreak order (re-confirmed against the PWHL's own
+    # published points-system text, 2026-12-30): points desc, then
+    # points % desc (equivalent to "fewer games played" among teams tied
+    # on points), then regulation wins desc, then regulation-plus-
+    # overtime wins desc -- shootout wins are explicitly EXCLUDED from
+    # this last criterion even though a shootout win counts the same 2
+    # points as an overtime win toward the points total above. See this
+    # function's own docstring and `_assign_ranks_with_ties`.
+    def _tiebreak_key(row: dict[str, Any]) -> tuple[int, float, int, int]:
+        return (-row["points"], -row["points_pct"], -row["regulation_wins"], -row["_reg_plus_ot_wins"])
+
+    _assign_ranks_with_ties(parsed_rows, key=_tiebreak_key, rank_field="league")
+
+    by_conference: dict[str | None, list[dict[str, Any]]] = {}
+    for row in parsed_rows:
+        by_conference.setdefault(row["conference"], []).append(row)
+    for conference_name, rows_in_conference in by_conference.items():
+        _assign_ranks_with_ties(
+            rows_in_conference, key=_tiebreak_key, rank_field="conference", conference_name=conference_name
+        )
+
+    for row in parsed_rows:
+        del row["_reg_plus_ot_wins"]
+
+    # _assign_ranks_with_ties mutates each row's own rank dict in place
+    # but doesn't reorder parsed_rows itself (team-discovery order) --
+    # the site (and every ordering-sensitive test) expects a standings
+    # table actually IN rank order. Two teams sharing a rank (a real
+    # tie) get a stable secondary sort by team code, since there's no
+    # further criterion to break them by -- not meaningful rank
+    # information, just deterministic output.
+    parsed_rows.sort(key=lambda r: (r["rank"]["league"]["value"], r["team"]))
+
+    completed_universe = [r for r in universe_rows if r.get("GameStatus") == FINISHED_SCOREBAR_STATUS]
+    included_dates = [r["Date"] for r in completed_universe if int(r["ID"]) not in excluded_games]
+    as_of = as_of_date if as_of_date is not None else (max(included_dates) if included_dates else "")
+
+    team_row = next(r for r in parsed_rows if r["team"] == team)
+    return {
+        "team_record": team_row,
+        "standings_table": {"scope": "league", "rows": parsed_rows},
+        "excluded_games": sorted(excluded_games.values(), key=lambda g: g["date"]),
+        "as_of": as_of,
+    }
+
+
+def build_pwhl_recent_results(
+    rows: list[dict[str, Any]], *, team: str, season_id: str, limit: int = 10
+) -> list[dict[str, Any]]:
+    """This team's own last `limit` finished results, from the same
+    scorebar rows `parse_pwhl_standings` reads -- zero additional live
+    calls (team-data task, 2026-12-30). As of the 2026-12-30 points-rule
+    fix, a loss's finish type is now determined per-game (via
+    `pwhl_game_finish_type`) rather than always shown as a plain "L" --
+    the old simplification this function used to document is gone. A
+    game whose finish type can't be determined is excluded here too
+    (consistent with `parse_pwhl_standings`' own exclusion), rather than
+    guessing between "L" and "OTL" for it.
+    """
+    season_rows = [
+        r
+        for r in rows
+        if r.get("SeasonID") == season_id
+        and r.get("GameStatus") == FINISHED_SCOREBAR_STATUS
+        and (r["HomeCode"] == team or r["VisitorCode"] == team)
+    ]
+    season_rows.sort(key=lambda r: r["Date"])
+    out = []
+    for g in season_rows:
+        outcome = _pwhl_team_game_outcome(g, team)
+        if outcome is None:
+            continue
+        opponent = g["VisitorCode"] if outcome.is_home else g["HomeCode"]
+        if outcome.is_win:
+            result = "W"
+        elif outcome.finish == "regulation":
+            result = "L"
+        else:
+            result = "OTL"
+        out.append(
+            {
+                "game_id": int(g["ID"]),
+                "date": g["Date"],
+                "opponent": opponent,
+                "home_away": "home" if outcome.is_home else "away",
+                "team_score": outcome.team_goals,
+                "opponent_score": outcome.opp_goals,
+                "result": result,
+            }
+        )
+    return out[-limit:]
+
+
+def build_pwhl_upcoming_games(
+    rows: list[dict[str, Any]], *, team: str, season_id: str, limit: int = 5
+) -> list[dict[str, Any]]:
+    season_rows = [
+        r
+        for r in rows
+        if r.get("SeasonID") == season_id
+        and r.get("GameStatus") != FINISHED_SCOREBAR_STATUS
+        and (r["HomeCode"] == team or r["VisitorCode"] == team)
+    ]
+    season_rows.sort(key=lambda r: r["Date"])
+    out = []
+    for g in season_rows[:limit]:
+        is_home = g["HomeCode"] == team
+        opponent = g["VisitorCode"] if is_home else g["HomeCode"]
+        out.append(
+            {
+                "game_id": int(g["ID"]),
+                "date": g["Date"],
+                "opponent": opponent,
+                "home_away": "home" if is_home else "away",
+            }
+        )
+    return out
 
 
 def list_finished_game_ids(schedule_rows: list[dict[str, Any]]) -> list[int]:
@@ -309,10 +767,23 @@ class FetchedSeasonRows:
     source_endpoint: str
 
 
+@dataclass(frozen=True)
+class FetchedScorebar:
+    """`?feed=modulekit&view=scorebar` -- team-data task (2026-12-30).
+    See `build_scorebar_url`'s docstring for why this stands in for a
+    dedicated standings endpoint that doesn't exist on this feed.
+    """
+
+    rows: list[dict[str, Any]]
+    raw_bytes: bytes
+    source_endpoint: str
+
+
 class PWHLSource(Protocol):
     def get_seasons(self) -> list[dict[str, Any]]: ...
     def get_teams_by_season(self, season_id: str) -> list[dict[str, Any]]: ...
     def get_schedule(self, *, team_id: str, season_id: str) -> FetchedSeasonRows: ...
+    def get_scorebar(self, *, days_back: int, days_ahead: int) -> FetchedScorebar: ...
     def get_game_summary(self, game_id: int) -> FetchedGameSummary: ...
     def get_game_shifts(self, game_id: int) -> FetchedGameShifts: ...
     def get_play_by_play(self, game_id: int) -> FetchedPlayByPlay: ...
@@ -359,6 +830,13 @@ class PWHLLiveSource:
         payload = strip_jsonp(text)
         rows = _flatten_statviewfeed_rows(payload)
         return FetchedSeasonRows(rows=rows, raw_bytes=raw_bytes, source_endpoint=url)
+
+    def get_scorebar(self, *, days_back: int, days_ahead: int) -> FetchedScorebar:
+        url = build_scorebar_url(days_back=days_back, days_ahead=days_ahead)
+        text, raw_bytes = self._http.get_text_with_raw(url)
+        payload = strip_jsonp(text)
+        rows = payload["SiteKit"]["Scorebar"]
+        return FetchedScorebar(rows=rows, raw_bytes=raw_bytes, source_endpoint=url)
 
     def get_game_summary(self, game_id: int) -> FetchedGameSummary:
         url = build_game_summary_url(game_id)
@@ -420,6 +898,15 @@ class PWHLFixtureSource:
 
     def get_schedule(self, *, team_id: str, season_id: str) -> FetchedSeasonRows:
         return self._load_rows("schedule_det.json", f"{BASE_URL}?feed=statviewfeed&view=schedule")
+
+    def get_scorebar(self, *, days_back: int, days_ahead: int) -> FetchedScorebar:
+        path = self._dir / "scorebar.json"
+        raw_bytes = path.read_bytes()
+        payload = json.loads(raw_bytes)
+        rows = payload["SiteKit"]["Scorebar"]
+        return FetchedScorebar(
+            rows=rows, raw_bytes=raw_bytes, source_endpoint=build_scorebar_url(days_back=0, days_ahead=0)
+        )
 
     def get_game_summary(self, game_id: int) -> FetchedGameSummary:
         path = self._dir / f"gamesummary_{game_id}.json"

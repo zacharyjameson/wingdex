@@ -249,6 +249,35 @@ class FetchedRoster:
 
 
 @dataclass(frozen=True)
+class FetchedStandings:
+    """`/v1/standings/now` -- team-data task (2026-12-30). Confirmed live:
+    one call returns every NHL team's current record (GP/W/L/OTL/PTS,
+    regulation wins, GF/GA, home/road/last-10 splits, streak, and
+    division/conference/wildcard rank sequences) -- see
+    docs/DATA-SOURCES.md's team-data entry.
+    """
+
+    data: dict[str, Any]
+    raw_bytes: bytes
+    source_endpoint: str
+
+
+@dataclass(frozen=True)
+class FetchedTeamStats:
+    """`api.nhle.com/stats/rest/en/team/summary` -- team-data task
+    (2026-12-30). Same confirmed-working cayenneExp range-filter shape
+    as the league-wide skater pulls (`build_league_stats_page_url`),
+    adapted for the team report: GF/GP, GA/GP, PP%, PK%, shots-for/
+    against per game, faceoff% for every team, one call (32 rows, well
+    under the 100-row cap). See docs/DATA-SOURCES.md's team-data entry.
+    """
+
+    rows: list[dict[str, Any]]
+    raw_bytes: bytes
+    source_endpoint: str
+
+
+@dataclass(frozen=True)
 class FetchedPlayerLanding:
     """`/v1/player/{id}/landing` -- bio task (2026-12-23), used ONLY as a
     per-player fallback for a tracked player no longer on the CURRENT
@@ -361,8 +390,36 @@ def build_name_filtered_career_url(
     return f"{STATS_BASE}/{report}?{query}"
 
 
+def build_team_stats_url(season: str, *, start: int = 0, limit: int = 50) -> str:
+    """Pure URL builder for the league-wide team/summary pull -- team-
+    data task (2026-12-30). Confirmed live 2026-12-30 using the EXACT
+    same confirmed-working shape as `build_league_stats_page_url`
+    (season as a range, not an equality; `gameTypeId` first,
+    alphabetical-by-field cayenneExp order; `%20`-safe hand-built query
+    string): all 32 teams fit in one call at limit=50, well under the
+    100-row-per-call cap. See docs/DATA-SOURCES.md's team-data entry.
+    """
+    sort_json = _compact_json(
+        [{"property": "points", "direction": "DESC"}, {"property": "teamId", "direction": "ASC"}]
+    )
+    cayenne_exp = f"gameTypeId={REGULAR_SEASON_GAME_TYPE} and seasonId<={season} and seasonId>={season}"
+    query = _encode_query_parts(
+        [
+            ("isAggregate", "false"),
+            ("isGame", "false"),
+            ("start", str(start)),
+            ("limit", str(limit)),
+            ("sort", sort_json),
+            ("cayenneExp", cayenne_exp),
+        ]
+    )
+    return f"{STATS_BASE}/team/summary?{query}"
+
+
 class NHLSource(Protocol):
     def get_team_schedule_season(self, team: str) -> dict[str, Any]: ...
+    def get_standings_now(self) -> FetchedStandings: ...
+    def get_team_stats_league_wide(self, season: str) -> FetchedTeamStats: ...
     def get_boxscore(self, game_id: int) -> FetchedBoxscore: ...
     def get_play_by_play(self, game_id: int) -> FetchedPlayByPlay: ...
     def get_shift_chart(self, game_id: int) -> FetchedShiftChart: ...
@@ -394,6 +451,16 @@ class NHLLiveSource:
 
     def get_team_schedule_season(self, team: str) -> dict[str, Any]:
         return self._http.get_json(f"{API_WEB_BASE}/club-schedule-season/{team}/now")
+
+    def get_standings_now(self) -> FetchedStandings:
+        url = f"{API_WEB_BASE}/standings/now"
+        data, raw_bytes = self._http.get_json_with_raw(url)
+        return FetchedStandings(data=data, raw_bytes=raw_bytes, source_endpoint=url)
+
+    def get_team_stats_league_wide(self, season: str) -> FetchedTeamStats:
+        url = build_team_stats_url(season)
+        data, raw_bytes = self._http.get_json_with_raw(url)
+        return FetchedTeamStats(rows=data["data"], raw_bytes=raw_bytes, source_endpoint=url)
 
     def get_boxscore(self, game_id: int) -> FetchedBoxscore:
         url = f"{API_WEB_BASE}/gamecenter/{game_id}/boxscore"
@@ -533,6 +600,22 @@ class NHLFixtureSource:
     def get_team_schedule_season(self, team: str) -> dict[str, Any]:
         return self._load(f"schedule_{team.lower()}.json")
 
+    def get_standings_now(self) -> FetchedStandings:
+        path = self._dir / "standings_now.json"
+        raw_bytes = path.read_bytes()
+        data = json.loads(raw_bytes)
+        return FetchedStandings(
+            data=data, raw_bytes=raw_bytes, source_endpoint=f"{API_WEB_BASE}/standings/now"
+        )
+
+    def get_team_stats_league_wide(self, season: str) -> FetchedTeamStats:
+        path = self._dir / "team_summary.json"
+        raw_bytes = path.read_bytes()
+        data = json.loads(raw_bytes)
+        return FetchedTeamStats(
+            rows=data["data"], raw_bytes=raw_bytes, source_endpoint=f"{STATS_BASE}/team/summary"
+        )
+
     def get_boxscore(self, game_id: int) -> FetchedBoxscore:
         path = self._dir / f"boxscore_{game_id}.json"
         raw_bytes = path.read_bytes()
@@ -644,6 +727,271 @@ def list_finished_games(schedule: dict[str, Any], team: str) -> list[dict[str, A
         if g.get("gameState") == FINISHED_GAME_STATE and g.get("gameType") == REGULAR_SEASON_GAME_TYPE
     ]
     return sorted(games, key=lambda g: g["gameDate"])
+
+
+FUTURE_GAME_STATE = "FUT"
+
+
+def list_upcoming_games(schedule: dict[str, Any], team: str, *, limit: int = 5) -> list[dict[str, Any]]:
+    """Regular-season, not-yet-played games for `team`, in chronological
+    order, capped at `limit` -- team-data task (2026-12-30). Reads the
+    SAME already-fetched schedule response `list_finished_games` reads
+    (confirmed live: a single club-schedule-season/{team}/now call
+    returns the entire season, finished AND unplayed -- docs/DATA-
+    SOURCES.md 1.1), so this costs zero additional live calls when
+    called from the same run that already fetched the schedule for
+    `ingest_team_games`.
+    """
+    games = [
+        g
+        for g in schedule.get("games", [])
+        if g.get("gameState") == FUTURE_GAME_STATE and g.get("gameType") == REGULAR_SEASON_GAME_TYPE
+    ]
+    games.sort(key=lambda g: g["gameDate"])
+    return games[:limit]
+
+
+def _game_result_for_team(game: dict[str, Any], team: str) -> dict[str, Any]:
+    home = game["homeTeam"]
+    away = game["awayTeam"]
+    if home["abbrev"] == team:
+        home_away, team_score, opp_score, opponent = "home", home["score"], away["score"], away["abbrev"]
+    else:
+        home_away, team_score, opp_score, opponent = "away", away["score"], home["score"], home["abbrev"]
+    last_period_type = game.get("gameOutcome", {}).get("lastPeriodType") or game.get(
+        "periodDescriptor", {}
+    ).get("periodType", "REG")
+    if team_score > opp_score:
+        result = "W"
+    elif last_period_type in ("OT", "SO"):
+        result = "OTL"
+    else:
+        result = "L"
+    return {
+        "game_id": game["id"],
+        "date": game["gameDate"],
+        "opponent": opponent,
+        "home_away": home_away,
+        "team_score": team_score,
+        "opponent_score": opp_score,
+        "result": result,
+    }
+
+
+def build_recent_results(schedule: dict[str, Any], team: str, *, limit: int = 10) -> list[dict[str, Any]]:
+    """Team-data task (2026-12-30): this team's own last `limit` finished
+    regular-season results (opponent, home/away, score, W/L/OTL) --
+    built entirely from the already-fetched schedule response, zero new
+    live calls. OTL is read off the real finished-game outcome
+    (`gameOutcome.lastPeriodType`, falling back to `periodDescriptor` for
+    an older/fixture shape that lacks it), never guessed from the score
+    alone -- a game that ends in regulation is always a plain W/L.
+    """
+    finished = list_finished_games(schedule, team)
+    return [_game_result_for_team(g, team) for g in finished[-limit:]]
+
+
+def build_upcoming_games(schedule: dict[str, Any], team: str, *, limit: int = 5) -> list[dict[str, Any]]:
+    upcoming = list_upcoming_games(schedule, team, limit=limit)
+    out = []
+    for g in upcoming:
+        home = g["homeTeam"]
+        away = g["awayTeam"]
+        if home["abbrev"] == team:
+            home_away, opponent = "home", away["abbrev"]
+        else:
+            home_away, opponent = "away", home["abbrev"]
+        out.append({"game_id": g["id"], "date": g["gameDate"], "opponent": opponent, "home_away": home_away})
+    return out
+
+
+_STREAK_CODE_MAP = {"W": "W", "L": "L", "OT": "OT", "O": "OT", "SO": "OT"}
+
+
+def _standings_row_from_entry(entry: dict[str, Any], *, team: str, league_total: int) -> dict[str, Any]:
+    """One team's row of `/v1/standings/now` -- team-data task
+    (2026-12-30). `rank.*` "of" counts are computed from however many
+    rows of the SAME scope (division/conference) are present in the
+    dataset this function is called against -- correct for a real,
+    full 32-team live pull; a deliberately trimmed test fixture that
+    mixes partial divisions will report a smaller, but still internally
+    consistent, "of" count for that same reason.
+    """
+    abbrev = entry["teamAbbrev"]["default"]
+    streak_code = _STREAK_CODE_MAP.get(entry.get("streakCode"))
+    rank: dict[str, Any] = {"league": {"value": entry["leagueSequence"], "of": league_total, "name": None}}
+    return {
+        "team": abbrev,
+        "name": entry["teamName"]["default"],
+        "is_tracked_team": abbrev == team,
+        "conference": entry.get("conferenceName"),
+        "division": entry.get("divisionName"),
+        "games_played": entry["gamesPlayed"],
+        "wins": entry["wins"],
+        "losses": entry["losses"],
+        "ot_losses": entry.get("otLosses"),
+        "shootout_losses": entry.get("shootoutLosses"),
+        "points": entry["points"],
+        "points_pct": entry["pointPctg"],
+        "regulation_wins": entry.get("regulationWins"),
+        "goals_for": entry["goalFor"],
+        "goals_against": entry["goalAgainst"],
+        "goal_differential": entry["goalDifferential"],
+        "last_10": {
+            "wins": entry.get("l10Wins", 0),
+            "losses": entry.get("l10Losses", 0),
+            "ot_losses": entry.get("l10OtLosses", 0),
+        },
+        "streak": {"code": streak_code, "count": entry.get("streakCount", 0) if streak_code else 0},
+        "home": {
+            "wins": entry.get("homeWins", 0),
+            "losses": entry.get("homeLosses", 0),
+            "ot_losses": entry.get("homeOtLosses", 0),
+        },
+        "away": {
+            "wins": entry.get("roadWins", 0),
+            "losses": entry.get("roadLosses", 0),
+            "ot_losses": entry.get("roadOtLosses", 0),
+        },
+        "rank": rank,
+    }
+
+
+def parse_nhl_standings(fetched: FetchedStandings, *, team: str) -> dict[str, Any]:
+    """Build this team's own standings row, its division table, and the
+    `as_of` date -- team-data task (2026-12-30). See docs/DATA-SOURCES.md's
+    team-data entry for the confirmed real shape of `/v1/standings/now`.
+    """
+    rows = fetched.data["standings"]
+    league_total = len(rows)
+    parsed = [_standings_row_from_entry(r, team=team, league_total=league_total) for r in rows]
+    by_abbrev = {r["team"]: r for r in parsed}
+    if team not in by_abbrev:
+        raise KeyError(f"Team {team!r} not found in standings response")
+
+    # Division/conference/wildcard rank "of" counts, and the division
+    # table itself, scoped to the SAME dataset passed in (see
+    # _standings_row_from_entry's own docstring on why this is correct
+    # for both a real full pull and a deliberately trimmed fixture).
+    team_entry = next(r for r in rows if r["teamAbbrev"]["default"] == team)
+    division_name = team_entry.get("divisionName")
+    conference_name = team_entry.get("conferenceName")
+    division_rows = [r for r in rows if r.get("divisionName") == division_name]
+    conference_rows = [r for r in rows if r.get("conferenceName") == conference_name]
+    wildcard_rows = [r for r in conference_rows if r.get("wildcardSequence")]
+
+    team_row = by_abbrev[team]
+    if division_name is not None:
+        team_row["rank"]["division"] = {
+            "value": team_entry["divisionSequence"],
+            "of": len(division_rows),
+            "name": division_name,
+        }
+    if conference_name is not None:
+        team_row["rank"]["conference"] = {
+            "value": team_entry["conferenceSequence"],
+            "of": len(conference_rows),
+            "name": conference_name,
+        }
+    if team_entry.get("wildcardSequence"):
+        team_row["rank"]["wildcard"] = {
+            "value": team_entry["wildcardSequence"],
+            "of": len(wildcard_rows),
+            "name": None,
+        }
+
+    division_table_rows = sorted(division_rows, key=lambda r: r["divisionSequence"])
+    standings_table_rows = [by_abbrev[r["teamAbbrev"]["default"]] for r in division_table_rows]
+
+    as_of = fetched.data.get("standingsDateTimeUtc", "")[:10] or team_entry.get("date", "")
+
+    return {
+        "as_of": as_of,
+        "team_record": team_row,
+        "standings_table": {"scope": "division", "rows": standings_table_rows},
+    }
+
+
+_TEAM_VITALS_FIELD_MAP = {
+    "goals_for_per_game": "goalsForPerGame",
+    "goals_against_per_game": "goalsAgainstPerGame",
+    "power_play_pct": "powerPlayPct",
+    "penalty_kill_pct": "penaltyKillPct",
+    "shots_for_per_game": "shotsForPerGame",
+    "shots_against_per_game": "shotsAgainstPerGame",
+    "faceoff_pct": "faceoffWinPct",
+}
+
+
+def parse_nhl_team_stats(fetched: FetchedTeamStats) -> dict[str, dict[str, float]]:
+    """Every team's raw computed vitals (team-data task, 2026-12-30),
+    keyed by team abbrev -- see docs/DATA-SOURCES.md's team-data entry
+    for the confirmed `team/summary` fields this reads. `shooting_pct`/
+    `save_pct` are computed here (the endpoint has no such field
+    directly): team shooting % = goalsFor / total shots for; team save
+    % = 1 - goalsAgainst / total shots against. Ranking against the rest
+    of the league is the caller's job (metrics/team_record.py) -- this
+    function only extracts/derives one team's own numbers.
+    """
+    out: dict[str, dict[str, float]] = {}
+    for row in fetched.rows:
+        abbrev = _TEAM_FULL_NAME_TO_ABBREV.get(row["teamFullName"])
+        if abbrev is None:
+            continue
+        values = {key: row[field] for key, field in _TEAM_VITALS_FIELD_MAP.items()}
+        games_played = row["gamesPlayed"]
+        shots_for_total = row["shotsForPerGame"] * games_played
+        shots_against_total = row["shotsAgainstPerGame"] * games_played
+        values["shooting_pct"] = (row["goalsFor"] / shots_for_total) if shots_for_total > 0 else 0.0
+        values["save_pct"] = (
+            (1 - row["goalsAgainst"] / shots_against_total) if shots_against_total > 0 else 0.0
+        )
+        out[abbrev] = values
+    return out
+
+
+# `team/summary` identifies a team by its full name, not its abbreviation
+# (confirmed live 2026-12-30) -- this pipeline tracks teams by abbrev
+# everywhere else, so this maps back. Deliberately a small, explicit,
+# reviewable table (not derived from another feed) -- see
+# docs/DATA-SOURCES.md's team-data entry.
+_TEAM_FULL_NAME_TO_ABBREV = {
+    "Anaheim Ducks": "ANA",
+    "Boston Bruins": "BOS",
+    "Buffalo Sabres": "BUF",
+    "Calgary Flames": "CGY",
+    "Carolina Hurricanes": "CAR",
+    "Chicago Blackhawks": "CHI",
+    "Colorado Avalanche": "COL",
+    "Columbus Blue Jackets": "CBJ",
+    "Dallas Stars": "DAL",
+    "Detroit Red Wings": "DET",
+    "Edmonton Oilers": "EDM",
+    "Florida Panthers": "FLA",
+    "Los Angeles Kings": "LAK",
+    "Minnesota Wild": "MIN",
+    "Montreal Canadiens": "MTL",
+    "Montréal Canadiens": "MTL",
+    "Nashville Predators": "NSH",
+    "New Jersey Devils": "NJD",
+    "New York Islanders": "NYI",
+    "New York Rangers": "NYR",
+    "Ottawa Senators": "OTT",
+    "Philadelphia Flyers": "PHI",
+    "Pittsburgh Penguins": "PIT",
+    "San Jose Sharks": "SJS",
+    "Seattle Kraken": "SEA",
+    "St Louis Blues": "STL",
+    "St. Louis Blues": "STL",
+    "Tampa Bay Lightning": "TBL",
+    "Toronto Maple Leafs": "TOR",
+    "Utah Mammoth": "UTA",
+    "Utah Hockey Club": "UTA",
+    "Vancouver Canucks": "VAN",
+    "Vegas Golden Knights": "VGK",
+    "Washington Capitals": "WSH",
+    "Winnipeg Jets": "WPG",
+}
 
 
 def _bio_fields_from_entry(entry: dict[str, Any]) -> BioFields:

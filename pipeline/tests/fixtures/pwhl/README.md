@@ -77,3 +77,28 @@ present in this particular skaters-season snapshot) -- that skip-with-
 warning path is covered by a synthetic row in
 `test_pwhl_parsing.py::test_unclassifiable_position_is_skipped_not_fatal`
 instead, clearly labeled as synthetic in the test itself.
+
+- `scorebar.json` -- team-data task (2026-12-30), REGENERATED same day
+  (PWHL points-rule bug fix): trimmed real
+  `?feed=modulekit&view=scorebar` response, re-sliced from the same
+  underlying `.cache/pwhl-scorebar.json` live capture used for the
+  team-data task above. No dedicated PWHL standings endpoint exists (3
+  live probes against this feed all failed -- see
+  `docs/DATA-SOURCES.md`'s team-data entry), so this feed stands in.
+  The ORIGINAL cut of this fixture (trimmed by a prior task) dropped
+  the `GameStatusStringLong` field entirely, which made it unusable
+  once `parse_pwhl_standings` was rewritten to classify each game's
+  real finish type (regulation/overtime/shootout) from that exact
+  field -- every row would have classified as "undeterminable" and
+  been excluded. Re-cut to every one of season_id 11's real completed
+  games (37, confirmed via `GameStatus == "4"`: 27 `"Final"`
+  (regulation), 6 `"Final SO"` (shootout), 4 `"Final 1st OT"`
+  (overtime)) plus Detroit's own 18 real scheduled games, 55 rows
+  total, with every field the live feed actually returns kept intact
+  (nothing hand-added). Covers all 12 real teams, both real
+  conferences ("Eastern"/"Western"), and real examples of every finish
+  type `pwhl_game_finish_type` needs to classify. Detroit's own 5 real
+  finished games in this cut: OTL at Vegas (12/06), W vs. NY (12/12), W
+  vs. VAN (12/19), OTL vs. OTT (12/23), W vs. TOR (12/28) -- 3 RW / 0
+  OTW / 2 OTL / 0 RL under the league's real 3-2-1-0 points system, 11
+  points.

@@ -428,6 +428,22 @@ def _bridge_21_to_22(doc: dict[str, Any]) -> dict[str, Any]:
     return migrate_any_role_baseline_v21_to_v22(doc)
 
 
+def migrate_any_role_baseline_v22_to_v23(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 22 -> 23 (PWHL points-rule bug fix, 2026-12-30):
+    `team_record.schema.json` gained `excluded_games` (top-level),
+    `ot_wins` (`team_standings_row`), and `tie_note` (`rank_of`) -- see
+    schema_version.py's own note on this bump. Doesn't touch
+    `career_baseline.schema.json` -- a career baseline has no standings
+    concept at all. Pure bookkeeping, identical for both roles, same
+    situation every earlier pure-bookkeeping bump was in.
+    """
+    return {**doc, "schema_version": 23}
+
+
+def _bridge_22_to_23(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v22_to_v23(doc)
+
+
 # One entry per known, bridgeable (version N) -> (version N+1) step, each
 # independently tested -- see module docstring. Ordered oldest-first for
 # readability; `migrate_career_baseline_file` looks these up by key, not
@@ -451,6 +467,7 @@ BRIDGES: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     19: _bridge_19_to_20,
     20: _bridge_20_to_21,
     21: _bridge_21_to_22,
+    22: _bridge_22_to_23,
 }
 
 

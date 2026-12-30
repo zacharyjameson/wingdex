@@ -1,0 +1,799 @@
+---
+// Team home page (team-home-page task, 2026-12-30) -- the new "/" and
+// "/clutch/" route: how the team is doing (standings, team vitals,
+// strengths/weaknesses, recent results, upcoming games), then a compact
+// link into player-level stats (Leaders). Reads data/<league>/<team>/
+// team_record.json ONLY for standings/vitals/results/upcoming -- the
+// team-leaders strip at the bottom reads team_summary.json's existing
+// leaders lists (same data the Leaders page itself reads, just the top
+// entry from each, never re-ranked here) plus one small, honest
+// exception: a +/- leader, which team_summary.json has no list for.
+// That one is a plain `Math.max` pick over season_totals_with_team.
+// plus_minus across already-loaded player docs -- not a new rank,
+// percentile, or rate computation (the same category of "pick the
+// biggest already-computed number" this codebase already does in
+// lib/format/lastUpdated.ts's latestGeneratedAt), chosen over adding a
+// new team_summary.schema.json field for one stat.
+import Layout from "../Layout.astro";
+import HomeSubNav from "../HomeSubNav.astro";
+import InfoIcon from "../InfoIcon.astro";
+import NotAvailableCard from "../NotAvailableCard.astro";
+import { loadTeamRecord } from "../../lib/data/loadTeamRecord.js";
+import { loadTeamSummary } from "../../lib/data/loadTeamSummary.js";
+import { loadPlayers } from "../../lib/data/loadPlayers.js";
+import { loadLabels } from "../../lib/data/loadLabels.js";
+import { formatPercent } from "../../lib/format/percent.js";
+import { rankTier, rankTierLabel, ordinal } from "../../lib/format/rankTier.js";
+import { percentileBarStep, percentileColorStep } from "../../lib/format/percentileTier.js";
+import { playerHref, leadersHref } from "../../lib/urls.js";
+import type { League } from "../../lib/paths.js";
+import type { TeamStandingsRow, TeamVitalStat, RankOf } from "../../types/teamRecord.js";
+
+export interface Props {
+  league: League;
+}
+const { league } = Astro.props;
+
+const record = loadTeamRecord(league);
+const teamSummary = loadTeamSummary(league);
+const players = loadPlayers(league);
+const labels = loadLabels(league);
+const t = labels.team_home;
+
+const teamRow = record.team_record;
+const isPwhl = league === "pwhl";
+
+function template(str: string, values: Record<string, string | number>): string {
+  return Object.entries(values).reduce((acc, [key, value]) => acc.replaceAll(`{${key}}`, String(value)), str);
+}
+
+// PWHL points-rule fix (2026-12-30): the PWHL's own real points system is
+// 3-2-1-0 (regulation win 3, overtime-or-shootout win 2, overtime-or-
+// shootout loss 1, regulation loss 0 -- confirmed against the league's
+// own published rulebook/beginners-guide text), with a four-number
+// public record format, RW-OTW-OTL-RL, that doesn't match the NHL's own
+// three-number W-L-OTL at all -- so this formats each league's record in
+// its own real shape rather than forcing one shared format on both.
+function formatRecord(row: TeamStandingsRow, forLeague: League): string {
+  if (forLeague === "pwhl") {
+    return `${row.regulation_wins ?? 0}-${row.ot_wins ?? 0}-${row.ot_losses ?? 0}-${row.losses}`;
+  }
+  const otl = row.ot_losses ?? 0;
+  return `${row.wins}-${row.losses}-${otl}`;
+}
+
+function formatStreak(row: TeamStandingsRow): string {
+  if (row.streak.count === 0 || row.streak.code === null) return "—";
+  const word = row.streak.code === "W" ? "W" : row.streak.code === "OT" ? "OT" : "L";
+  return `${word}${row.streak.count}`;
+}
+
+function formatLast10(row: TeamStandingsRow): string {
+  return `${row.last_10.wins}-${row.last_10.losses}-${row.last_10.ot_losses}`;
+}
+
+// A vital's own display format -- derived from its key's naming
+// convention in config/leagues.json's team_vitals_stats (every "_pct"
+// key is a percent1, every other key here is a plain decimal1), rather
+// than threading that config's own "format" hint through
+// league_capabilities.json/LeagueEntry for a 9-row, stable, already-
+// named set.
+function formatVitalValue(stat: TeamVitalStat): string {
+  return stat.key.endsWith("_pct") ? formatPercent(stat.value) : stat.value.toFixed(1);
+}
+
+function vitalBestFraction(rank: RankOf): number {
+  // "How good is this rank," expressed the same way a percentile is (0
+  // worst, 100 best) so the existing pbar-w-*/pbar-color-* CSS classes
+  // (built for percentile bars) can be reused as-is -- no new CSS, no
+  // inline style (this site's CSP has no 'unsafe-inline' for style).
+  if (rank.of <= 1) return 100;
+  return ((rank.of - rank.value) / (rank.of - 1)) * 100;
+}
+
+const vitals = record.team_vitals.stats;
+const sortedByRank = [...vitals].sort((a, b) => a.rank.value - b.rank.value);
+const strengths = sortedByRank.slice(0, 3);
+const weaknesses = sortedByRank.length > 3 ? sortedByRank.slice(-3).reverse() : [];
+
+// Standings table scope: NHL's own division (already pre-filtered by
+// the pipeline); PWHL's full league table, filtered here to the tracked
+// team's own conference for the compact view -- a display filter over
+// already-computed rows (every row already carries its own real
+// `conference` name), not new stat logic, same category as
+// PlayersIndexPage.astro filtering its roster by position_group.
+const allRows = record.standings_table.rows;
+const compactRows =
+  record.standings_table.scope === "league" && teamRow.conference !== null
+    ? allRows.filter((r) => r.conference === teamRow.conference)
+    : allRows;
+const showFullTableDisclosure = record.standings_table.scope === "league" && compactRows.length < allRows.length;
+
+const wildcard = teamRow.rank.wildcard ?? null;
+
+const isSampleData = record.data_source === "fixtures" || teamSummary.data_source === "fixtures";
+
+// Team-leaders strip: top entry from each of team_summary.json's
+// existing leader lists, plus the one +/- exception documented above.
+const topPoints = teamSummary.leaders.points[0] ?? null;
+const topGoals = teamSummary.leaders.goals[0] ?? null;
+const topAssists = teamSummary.leaders.assists[0] ?? null;
+const topSavePct = teamSummary.leaders.save_pct[0] ?? null;
+const plusMinusCandidates = players.filter(
+  (p) => p.role === "skater" && p.season_totals_with_team.plus_minus !== null,
+);
+const topPlusMinus =
+  plusMinusCandidates.length > 0
+    ? plusMinusCandidates.reduce((best, p) =>
+        (p.season_totals_with_team.plus_minus as number) > (best.season_totals_with_team.plus_minus as number)
+          ? p
+          : best,
+      )
+    : null;
+
+interface LeaderStripRow {
+  label: string;
+  playerId: number;
+  name: string;
+  value: string;
+}
+
+const leaderStrip: LeaderStripRow[] = [
+  topPoints && { label: "Points", playerId: topPoints.player_id, name: topPoints.name, value: `${topPoints.value} pts` },
+  topGoals && { label: "Goals", playerId: topGoals.player_id, name: topGoals.name, value: `${topGoals.value} G` },
+  topAssists && { label: "Assists", playerId: topAssists.player_id, name: topAssists.name, value: `${topAssists.value} A` },
+  topPlusMinus && {
+    label: "+/-",
+    playerId: topPlusMinus.player_id,
+    name: topPlusMinus.name,
+    value: `${(topPlusMinus.season_totals_with_team.plus_minus as number) > 0 ? "+" : ""}${topPlusMinus.season_totals_with_team.plus_minus}`,
+  },
+  topSavePct && {
+    label: "Save %",
+    playerId: topSavePct.player_id,
+    name: topSavePct.name,
+    value: topSavePct.value.toFixed(3).replace(/^0/, ""),
+  },
+].filter((row): row is LeaderStripRow => Boolean(row));
+---
+
+<Layout
+  title="Team"
+  league={league}
+  subpage="team"
+  lastUpdated={record.generated_at}
+  isSampleData={isSampleData}
+  sampleDataText={labels.sample_data_banner.text}
+>
+  <HomeSubNav league={league} active="team" />
+  <h1>{teamRow.name}</h1>
+  <p class="teach">{template(t.intro_template, { team: teamRow.name })}</p>
+
+  <section class="hero card">
+    <dl class="hero-grid">
+      <div class="hero-stat">
+        <dt>
+          Record
+          {isPwhl && <InfoIcon id="pwhl-record-format" text={labels.info.pwhl_record_format} label="What does RW-OTW-OTL-RL mean?" />}
+        </dt>
+        <dd>{formatRecord(teamRow, league)}</dd>
+      </div>
+      <div class="hero-stat">
+        <dt>Points</dt>
+        <dd>{teamRow.points}</dd>
+      </div>
+      <div class="hero-stat">
+        <dt>
+          Points %
+          <InfoIcon id="standings-pct" text={labels.info.standings} label="What does points % mean?" />
+        </dt>
+        <dd>{formatPercent(teamRow.points_pct)}</dd>
+      </div>
+      {
+        teamRow.rank.division && (
+          <div class="hero-stat">
+            <dt>Division rank</dt>
+            <dd>{ordinal(teamRow.rank.division.value)} of {teamRow.rank.division.of}</dd>
+          </div>
+        )
+      }
+      {
+        teamRow.rank.conference && (
+          <div class="hero-stat">
+            <dt>Conference rank</dt>
+            <dd>{ordinal(teamRow.rank.conference.value)} of {teamRow.rank.conference.of}</dd>
+          </div>
+        )
+      }
+      <div class="hero-stat">
+        <dt>League rank</dt>
+        <dd>{ordinal(teamRow.rank.league.value)} of {teamRow.rank.league.of}</dd>
+      </div>
+      <div class="hero-stat">
+        <dt>Streak</dt>
+        <dd>{formatStreak(teamRow)}</dd>
+      </div>
+      <div class="hero-stat">
+        <dt>Last 10</dt>
+        <dd>{formatLast10(teamRow)}</dd>
+      </div>
+    </dl>
+    <p class="as-of">
+      {t.as_of_label}: <time datetime={record.as_of}>{record.as_of}</time>
+    </p>
+  </section>
+
+  <h2 class="card-title">{t.standings_heading}</h2>
+  <div class="card standings-card">
+    <div class="table-scroll">
+      {
+        isPwhl ? (
+          <table>
+            <caption class="visually-hidden">{`${teamRow.conference ?? "League"} standings`}</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="col-team">Team</th>
+                <th scope="col">GP</th>
+                <th scope="col">RW</th>
+                <th scope="col">OTW</th>
+                <th scope="col">OTL</th>
+                <th scope="col">RL</th>
+                <th scope="col">PTS</th>
+                <th scope="col" class="opt-md">P%</th>
+                <th scope="col" class="opt-lg">GF</th>
+                <th scope="col" class="opt-lg">GA</th>
+                <th scope="col" class="opt-md">DIFF</th>
+              </tr>
+            </thead>
+            <tbody>
+              {compactRows.map((row) => (
+                <tr class={row.is_tracked_team ? "tracked-row" : ""}>
+                  <th scope="row" class="col-team">
+                    {row.name}
+                    {row.rank.conference?.tie_note && <span class="tie-flag" title={row.rank.conference.tie_note}>{" "}(tied)</span>}
+                  </th>
+                  <td class="num">{row.games_played}</td>
+                  <td class="num">{row.regulation_wins ?? 0}</td>
+                  <td class="num">{row.ot_wins ?? 0}</td>
+                  <td class="num">{row.ot_losses ?? 0}</td>
+                  <td class="num">{row.losses}</td>
+                  <td class="num">{row.points}</td>
+                  <td class="num opt-md">{formatPercent(row.points_pct)}</td>
+                  <td class="num opt-lg">{row.goals_for}</td>
+                  <td class="num opt-lg">{row.goals_against}</td>
+                  <td class="num opt-md">{row.goal_differential > 0 ? `+${row.goal_differential}` : row.goal_differential}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <table>
+            <caption class="visually-hidden">
+              {record.standings_table.scope === "division"
+                ? `${teamRow.division ?? teamRow.name}'s division standings`
+                : `${teamRow.conference ?? "League"} standings`}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" class="col-team">Team</th>
+                <th scope="col">GP</th>
+                <th scope="col">W</th>
+                <th scope="col">L</th>
+                <th scope="col">OTL</th>
+                <th scope="col">PTS</th>
+                <th scope="col" class="opt-md">P%</th>
+                <th scope="col" class="opt-lg">GF</th>
+                <th scope="col" class="opt-lg">GA</th>
+                <th scope="col" class="opt-md">DIFF</th>
+                <th scope="col" class="opt-lg">L10</th>
+                <th scope="col" class="opt-md">STRK</th>
+              </tr>
+            </thead>
+            <tbody>
+              {compactRows.map((row) => (
+                <tr class={row.is_tracked_team ? "tracked-row" : ""}>
+                  <th scope="row" class="col-team">{row.name}</th>
+                  <td class="num">{row.games_played}</td>
+                  <td class="num">{row.wins}</td>
+                  <td class="num">{row.losses}</td>
+                  <td class="num">{row.ot_losses ?? 0}</td>
+                  <td class="num">{row.points}</td>
+                  <td class="num opt-md">{formatPercent(row.points_pct)}</td>
+                  <td class="num opt-lg">{row.goals_for}</td>
+                  <td class="num opt-lg">{row.goals_against}</td>
+                  <td class="num opt-md">{row.goal_differential > 0 ? `+${row.goal_differential}` : row.goal_differential}</td>
+                  <td class="num opt-lg">{formatLast10(row)}</td>
+                  <td class="num opt-md">{formatStreak(row)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )
+      }
+    </div>
+    {
+      wildcard && (
+        <p class="wildcard-note">{template(t.wildcard_template, { rank: wildcard.value, of: wildcard.of, name: wildcard.name ?? "" })}</p>
+      )
+    }
+    {
+      showFullTableDisclosure && (
+        <details class="full-table">
+          <summary>{template(t.full_table_disclosure_label, { count: allRows.length })}</summary>
+          <div class="table-scroll">
+            <table>
+              <caption class="visually-hidden">Full {allRows.length}-team league standings</caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="col-team">Team</th>
+                  <th scope="col">GP</th>
+                  {isPwhl ? (
+                    <Fragment>
+                      <th scope="col">RW</th>
+                      <th scope="col">OTW</th>
+                      <th scope="col">OTL</th>
+                      <th scope="col">RL</th>
+                    </Fragment>
+                  ) : (
+                    <Fragment>
+                      <th scope="col">W</th>
+                      <th scope="col">L</th>
+                      <th scope="col">OTL</th>
+                    </Fragment>
+                  )}
+                  <th scope="col">PTS</th>
+                  <th scope="col">P%</th>
+                </tr>
+              </thead>
+              <tbody>
+                {allRows.map((row) => (
+                  <tr class={row.is_tracked_team ? "tracked-row" : ""}>
+                    <th scope="row" class="col-team">
+                      {row.name}
+                      {row.rank.league.tie_note && <span class="tie-flag" title={row.rank.league.tie_note}>{" "}(tied)</span>}
+                    </th>
+                    <td class="num">{row.games_played}</td>
+                    {isPwhl ? (
+                      <Fragment>
+                        <td class="num">{row.regulation_wins ?? 0}</td>
+                        <td class="num">{row.ot_wins ?? 0}</td>
+                        <td class="num">{row.ot_losses ?? 0}</td>
+                        <td class="num">{row.losses}</td>
+                      </Fragment>
+                    ) : (
+                      <Fragment>
+                        <td class="num">{row.wins}</td>
+                        <td class="num">{row.losses}</td>
+                        <td class="num">{row.ot_losses ?? 0}</td>
+                      </Fragment>
+                    )}
+                    <td class="num">{row.points}</td>
+                    <td class="num">{formatPercent(row.points_pct)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )
+    }
+  </div>
+
+  <h2 class="card-title">
+    {t.vitals_heading}
+    <InfoIcon id="team-vitals" text={labels.info.team_vitals} label="What do team vitals and rank mean?" />
+  </h2>
+  {
+    record.team_vitals.available ? (
+      <div class="card vitals-card">
+        <p class="based-on-note">{template(t.vitals_based_on_games_template, { games: teamRow.games_played })}</p>
+        <ul class="vitals-grid">
+          {vitals.map((stat) => {
+            const tier = rankTier(stat.rank.value, stat.rank.of);
+            return (
+              <li class="vital" data-tier={tier}>
+                <span class="vital-label">{stat.label}</span>
+                <span class="vital-value">{formatVitalValue(stat)}</span>
+                <span class="vital-rank-row">
+                  <span class="pct-bar-track">
+                    <span class={`pct-bar-fill pbar-w-${percentileBarStep(vitalBestFraction(stat.rank))} pbar-color-${percentileColorStep(vitalBestFraction(stat.rank))}`} />
+                  </span>
+                  <span class="vital-rank-text">
+                    {ordinal(stat.rank.value)} of {stat.rank.of} — {rankTierLabel(tier)}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    ) : (
+      <NotAvailableCard title={t.vitals_heading} text={record.team_vitals.unavailable_reason ?? ""} />
+    )
+  }
+
+  <div class="two-col-layout">
+    <section class="card">
+      <h2 class="card-title">{t.strengths_heading}</h2>
+      {
+        strengths.length > 0 ? (
+          <ul class="sw-list">
+            {strengths.map((stat) => (
+              <li>{stat.label} — {ordinal(stat.rank.value)} of {stat.rank.of}</li>
+            ))}
+          </ul>
+        ) : (
+          <p class="empty">{t.strengths_weaknesses_empty_text}</p>
+        )
+      }
+    </section>
+    <section class="card">
+      <h2 class="card-title">{t.weaknesses_heading}</h2>
+      {
+        weaknesses.length > 0 ? (
+          <ul class="sw-list">
+            {weaknesses.map((stat) => (
+              <li>{stat.label} — {ordinal(stat.rank.value)} of {stat.rank.of}</li>
+            ))}
+          </ul>
+        ) : (
+          <p class="empty">{t.strengths_weaknesses_empty_text}</p>
+        )
+      }
+    </section>
+  </div>
+
+  <div class="two-col-layout">
+    <section class="card">
+      <h2 class="card-title">{t.recent_results_heading}</h2>
+      {
+        record.recent_results.length === 0 ? (
+          <p class="empty">{t.no_recent_results_text}</p>
+        ) : (
+          <ol class="results-list">
+            {[...record.recent_results].reverse().map((g) => (
+              <li>
+                <span class={`result-badge result-${g.result}`}>{g.result}</span>{" "}
+                {g.home_away === "home" ? "vs." : "@"} {g.opponent}{" "}
+                <span class="score">{g.team_score}–{g.opponent_score}</span>{" "}
+                <time datetime={g.date} class="game-date">{g.date}</time>
+              </li>
+            ))}
+          </ol>
+        )
+      }
+    </section>
+    <section class="card">
+      <h2 class="card-title">{t.upcoming_games_heading}</h2>
+      {
+        record.upcoming_games.length === 0 ? (
+          <p class="empty">{t.no_upcoming_games_text}</p>
+        ) : (
+          <ol class="results-list">
+            {record.upcoming_games.map((g) => (
+              <li>
+                {g.home_away === "home" ? "vs." : "@"} {g.opponent}{" "}
+                <time datetime={g.date} class="game-date">{g.date}</time>
+              </li>
+            ))}
+          </ol>
+        )
+      }
+    </section>
+  </div>
+
+  <h2 class="card-title">{t.team_leaders_heading}</h2>
+  <div class="card leaders-strip-card">
+    {
+      leaderStrip.length === 0 ? (
+        <p class="empty">No qualifying players yet.</p>
+      ) : (
+        <ul class="leaders-strip">
+          {leaderStrip.map((row) => (
+            <li>
+              <span class="strip-label">{row.label}</span>
+              <a href={playerHref(row.playerId, league)} class="strip-name">{row.name}</a>
+              <span class="strip-value">{row.value}</span>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+    <a class="view-all-link" href={leadersHref(league)}>{t.view_full_leaders_label} →</a>
+  </div>
+</Layout>
+
+<style>
+  .teach {
+    font-size: var(--font-size-sm);
+    color: var(--muted);
+    max-width: 42rem;
+  }
+  .hero {
+    margin-bottom: var(--space-5);
+  }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    gap: var(--space-4);
+    margin: 0;
+  }
+  .hero-stat dt {
+    font-size: var(--font-size-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .hero-stat dd {
+    margin: 0;
+    font-size: 1.4rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .as-of {
+    margin: var(--space-4) 0 0;
+    font-size: var(--font-size-xs);
+    color: var(--muted);
+  }
+
+  .standings-card,
+  .vitals-card,
+  .leaders-strip-card {
+    margin-bottom: var(--space-5);
+  }
+  .table-scroll {
+    overflow-x: auto;
+    overflow-y: visible;
+    background:
+      linear-gradient(to right, var(--surface) 50%, rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--surface) 50%, rgba(0, 0, 0, 0)) 100% 0,
+      linear-gradient(to right, var(--scroll-shadow), rgba(0, 0, 0, 0)) 0 0,
+      linear-gradient(to left, var(--scroll-shadow), rgba(0, 0, 0, 0)) 100% 0;
+    background-repeat: no-repeat;
+    background-color: var(--surface);
+    background-size: 1.5rem 100%, 1.5rem 100%, 0.75rem 100%, 0.75rem 100%;
+    background-position: 0 0, 100% 0, 0 0, 100% 0;
+    background-attachment: local, local, scroll, scroll;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-sm);
+  }
+  th,
+  td {
+    padding: var(--space-2) var(--space-3);
+    text-align: right;
+    white-space: nowrap;
+    border-top: 1px solid var(--border);
+  }
+  thead th {
+    border-top: none;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: var(--font-size-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  tbody tr:first-child td,
+  tbody tr:first-child th {
+    border-top: none;
+  }
+  .col-team,
+  th.col-team,
+  thead th.col-team {
+    text-align: left;
+    font-weight: 600;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Detroit's own row, highlighted via a CSS class -- never color alone:
+     a bold left border plus a tinted background, and the row's own team
+     name is already the thing that identifies it either way. */
+  .tracked-row {
+    background: var(--chip-bg);
+    font-weight: 700;
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .wildcard-note {
+    margin: var(--space-3) 0 0;
+    font-size: var(--font-size-sm);
+    color: var(--muted);
+  }
+  .full-table summary {
+    cursor: pointer;
+    margin-top: var(--space-3);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--link);
+  }
+  .full-table .table-scroll {
+    margin-top: var(--space-3);
+  }
+  .opt-md,
+  .opt-lg {
+    display: none;
+  }
+  @media (min-width: 48rem) {
+    .opt-md {
+      display: table-cell;
+    }
+  }
+  @media (min-width: 64rem) {
+    .opt-lg {
+      display: table-cell;
+    }
+  }
+
+  .based-on-note {
+    margin: 0 0 var(--space-4);
+    font-size: var(--font-size-sm);
+    color: var(--muted);
+  }
+  .vitals-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: var(--space-4);
+  }
+  .vital {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .vital-label {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+  }
+  .vital-value {
+    font-size: 1.2rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .vital-rank-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .pct-bar-track {
+    display: inline-block;
+    width: 3.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--chip-bg);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .pct-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+  }
+  .vital-rank-text {
+    font-size: var(--font-size-xs);
+    color: var(--muted);
+  }
+  /* Rank tier coloring -- NEVER the only signal: every tier's own text
+     (rankTierLabel, in .vital-rank-text above) says "top/middle/bottom
+     third" either way; this is a supplementary visual, same rule as
+     every other colored chip on this site (see global.css's .chip
+     comment). */
+  .vital[data-tier="top"] .vital-rank-text {
+    color: var(--chip-hot-text);
+    font-weight: 600;
+  }
+  .vital[data-tier="bottom"] .vital-rank-text {
+    color: var(--chip-cold-text);
+    font-weight: 600;
+  }
+
+  .sw-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .sw-list li {
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--border);
+    font-size: var(--font-size-sm);
+  }
+  .sw-list li:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+  .empty {
+    color: var(--muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .results-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--font-size-sm);
+  }
+  .results-list li {
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--border);
+  }
+  .results-list li:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+  .result-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    padding: 0.05rem var(--space-1);
+    border-radius: var(--radius-sm);
+    font-weight: 700;
+    font-size: var(--font-size-xs);
+    background: var(--chip-bg);
+  }
+  .result-W {
+    background: var(--chip-hot-bg);
+    color: var(--chip-hot-text);
+  }
+  .result-L,
+  .result-OTL {
+    background: var(--chip-cold-bg);
+    color: var(--chip-cold-text);
+  }
+  .score {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  .game-date {
+    color: var(--muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .leaders-strip {
+    margin: 0 0 var(--space-3);
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: var(--space-3);
+  }
+  .leaders-strip li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+  .strip-label {
+    font-size: var(--font-size-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .strip-name {
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .strip-name:hover {
+    color: var(--link);
+  }
+  .strip-value {
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    font-size: var(--font-size-sm);
+  }
+  .view-all-link {
+    display: inline-block;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--link);
+    text-decoration: none;
+  }
+  .view-all-link:hover {
+    text-decoration: underline;
+  }
+</style>

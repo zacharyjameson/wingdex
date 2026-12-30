@@ -18,7 +18,8 @@
     "shot_zones",
     "shot_summary",
     "deployment",
-    "line_effectiveness"
+    "line_effectiveness",
+    "team_home"
   ],
   "additionalProperties": false,
   "properties": {
@@ -257,7 +258,10 @@
         "deployment",
         "line_effectiveness",
         "tier_scaling",
-        "on_ice_impact"
+        "on_ice_impact",
+        "team_vitals",
+        "standings",
+        "pwhl_record_format"
       ],
       "additionalProperties": false,
       "properties": {
@@ -321,6 +325,21 @@
           "type": "string",
           "minLength": 1,
           "description": "Added 2026-12-23 (deployment-card new-insights task): the first-encounter explanation of the on-ice-vs-off-ice and with/without-top-linemate 5v5 shot-attempt-share splits in the Deployment section's new compact stat grid -- what 'shot-attempt share' means (same Corsi-style concept line_effectiveness already explains, just for one player's own ice time instead of a forward trio) and that both sides are shrunk toward the team's own baseline the same way."
+        },
+        "team_vitals": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Added 2026-12-30 (team-home-page task): the first-encounter explanation of the team page's vitals grid -- that each number is ranked against every other team in the league, that 'best' means lowest for the two stats where fewer is better (goals/shots allowed per game), tracked per stat rather than assumed, and that a rank describes a result, never a cause."
+        },
+        "standings": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Added 2026-12-30 (team-home-page task): the first-encounter explanation of points percentage (points earned out of every point available so far) -- the standard way hockey compares teams that have played a different number of games, since an OT/shootout result is still worth at least one point unlike a plain regulation loss. Deliberately doesn't hardcode a per-game point ceiling in the TEXT -- the NHL's is 2, the PWHL's is 3 (points-rule fix, 2026-12-30) -- so one shared explanation stays accurate for both leagues."
+        },
+        "pwhl_record_format": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Added 2026-12-30 (PWHL points-rule bug fix): the first-encounter explanation of the PWHL's own four-number record format, RW-OTW-OTL-RL, and its real 3-2-1-0 points system (regulation win 3, overtime-or-shootout win 2, overtime-or-shootout loss 1, regulation loss 0) -- shown only on PWHL pages, never NHL (whose own W-L-OTL record and 2-1-0 points system are unrelated and unchanged)."
         }
       }
     },
@@ -985,6 +1004,63 @@
         },
         "style_balanced": {
           "type": "string"
+        }
+      }
+    },
+    "team_home": {
+      "type": "object",
+      "description": "Added 2026-12-30 (team-home-page task): display copy for the new team home page (TeamHomePage.astro) -- standings/vitals/strengths-weaknesses/recent-upcoming-games/team-leaders headings and the few templated sentences that need a real number or name filled in. Column headers for the standings table and vitals labels themselves are NOT here -- the former are standard hockey abbreviations hardcoded in the component (same convention as PlayersIndexPage's roster table), the latter already come from config/leagues.json's team_vitals_stats via the document itself.",
+      "required": [
+        "intro_template",
+        "standings_heading",
+        "vitals_heading",
+        "vitals_based_on_games_template",
+        "strengths_heading",
+        "weaknesses_heading",
+        "strengths_weaknesses_empty_text",
+        "recent_results_heading",
+        "upcoming_games_heading",
+        "no_recent_results_text",
+        "no_upcoming_games_text",
+        "team_leaders_heading",
+        "view_full_leaders_label",
+        "as_of_label",
+        "wildcard_template",
+        "full_table_disclosure_label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "intro_template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Placeholder: {team}."
+        },
+        "standings_heading": { "type": "string", "minLength": 1 },
+        "vitals_heading": { "type": "string", "minLength": 1 },
+        "vitals_based_on_games_template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Placeholder: {games}."
+        },
+        "strengths_heading": { "type": "string", "minLength": 1 },
+        "weaknesses_heading": { "type": "string", "minLength": 1 },
+        "strengths_weaknesses_empty_text": { "type": "string", "minLength": 1 },
+        "recent_results_heading": { "type": "string", "minLength": 1 },
+        "upcoming_games_heading": { "type": "string", "minLength": 1 },
+        "no_recent_results_text": { "type": "string", "minLength": 1 },
+        "no_upcoming_games_text": { "type": "string", "minLength": 1 },
+        "team_leaders_heading": { "type": "string", "minLength": 1 },
+        "view_full_leaders_label": { "type": "string", "minLength": 1 },
+        "as_of_label": { "type": "string", "minLength": 1 },
+        "wildcard_template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Placeholders: {rank}, {of}, {name}."
+        },
+        "full_table_disclosure_label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Placeholder: {count}. The <details><summary> text for the PWHL's compact conference table expanding to the full 12-team league table."
         }
       }
     }

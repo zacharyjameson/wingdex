@@ -29,18 +29,21 @@ league-wide peer tables from the NHL's unofficial API, computes
 per-player season/rolling/career stats, and writes validated JSON under
 `data/`. A static Astro site (`site/`) only ever reads those files at
 build time -- no live API calls, no backend, no secrets -- to render a
-home page (team-wide season leaders and form-tag highlights, no analysis)
-and a page per player (per-game stats, a last-10-games box score,
-percentile ranks against position peers, trend, career comparison, form
-tags, and style archetype). See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+team home page (standings, team vitals, recent/upcoming games, no
+predictions), a Leaders page (season leaders and form-tag highlights,
+no analysis), and a page per player (per-game stats, a last-10-games
+box score, percentile ranks against position peers, trend, career
+comparison, form tags, and style archetype). See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 for the full repo layout and the pipeline/site contract, and
 [`docs/METRICS.md`](docs/METRICS.md) for how every stat on a player page
 is computed and what it does and doesn't claim.
 
-PWHL/Detroit Clutch ingestion doesn't exist yet -- only a Phase 0 data
-probe (`docs/DATA-SOURCES.md`); the schema is already league-agnostic so
-it can be added later without restructuring (see "Adding a new league"
-in `docs/ARCHITECTURE.md`).
+PWHL/Detroit Clutch ingestion and site support are both built (the same
+pipeline/schema/site code paths serve `--league nhl` and `--league pwhl`,
+league-agnostic by design -- see "Adding a new league" in
+`docs/ARCHITECTURE.md`); a few PWHL-only gaps remain (no career
+baseline, no team vitals) and are tracked in `CLAUDE.md`'s Open items,
+not here.
 
 ## Run it locally
 

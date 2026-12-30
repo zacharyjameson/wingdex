@@ -12,6 +12,7 @@
 // old plain single-column list of bare names, which gave a reader no
 // way to tell anything about a player before clicking through.
 import Layout from "../Layout.astro";
+import HomeSubNav from "../HomeSubNav.astro";
 import FormChip from "../FormChip.astro";
 import InfoIcon from "../InfoIcon.astro";
 import { loadPlayers } from "../../lib/data/loadPlayers.js";
@@ -75,10 +76,12 @@ function gaaValue(player: PlayerDoc): string {
 <Layout
   title="Players"
   league={league}
+  subpage="players"
   lastUpdated={lastUpdated}
   isSampleData={isSampleData}
   sampleDataText={labels.sample_data_banner.text}
 >
+  <HomeSubNav league={league} active="players" />
   <h1>
     Players
     {

@@ -244,4 +244,15 @@
 // linemate 5v5 shot-attempt-share splits, shrunk toward the team's own
 // baseline the same way a line_effectiveness trio already is). See
 // types/player.ts's SpecialTeamsRank/ShiftLengthVsGroup/PlayerImpact.
-export const SUPPORTED_SCHEMA_VERSION = 22;
+//
+// Bumped to 23 (PWHL points-rule bug fix, 2026-12-30): mirrors
+// pipeline/wingdex_pipeline/schema_version.py's 22 -> 23 bump --
+// team_record.schema.json gains `excluded_games` (top-level), `ot_wins`
+// (TeamStandingsRow, PWHL only), and `tie_note` (RankOf, PWHL only). This
+// bump is pure bookkeeping for THIS constant specifically, since
+// team_record.json carries no `schema_version` field at all (it's fully
+// rewritten every run, same as team_summary/player_metrics, so it has
+// never needed this site-side staleness check) -- kept in step with the
+// pipeline's own counter purely for documentation, per the established
+// convention every prior bump followed.
+export const SUPPORTED_SCHEMA_VERSION = 23;

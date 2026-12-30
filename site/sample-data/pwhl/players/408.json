@@ -1,5 +1,5 @@
 {
-  "schema_version": 22,
+  "schema_version": 23,
   "league": "pwhl",
   "season": "11",
   "player_id": 408,
@@ -112,7 +112,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-23T17:40:38+00:00",
+  "generated_at": "2026-12-30T17:31:41+00:00",
   "stats": [
     {
       "key": "save_pct",
