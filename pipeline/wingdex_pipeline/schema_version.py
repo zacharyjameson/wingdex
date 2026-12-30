@@ -489,8 +489,20 @@ schema.json`, which carries none of these fields -- same situation
 every bump above was in (see `migrations.py`'s
 `migrate_any_role_baseline_v22_to_v23`). NHL's own standings derivation
 (`sources/nhl.py`) is completely unchanged.
+
+v23 -> v24 (Adolfsson reconciliation-crash fix, 2026-12-30):
+`player_metrics.schema.json`'s `game_entry` $def gains a required
+`toi_unavailable_reason` field (string|null) -- non-null only for the
+"appearance with unknown TOI" exception `completeness.py`'s module
+docstring item 2 and `check_player_games_reconciliation` now implement
+(a PWHL skater credited by the league peer table with a game our own
+shift data has no usable row for). `player_metrics.py` is fully
+rewritten every run, so no migration is needed for it; this is pure
+schema_version bookkeeping for `career_baseline.schema.json`, which
+carries no `game_entry` rows at all -- same situation every bump above
+was in (see `migrations.py`'s `migrate_any_role_baseline_v23_to_v24`).
 """
 
 from __future__ import annotations
 
-CURRENT_SCHEMA_VERSION = 23
+CURRENT_SCHEMA_VERSION = 24

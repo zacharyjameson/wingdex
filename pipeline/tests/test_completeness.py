@@ -88,6 +88,9 @@ class TestCheckPlayerGamesReconciliation:
     def _row(self, toi_seconds: int) -> dict:
         return {"toi_seconds": toi_seconds}
 
+    def _row_with_game(self, toi_seconds: int | None, *, game_id: int) -> dict:
+        return {"toi_seconds": toi_seconds, "game_id": game_id}
+
     def test_passes_when_own_games_equal_season_games(self) -> None:
         check_player_games_reconciliation(
             skater_rows_by_player={1: [self._row(1000), self._row(1100)]},
@@ -182,6 +185,83 @@ class TestCheckPlayerGamesReconciliation:
         assert "A (id=1" in message
         assert "B (id=2" in message
         assert "2 player(s)" in message
+
+    def test_appearance_with_unknown_toi_counts_as_played_for_a_skater(self) -> None:
+        # Real case, confirmed live 2026-12-30: Jessica Adolfsson
+        # (player_id 215, PWHL game 398) is listed in the lineup
+        # (gamesummary) with a real, zero-ish box-score row but has NO
+        # entry at all in that game's gameshifts feed -- our own per-game
+        # row has toi_seconds=None, not 0. The league's own peer table
+        # still credits her with 3 games played (2 measured + this one).
+        # This must pass, not raise, and must report exactly this one
+        # (player, game) as a flagged appearance.
+        flagged = check_player_games_reconciliation(
+            skater_rows_by_player={
+                215: [
+                    self._row_with_game(281, game_id=391),
+                    self._row_with_game(3, game_id=386),
+                    self._row_with_game(None, game_id=398),
+                ]
+            },
+            goalie_rows_by_player={},
+            skater_peers_by_id={215: self._peer(215, name="Jessica Adolfsson", team="DET", games_played=3)},
+            goalie_peers_by_id={},
+        )
+        assert len(flagged) == 1
+        assert flagged[0].role == "skater"
+        assert flagged[0].player_id == 215
+        assert flagged[0].name == "Jessica Adolfsson"
+        assert flagged[0].game_id == 398
+
+    def test_a_genuinely_wrong_games_count_still_fails_even_with_an_unknown_toi_row(self) -> None:
+        # The unknown-TOI exception must not become a loophole: if the
+        # counts still don't match even after crediting the unknown-TOI
+        # game, this is still a real data-loss bug and must still raise.
+        with pytest.raises(CompletenessError, match=r"Jane Doe.*id=777"):
+            check_player_games_reconciliation(
+                skater_rows_by_player={
+                    777: [
+                        self._row_with_game(900, game_id=1),
+                        self._row_with_game(None, game_id=2),
+                    ]
+                },
+                goalie_rows_by_player={},
+                # League says 4 games played; we only have 2 rows (one
+                # measured, one unknown-TOI) -- still a real mismatch,
+                # e.g. a missing third game file.
+                skater_peers_by_id={777: self._peer(777, name="Jane Doe", team="DET", games_played=4)},
+                goalie_peers_by_id={},
+            )
+
+    def test_goalies_do_not_get_the_unknown_toi_exception(self) -> None:
+        # The exception is scoped to skaters only -- a goalie row with
+        # toi_seconds=None (not expected in real data; both leagues'
+        # parsers filter a falsy-TOI goalie row before it reaches disk)
+        # must NOT be treated as played, so this still mismatches and
+        # raises rather than silently widening the exception to goalies.
+        with pytest.raises(CompletenessError, match=r"goalie Ann Backup.*id=888"):
+            check_player_games_reconciliation(
+                skater_rows_by_player={},
+                goalie_rows_by_player={
+                    888: [self._row_with_game(3600, game_id=1), self._row_with_game(None, game_id=2)]
+                },
+                skater_peers_by_id={},
+                goalie_peers_by_id={888: self._peer(888, name="Ann Backup", team="DET", games_played=2)},
+            )
+
+    def test_unaffected_players_with_normal_measured_toi_are_unchanged(self) -> None:
+        # A plain, fully-measured skater (no unknown-TOI rows at all)
+        # must report zero flagged appearances and still pass exactly as
+        # before this exception existed.
+        flagged = check_player_games_reconciliation(
+            skater_rows_by_player={
+                1: [self._row_with_game(900, game_id=1), self._row_with_game(1100, game_id=2)]
+            },
+            goalie_rows_by_player={888: [self._row_with_game(3600, game_id=1)]},
+            skater_peers_by_id={1: self._peer(1, name="A", team="DET", games_played=2)},
+            goalie_peers_by_id={888: self._peer(888, name="Ann Backup", team="DET", games_played=1)},
+        )
+        assert flagged == []
 
 
 class TestCheckGameToiPlausibility:

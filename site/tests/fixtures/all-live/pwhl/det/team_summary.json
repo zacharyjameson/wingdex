@@ -1,48 +1,48 @@
 {
-  "schema_version": 23,
+  "schema_version": 24,
   "league": "pwhl",
   "team": "DET",
   "season": "11",
   "data_source": "live",
-  "generated_at": "2026-12-30T17:30:57+00:00",
+  "generated_at": "2026-12-30T19:24:58+00:00",
   "min_games_played_for_leaders": 4,
-  "team_games_played": 4,
+  "team_games_played": 5,
   "leaders": {
     "points": [
       {
         "player_id": 13,
         "name": "Hilary Knight",
         "position": "RW",
-        "value": 6,
-        "games_played": 4
+        "value": 8,
+        "games_played": 5
       },
       {
         "player_id": 63,
         "name": "Daryl Watts",
         "position": "LW",
-        "value": 5,
-        "games_played": 4
+        "value": 7,
+        "games_played": 5
+      },
+      {
+        "player_id": 305,
+        "name": "Nina Jobst-Smith",
+        "position": "RD",
+        "value": 6,
+        "games_played": 5
+      },
+      {
+        "player_id": 219,
+        "name": "Stephanie Markowski",
+        "position": "LD",
+        "value": 4,
+        "games_played": 5
       },
       {
         "player_id": 65,
         "name": "Jesse Compher",
         "position": "C",
         "value": 4,
-        "games_played": 4
-      },
-      {
-        "player_id": 305,
-        "name": "Nina Jobst-Smith",
-        "position": "RD",
-        "value": 3,
-        "games_played": 4
-      },
-      {
-        "player_id": 279,
-        "name": "Kira Juodikis",
-        "position": "RW",
-        "value": 2,
-        "games_played": 4
+        "games_played": 5
       }
     ],
     "goals": [
@@ -50,36 +50,36 @@
         "player_id": 13,
         "name": "Hilary Knight",
         "position": "RW",
-        "value": 4,
-        "games_played": 4
+        "value": 5,
+        "games_played": 5
       },
       {
         "player_id": 63,
         "name": "Daryl Watts",
         "position": "LW",
         "value": 2,
-        "games_played": 4
+        "games_played": 5
+      },
+      {
+        "player_id": 219,
+        "name": "Stephanie Markowski",
+        "position": "LD",
+        "value": 2,
+        "games_played": 5
+      },
+      {
+        "player_id": 305,
+        "name": "Nina Jobst-Smith",
+        "position": "RD",
+        "value": 1,
+        "games_played": 5
       },
       {
         "player_id": 65,
         "name": "Jesse Compher",
         "position": "C",
         "value": 1,
-        "games_played": 4
-      },
-      {
-        "player_id": 279,
-        "name": "Kira Juodikis",
-        "position": "RW",
-        "value": 1,
-        "games_played": 4
-      },
-      {
-        "player_id": 347,
-        "name": "Casey Borgiel",
-        "position": "RD",
-        "value": 1,
-        "games_played": 4
+        "games_played": 5
       }
     ],
     "assists": [
@@ -87,73 +87,73 @@
         "player_id": 63,
         "name": "Daryl Watts",
         "position": "LW",
-        "value": 3,
-        "games_played": 4
-      },
-      {
-        "player_id": 65,
-        "name": "Jesse Compher",
-        "position": "C",
-        "value": 3,
-        "games_played": 4
+        "value": 5,
+        "games_played": 5
       },
       {
         "player_id": 305,
         "name": "Nina Jobst-Smith",
         "position": "RD",
+        "value": 5,
+        "games_played": 5
+      },
+      {
+        "player_id": 13,
+        "name": "Hilary Knight",
+        "position": "RW",
         "value": 3,
-        "games_played": 4
-      },
-      {
-        "player_id": 13,
-        "name": "Hilary Knight",
-        "position": "RW",
-        "value": 2,
-        "games_played": 4
-      },
-      {
-        "player_id": 196,
-        "name": "Cayla Barnes",
-        "position": "RD",
-        "value": 2,
-        "games_played": 4
-      }
-    ],
-    "ice_time": [
-      {
-        "player_id": 13,
-        "name": "Hilary Knight",
-        "position": "RW",
-        "value": 1471,
-        "games_played": 4
-      },
-      {
-        "player_id": 196,
-        "name": "Cayla Barnes",
-        "position": "RD",
-        "value": 1431,
-        "games_played": 4
+        "games_played": 5
       },
       {
         "player_id": 65,
         "name": "Jesse Compher",
         "position": "C",
-        "value": 1378,
-        "games_played": 4
+        "value": 3,
+        "games_played": 5
+      },
+      {
+        "player_id": 141,
+        "name": "Akane Shiga",
+        "position": "RW",
+        "value": 3,
+        "games_played": 5
+      }
+    ],
+    "ice_time": [
+      {
+        "player_id": 196,
+        "name": "Cayla Barnes",
+        "position": "RD",
+        "value": 1473,
+        "games_played": 5
+      },
+      {
+        "player_id": 13,
+        "name": "Hilary Knight",
+        "position": "RW",
+        "value": 1463,
+        "games_played": 5
+      },
+      {
+        "player_id": 65,
+        "name": "Jesse Compher",
+        "position": "C",
+        "value": 1360,
+        "games_played": 5
       },
       {
         "player_id": 63,
         "name": "Daryl Watts",
         "position": "LW",
-        "value": 1322,
-        "games_played": 4
+        "value": 1314,
+        "games_played": 5
       },
       {
         "player_id": 219,
         "name": "Stephanie Markowski",
         "position": "LD",
-        "value": 1274,
-        "games_played": 4
+        "value": 1278,
+        "games_played": 5
       }
     ],
     "hits": [
@@ -161,40 +161,40 @@
         "player_id": 141,
         "name": "Akane Shiga",
         "position": "RW",
-        "value": 6,
-        "games_played": 4,
-        "per_game": 1.5
+        "value": 7,
+        "games_played": 5,
+        "per_game": 1.4
       },
       {
         "player_id": 13,
         "name": "Hilary Knight",
         "position": "RW",
         "value": 5,
-        "games_played": 4,
-        "per_game": 1.25
+        "games_played": 5,
+        "per_game": 1.0
+      },
+      {
+        "player_id": 65,
+        "name": "Jesse Compher",
+        "position": "C",
+        "value": 5,
+        "games_played": 5,
+        "per_game": 1.0
       },
       {
         "player_id": 129,
         "name": "Mellissa Channell-Watkins",
         "position": "LD",
         "value": 5,
-        "games_played": 4,
-        "per_game": 1.25
+        "games_played": 5,
+        "per_game": 1.0
       },
       {
         "player_id": 376,
         "name": "Sena Catterall",
         "position": "LW",
         "value": 5,
-        "games_played": 4,
-        "per_game": 1.25
-      },
-      {
-        "player_id": 359,
-        "name": "MK O'Brien",
-        "position": "LW",
-        "value": 4,
-        "games_played": 4,
+        "games_played": 5,
         "per_game": 1.0
       }
     ],
@@ -203,16 +203,28 @@
         "player_id": 408,
         "name": "Andrea Br\u00e4ndli",
         "position": "G",
-        "value": 0.902,
-        "games_played": 4,
-        "shots_against": 122,
-        "gaa": 2.95,
+        "value": 0.892,
+        "games_played": 5,
+        "shots_against": 139,
+        "gaa": 2.96,
         "confidence_tier": "established"
       }
     ]
   },
   "form": {
     "heating_up": [
+      {
+        "player_id": 305,
+        "name": "Nina Jobst-Smith",
+        "position": "RD",
+        "role": "skater",
+        "scope": "last10",
+        "tag": "on_fire",
+        "stat_key": "points_per_60",
+        "stat_label": "Scoring form",
+        "basis": "streak",
+        "streak_games": 2
+      },
       {
         "player_id": 13,
         "name": "Hilary Knight",
@@ -223,7 +235,31 @@
         "stat_key": "points_per_60",
         "stat_label": "Scoring form",
         "basis": "streak",
-        "streak_games": 4
+        "streak_games": 5
+      },
+      {
+        "player_id": 63,
+        "name": "Daryl Watts",
+        "position": "LW",
+        "role": "skater",
+        "scope": "last10",
+        "tag": "on_fire",
+        "stat_key": "points_per_60",
+        "stat_label": "Scoring form",
+        "basis": "streak",
+        "streak_games": 2
+      },
+      {
+        "player_id": 219,
+        "name": "Stephanie Markowski",
+        "position": "LD",
+        "role": "skater",
+        "scope": "last10",
+        "tag": "on_fire",
+        "stat_key": "points_per_60",
+        "stat_label": "Scoring form",
+        "basis": "streak",
+        "streak_games": 2
       }
     ],
     "cooling_off": [],
@@ -235,20 +271,50 @@
       "player_id": 13,
       "name": "Hilary Knight",
       "position": "RW",
-      "games": 4,
-      "goals": 4,
-      "assists": 2,
-      "points": 6,
+      "games": 5,
+      "goals": 5,
+      "assists": 3,
+      "points": 8,
       "start_date": "2026-12-06"
+    },
+    {
+      "player_id": 63,
+      "name": "Daryl Watts",
+      "position": "LW",
+      "games": 2,
+      "goals": 0,
+      "assists": 3,
+      "points": 3,
+      "start_date": "2026-12-23"
+    },
+    {
+      "player_id": 305,
+      "name": "Nina Jobst-Smith",
+      "position": "RD",
+      "games": 2,
+      "goals": 1,
+      "assists": 3,
+      "points": 4,
+      "start_date": "2026-12-23"
+    },
+    {
+      "player_id": 219,
+      "name": "Stephanie Markowski",
+      "position": "LD",
+      "games": 2,
+      "goals": 2,
+      "assists": 1,
+      "points": 3,
+      "start_date": "2026-12-23"
     }
   ],
   "lines": {
     "status": "ok",
     "season": {
-      "games_with_shift_data": 4,
-      "games_played": 4,
+      "games_with_shift_data": 5,
+      "games_played": 5,
       "since_date": "2026-12-06",
-      "through_date": "2026-12-23",
+      "through_date": "2026-12-28",
       "forward_lines": [
         [
           {
@@ -279,25 +345,8 @@
             "position": "RW"
           },
           {
-            "player_id": 181,
-            "name": "Hannah Bilka",
-            "position": "LW"
-          }
-        ],
-        [
-          {
             "player_id": 359,
             "name": "MK O'Brien",
-            "position": "LW"
-          },
-          {
-            "player_id": 269,
-            "name": "Vanessa Upson",
-            "position": "C"
-          },
-          {
-            "player_id": 296,
-            "name": "Olivia Wallin",
             "position": "LW"
           }
         ],
@@ -317,6 +366,23 @@
             "name": "Sena Catterall",
             "position": "LW"
           }
+        ],
+        [
+          {
+            "player_id": 269,
+            "name": "Vanessa Upson",
+            "position": "C"
+          },
+          {
+            "player_id": 296,
+            "name": "Olivia Wallin",
+            "position": "LW"
+          },
+          {
+            "player_id": 181,
+            "name": "Hannah Bilka",
+            "position": "LW"
+          }
         ]
       ],
       "defense_pairs": [
@@ -334,14 +400,14 @@
         ],
         [
           {
-            "player_id": 129,
-            "name": "Mellissa Channell-Watkins",
-            "position": "LD"
-          },
-          {
             "player_id": 180,
             "name": "Sydney Bard",
             "position": "RD"
+          },
+          {
+            "player_id": 129,
+            "name": "Mellissa Channell-Watkins",
+            "position": "LD"
           }
         ],
         [
@@ -365,14 +431,14 @@
             "position": "RW"
           },
           {
-            "player_id": 63,
-            "name": "Daryl Watts",
-            "position": "LW"
-          },
-          {
             "player_id": 65,
             "name": "Jesse Compher",
             "position": "C"
+          },
+          {
+            "player_id": 63,
+            "name": "Daryl Watts",
+            "position": "LW"
           },
           {
             "player_id": 305,
@@ -380,9 +446,9 @@
             "position": "RD"
           },
           {
-            "player_id": 181,
-            "name": "Hannah Bilka",
-            "position": "LW"
+            "player_id": 129,
+            "name": "Mellissa Channell-Watkins",
+            "position": "LD"
           }
         ],
         [
@@ -416,9 +482,9 @@
     },
     "last_n": {
       "games_with_shift_data": 3,
-      "games_played": 4,
-      "since_date": "2026-12-12",
-      "through_date": "2026-12-23",
+      "games_played": 5,
+      "since_date": "2026-12-19",
+      "through_date": "2026-12-28",
       "forward_lines": [
         [
           {
@@ -444,17 +510,22 @@
             "position": "C"
           },
           {
-            "player_id": 141,
-            "name": "Akane Shiga",
-            "position": "RW"
-          },
-          {
             "player_id": 359,
             "name": "MK O'Brien",
             "position": "LW"
+          },
+          {
+            "player_id": 141,
+            "name": "Akane Shiga",
+            "position": "RW"
           }
         ],
         [
+          {
+            "player_id": 376,
+            "name": "Sena Catterall",
+            "position": "LW"
+          },
           {
             "player_id": 279,
             "name": "Kira Juodikis",
@@ -464,11 +535,6 @@
             "player_id": 404,
             "name": "Gabby Jones",
             "position": "C"
-          },
-          {
-            "player_id": 376,
-            "name": "Sena Catterall",
-            "position": "LW"
           }
         ],
         [
@@ -478,13 +544,13 @@
             "position": "C"
           },
           {
-            "player_id": 296,
-            "name": "Olivia Wallin",
-            "position": "LW"
+            "player_id": 347,
+            "name": "Casey Borgiel",
+            "position": "RW"
           },
           {
-            "player_id": 181,
-            "name": "Hannah Bilka",
+            "player_id": 296,
+            "name": "Olivia Wallin",
             "position": "LW"
           }
         ]
@@ -504,14 +570,14 @@
         ],
         [
           {
-            "player_id": 129,
-            "name": "Mellissa Channell-Watkins",
-            "position": "LD"
-          },
-          {
             "player_id": 180,
             "name": "Sydney Bard",
             "position": "RD"
+          },
+          {
+            "player_id": 129,
+            "name": "Mellissa Channell-Watkins",
+            "position": "LD"
           }
         ],
         [
@@ -535,14 +601,14 @@
             "position": "RW"
           },
           {
-            "player_id": 63,
-            "name": "Daryl Watts",
-            "position": "LW"
-          },
-          {
             "player_id": 65,
             "name": "Jesse Compher",
             "position": "C"
+          },
+          {
+            "player_id": 63,
+            "name": "Daryl Watts",
+            "position": "LW"
           },
           {
             "player_id": 196,
@@ -567,9 +633,9 @@
             "position": "RD"
           },
           {
-            "player_id": 359,
-            "name": "MK O'Brien",
-            "position": "LW"
+            "player_id": 279,
+            "name": "Kira Juodikis",
+            "position": "RW"
           },
           {
             "player_id": 141,
@@ -577,25 +643,25 @@
             "position": "RW"
           },
           {
-            "player_id": 279,
-            "name": "Kira Juodikis",
-            "position": "RW"
+            "player_id": 359,
+            "name": "MK O'Brien",
+            "position": "LW"
           }
         ]
       ]
     },
     "window_games": 3,
-    "latest_game_date": "2026-12-23"
+    "latest_game_date": "2026-12-28"
   },
   "line_effectiveness": {
-    "games_with_shift_and_shot_data": 4,
-    "games_played": 4,
+    "games_with_shift_and_shot_data": 5,
+    "games_played": 5,
     "since_date": "2026-12-06",
-    "through_date": "2026-12-23",
+    "through_date": "2026-12-28",
     "min_shared_toi_minutes": 7,
-    "baseline_attempts_for_per_60": 30.087,
-    "baseline_attempts_against_per_60": 41.86,
-    "baseline_attempt_share": 0.4182,
+    "baseline_attempts_for_per_60": 32.984,
+    "baseline_attempts_against_per_60": 39.102,
+    "baseline_attempt_share": 0.4576,
     "most_effective": {
       "players": [
         {
@@ -617,15 +683,15 @@
       "shared_ev_seconds": 634,
       "games_together": 3,
       "confidence_tier": "early_read",
-      "style": "two_way",
+      "style": "balanced",
       "attempts_for": 7,
       "attempts_against": 6,
       "attempts_for_per_60": 39.748,
       "attempts_against_per_60": 34.069,
       "attempt_share": 0.5385,
-      "shrunk_attempts_for_per_60": 35.05,
-      "shrunk_attempts_against_per_60": 37.857,
-      "shrunk_attempt_share": 0.4807,
+      "shrunk_attempts_for_per_60": 36.459,
+      "shrunk_attempts_against_per_60": 36.516,
+      "shrunk_attempt_share": 0.4996,
       "on_goal_for": 4,
       "on_goal_against": 3,
       "on_goal_for_per_60": 22.713,
@@ -659,30 +725,30 @@
           "position": "C"
         }
       ],
-      "shared_ev_seconds": 692,
-      "games_together": 2,
+      "shared_ev_seconds": 694,
+      "games_together": 3,
       "confidence_tier": "settling",
       "style": "balanced",
       "attempts_for": 5,
       "attempts_against": 14,
-      "attempts_for_per_60": 26.012,
-      "attempts_against_per_60": 72.832,
+      "attempts_for_per_60": 25.937,
+      "attempts_against_per_60": 72.622,
       "attempt_share": 0.2632,
-      "shrunk_attempts_for_per_60": 27.904,
-      "shrunk_attempts_against_per_60": 58.449,
-      "shrunk_attempt_share": 0.3231,
+      "shrunk_attempts_for_per_60": 29.204,
+      "shrunk_attempts_against_per_60": 57.08,
+      "shrunk_attempt_share": 0.3385,
       "on_goal_for": 4,
       "on_goal_against": 11,
-      "on_goal_for_per_60": 20.809,
-      "on_goal_against_per_60": 57.225,
+      "on_goal_for_per_60": 20.749,
+      "on_goal_against_per_60": 57.061,
       "missed_for": 0,
       "missed_against": 0,
       "blocked_for": 1,
       "blocked_against": 3,
       "slot_for": 2,
       "slot_against": 2,
-      "slot_for_per_60": 10.405,
-      "slot_against_per_60": 10.405,
+      "slot_for_per_60": 10.375,
+      "slot_against_per_60": 10.375,
       "goals_for": 0,
       "goals_against": 0
     },

@@ -380,22 +380,22 @@ class TestMigrateCareerBaselineFile:
         assert result is None
 
     def test_a_v11_doc_now_bridges_straight_to_current(self) -> None:
-        # CURRENT_SCHEMA_VERSION is 23 (PWHL points-rule bug fix); the
-        # 11 -> 12, 12 -> 13, 13 -> 14, 14 -> 15, 15 -> 16, 16 -> 17,
-        # 17 -> 18, 18 -> 19, 19 -> 20, 20 -> 21, 21 -> 22, and 22 -> 23
-        # bridges are all pure bookkeeping (see migrations.py's
-        # migrate_any_role_baseline_v11_to_v12/_v12_to_v13/_v13_to_v14/
-        # _v14_to_v15/_v15_to_v16/_v16_to_v17/_v17_to_v18/_v18_to_v19/
-        # _v19_to_v20/_v20_to_v21/_v21_to_v22/_v22_to_v23), so a real v11
-        # career file -- the normal case for every file written before
-        # any of the twelve bumps -- lands at exactly
-        # CURRENT_SCHEMA_VERSION via twelve chained bridges, not
-        # needs_refetch.
+        # CURRENT_SCHEMA_VERSION is 24 (Adolfsson reconciliation-crash
+        # fix); the 11 -> 12, 12 -> 13, 13 -> 14, 14 -> 15, 15 -> 16,
+        # 16 -> 17, 17 -> 18, 18 -> 19, 19 -> 20, 20 -> 21, 21 -> 22,
+        # 22 -> 23, and 23 -> 24 bridges are all pure bookkeeping (see
+        # migrations.py's migrate_any_role_baseline_v11_to_v12/
+        # _v12_to_v13/_v13_to_v14/_v14_to_v15/_v15_to_v16/_v16_to_v17/
+        # _v17_to_v18/_v18_to_v19/_v19_to_v20/_v20_to_v21/_v21_to_v22/
+        # _v22_to_v23/_v23_to_v24), so a real v11 career file -- the
+        # normal case for every file written before any of the thirteen
+        # bumps -- lands at exactly CURRENT_SCHEMA_VERSION via thirteen
+        # chained bridges, not needs_refetch.
         doc = _v4_skater_doc(schema_version=11)
         result, action = migrate_career_baseline_file(doc)
         assert action == "migrated"
         assert result is not None
-        assert result["schema_version"] == CURRENT_SCHEMA_VERSION == 23
+        assert result["schema_version"] == CURRENT_SCHEMA_VERSION == 24
 
     def test_migrating_up_to_v6_still_validates_against_the_v6_shape(self) -> None:
         # The bridges THEMSELVES (4->5->6) are still correct and still

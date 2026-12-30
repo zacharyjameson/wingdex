@@ -25,9 +25,7 @@ work purely from data the pipeline has already fetched/written this run.
 2. **Per-player games-played reconciliation**
    (`check_player_games_reconciliation`): for every player who appears in
    at least one of this team's ingested per-game files, the number of
-   those files where he actually played (`toi_seconds > 0` -- a player
-   dressed as a healthy scratch or a backup goalie who never entered the
-   game should not count as "played") must equal the league-wide peer
+   those files where he actually played must equal the league-wide peer
    table's own `games_played` for him -- UNLESS his peer row's `team`
    field names more than one team this season (the existing
    `multi_team_season` signal, "MTL,DET" etc. -- see
@@ -35,11 +33,56 @@ work purely from data the pipeline has already fetched/written this run.
    That is the one documented exception: a traded player's season-wide
    `games_played` necessarily exceeds what we see in just this team's own
    boxscores, by construction, not by data loss. Every other player's two
-   counts come from the exact same underlying NHL games, counted two
+   counts come from the exact same underlying games, counted two
    different ways (our own ingested boxscores vs. the league's own
    aggregate) -- they must agree, or something is wrong (a missed game, a
    row that silently lost its TOI, a peer table that's stale relative to
    what we've actually ingested).
+
+   **"Actually played" is normally `toi_seconds > 0`** -- a player dressed
+   as a healthy scratch or a backup goalie who never entered the game
+   should not count as "played." Goalies (both leagues) and NHL skaters
+   are filtered at ingest time so a row with falsy TOI never even reaches
+   disk (see `sources/nhl.py`/`sources/pwhl.py`'s goalie-TOI filters and
+   `docs/DATA-SOURCES.md` 1.2) -- for them, `toi_seconds > 0` and "row
+   exists" are the same test.
+
+   **PWHL skaters are the one real exception, confirmed live
+   2026-12-30 (Jessica Adolfsson, player_id 215, game 398): a skater can
+   be credited by the league's own peer table with an appearance for
+   which our own per-game TOI is `None`, not `0` -- a genuine gap
+   between PWHL's two independent feeds (`gamesummary`, which lists her
+   in the lineup with a real, zero-ish box-score line, and `gameshifts`,
+   which simply has no entry for her at all that game), not a parsing
+   bug or a sign she didn't play.** `sources/pwhl.py`'s per-game skater
+   row is written unconditionally from `gamesummary`'s own lineup
+   (unlike a goalie row, never filtered on TOI at ingest) specifically
+   because lineup presence, not shift-derived TOI, has always been this
+   league's authoritative "did she appear" signal (the same signal used
+   when `skater_game_level_toi` was `False`, Phase B) -- `gameshifts` is
+   a second, valuable, but imperfect feed layered on top, not a
+   replacement for it. `_own_games_played` therefore counts a skater's
+   own row as "played" when EITHER `toi_seconds > 0` (the common,
+   measured case) OR `toi_seconds is None` (an "appearance with unknown
+   TOI" -- she's in our own per-game file at all, which for a PWHL
+   skater only ever happens because `gamesummary` listed her). A
+   confirmed, real `toi_seconds == 0` (she has a `gameshifts` entry, it
+   just summed to zero -- never observed yet, but distinct and still
+   excluded) is NOT given this exception and still does not count as
+   played -- this narrowing applies only to the specific "no row at all
+   in the shift feed" gap, never loosened further. This can never widen
+   to goalies (whose zero/null-TOI rows are filtered out before they
+   reach disk, so the `toi_seconds is None` branch is unreachable for
+   them) or to NHL skaters (same filter). A player whose games-played
+   count is wrong for any OTHER reason -- a missing game file, a peer
+   table that's stale, a real data-loss bug -- still raises
+   `CompletenessError` exactly as before; this exception only ever
+   matches the one specific "appeared, TOI unknown" shape, not a general
+   loosening of the check. See `check_player_games_reconciliation`'s own
+   `flagged` return value for how every game this exception actually
+   applies to gets surfaced (never silently) to logs and the refresh
+   status file, and `metrics/player_metrics.py`'s `toi_unavailable_reason`
+   for how the same game is flagged in the player's own document.
 
 3. **Per-game team TOI plausibility** (`check_game_toi_plausibility`,
    Phase C): for a game whose skater TOI is actually available (PWHL's
@@ -132,6 +175,7 @@ work purely from data the pipeline has already fetched/written this run.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from wingdex_pipeline.io_paths import games_dir
@@ -195,28 +239,74 @@ def check_schedule_completeness(expected_ids: set[int], *, league: str, team: st
     raise CompletenessError(" ".join(parts))
 
 
-def _own_games_played(rows: list[dict[str, Any]], *, require_toi: bool) -> int:
-    """How many of this player's own per-game rows actually show him
-    playing.
+@dataclass(frozen=True)
+class FlaggedAppearance:
+    """One (player, game) where `check_player_games_reconciliation` counted
+    an "appearance with unknown TOI" rather than a measured one -- see that
+    function's docstring and the module docstring's item 2. Always a
+    skater, in practice (goalies and NHL skaters can never hit this path --
+    see below) -- `role` is still carried for an honest, self-describing
+    record rather than assuming the reader already knows that.
+    """
+
+    role: str
+    player_id: int
+    name: str
+    game_id: int
+
+
+def _own_games_played(
+    rows: list[dict[str, Any]], *, require_toi: bool, allow_unknown_toi_as_played: bool
+) -> tuple[int, list[int]]:
+    """(how many of this player's own per-game rows actually show him
+    playing, which of those games counted via the "appearance with
+    unknown TOI" exception rather than a measured toi_seconds>0).
 
     `require_toi=True` (NHL skaters, and every league's goalies -- see
-    `check_player_games_reconciliation`): `toi_seconds > 0`, per the
-    module docstring. A row with `toi_seconds` missing or zero (dressed
-    but never appeared, or a data gap) does not count as a game played.
+    `check_player_games_reconciliation`): a row counts if `toi_seconds`
+    is a positive number (the common, measured case). A row with
+    `toi_seconds` exactly `0` (a shift-feed entry that was found but
+    summed to zero) never counts as played, full stop, regardless of
+    `allow_unknown_toi_as_played` -- that flag only ever widens what
+    happens for an EXPLICITLY NULL `toi_seconds`, never for a zero.
 
-    `require_toi=False` (Phase B: PWHL skaters, which have no per-game
-    TOI field at all -- see docs/DATA-SOURCES.md section 2): every row
-    counts, full stop. This is still the same underlying "did he appear"
-    signal as the TOI check, just a different observable proxy for it --
-    `sources/pwhl.py`'s per-game parser only ever emits a skater row for
-    a player who appears in that game's own lineup
-    (`home_team_lineup.players[]`/`visitor_team_lineup.players[]`), the
-    same way `sources/nhl.py`'s goalie filter already relies on row
-    presence (not stat values) to mean "appeared."
+    `allow_unknown_toi_as_played=True` (skaters ONLY -- see
+    `check_player_games_reconciliation`, which never passes this for
+    goalies): a row with `toi_seconds is None` also counts as played --
+    the module docstring item 2 PWHL-skater exception ("appearance with
+    unknown TOI": she's in our own per-game file at all only because the
+    league's own lineup feed listed her, independent of whether the
+    separate shift feed has a usable row for her that game). With this
+    flag `False` (goalies, always), a `toi_seconds is None` row does NOT
+    count as played -- in practice this never actually matters for a
+    goalie, since both leagues' ingest-time parsers drop a goalie row
+    with falsy TOI before it ever reaches disk (sources/nhl.py/
+    sources/pwhl.py), so a goalie row's `toi_seconds` is never `None` to
+    begin with -- but the flag is still an explicit, role-scoped belt on
+    top of that data-shape belt, not a reliance on the data shape alone.
+
+    `require_toi=False` (Phase B: PWHL skaters, before `gameshifts`
+    existed, which had no per-game TOI field at all -- see
+    docs/DATA-SOURCES.md section 2): every row counts, full stop. Kept
+    for any caller that still passes it; current production code always
+    passes `True` for every role as of `skater_game_level_toi`.
     """
     if not require_toi:
-        return len(rows)
-    return sum(1 for row in rows if (row.get("toi_seconds") or 0) > 0)
+        return len(rows), []
+    played = 0
+    unknown_toi_game_ids: list[int] = []
+    for row in rows:
+        has_toi_field = "toi_seconds" in row
+        toi = row.get("toi_seconds")
+        if toi is not None and toi > 0:
+            played += 1
+        elif allow_unknown_toi_as_played and has_toi_field and toi is None:
+            # Explicitly null (not merely absent/malformed) -- the
+            # "appearance with unknown TOI" exception, see this
+            # function's docstring. Skaters only.
+            played += 1
+            unknown_toi_game_ids.append(row.get("game_id"))
+    return played, unknown_toi_game_ids
 
 
 def check_player_games_reconciliation(
@@ -226,11 +316,18 @@ def check_player_games_reconciliation(
     skater_peers_by_id: dict[int, dict[str, Any]],
     goalie_peers_by_id: dict[int, dict[str, Any]],
     skater_requires_toi: bool = True,
-) -> None:
+) -> list[FlaggedAppearance]:
     """Raise CompletenessError listing every player whose own-team games
     played (from our per-game files) doesn't reconcile with the league
-    peer table's season `games_played` for him, excluding the one
-    documented exception (a multi-team season -- see module docstring).
+    peer table's season `games_played` for him, excluding the two
+    documented exceptions: a multi-team season, and a PWHL skater's
+    "appearance with unknown TOI" (both -- see module docstring item 2).
+
+    Returns the list of every (player, game) counted via the latter
+    exception -- empty in the common case -- so a caller can surface it
+    to logs/the player document/the refresh status file rather than it
+    passing by silently. This is a REPORTING return value only; it never
+    changes whether this function raises.
 
     A player missing from the peer table entirely is a different,
     already-fail-closed problem (`compute_and_write_player_metrics`
@@ -240,13 +337,18 @@ def check_player_games_reconciliation(
     compete to explain the same root cause.
 
     `skater_requires_toi` (Phase B, default True): False for a league
-    whose skater rows have no per-game TOI at all (PWHL -- see
-    config/leagues.json's `capabilities.skater_game_level_toi`). Goalies
-    ALWAYS require `toi_seconds > 0` regardless of league -- a dressed
+    whose skater rows have no per-game TOI at all (no current league --
+    PWHL's `skater_game_level_toi` has been True since Phase C). Goalies
+    ALWAYS use `require_toi=True` regardless of league -- a dressed
     backup goalie who never left the bench is a real, confirmed pattern
-    in BOTH leagues' feeds (see sources/nhl.py and sources/pwhl.py).
+    in BOTH leagues' feeds (see sources/nhl.py and sources/pwhl.py) --
+    but see `_own_games_played`'s docstring for why this can never
+    actually admit a goalie into the "unknown TOI" exception: a goalie
+    row with falsy TOI is filtered out before it reaches disk, so
+    `toi_seconds is None` is unreachable for that role.
     """
     mismatches: list[str] = []
+    flagged: list[FlaggedAppearance] = []
 
     for role, rows_by_player, peers_by_id, require_toi in (
         ("skater", skater_rows_by_player, skater_peers_by_id, skater_requires_toi),
@@ -256,7 +358,9 @@ def check_player_games_reconciliation(
             peer = peers_by_id.get(player_id)
             if peer is None:
                 continue
-            own_games = _own_games_played(rows, require_toi=require_toi)
+            own_games, unknown_toi_game_ids = _own_games_played(
+                rows, require_toi=require_toi, allow_unknown_toi_as_played=(role == "skater")
+            )
             season_games = peer["games_played"]
             multi_team_season = "," in peer["team"]
 
@@ -268,34 +372,39 @@ def check_player_games_reconciliation(
                 if own_games > season_games:
                     mismatches.append(
                         f"{role} {peer['name']} (id={player_id}, multi-team season, "
-                        f"team={peer['team']!r}): {own_games} own-team game(s) with "
-                        f"toi_seconds>0 exceeds his league-wide season total of "
-                        f"{season_games} -- impossible even accounting for a trade."
+                        f"team={peer['team']!r}): {own_games} own-team game(s) played "
+                        f"exceeds his league-wide season total of {season_games} -- "
+                        "impossible even accounting for a trade."
                     )
                 continue
 
             if own_games != season_games:
                 mismatches.append(
                     f"{role} {peer['name']} (id={player_id}, team={peer['team']!r}): "
-                    f"{own_games} own-team game(s) with toi_seconds>0 vs. "
-                    f"{season_games} in the league peer table -- no multi-team "
-                    "exception applies."
+                    f"{own_games} own-team game(s) played vs. {season_games} in the "
+                    "league peer table -- no multi-team exception applies."
+                )
+                continue
+
+            for game_id in unknown_toi_game_ids:
+                flagged.append(
+                    FlaggedAppearance(role=role, player_id=player_id, name=peer["name"], game_id=game_id)
                 )
 
-    if not mismatches:
-        return
+    if mismatches:
+        message = (
+            "player games-played reconciliation failed for "
+            f"{len(mismatches)} player(s):\n  - "
+            + "\n  - ".join(mismatches)
+            + "\nThis is a fail-closed invariant, not a transient warning -- see "
+            "pipeline/wingdex_pipeline/completeness.py. A real cause is usually "
+            "either a missing ingested game (see check_schedule_completeness) or "
+            "a peer table that needs refreshing; do not hand-edit data/ to make "
+            "this pass."
+        )
+        raise CompletenessError(message)
 
-    message = (
-        "player games-played reconciliation failed for "
-        f"{len(mismatches)} player(s):\n  - "
-        + "\n  - ".join(mismatches)
-        + "\nThis is a fail-closed invariant, not a transient warning -- see "
-        "pipeline/wingdex_pipeline/completeness.py. A real cause is usually "
-        "either a missing ingested game (see check_schedule_completeness) or "
-        "a peer table that needs refreshing; do not hand-edit data/ to make "
-        "this pass."
-    )
-    raise CompletenessError(message)
+    return flagged
 
 
 # Phase C (PWHL gameshifts) -- see module docstring items 3/4 for the

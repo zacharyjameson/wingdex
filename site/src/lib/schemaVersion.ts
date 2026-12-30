@@ -255,4 +255,18 @@
 // never needed this site-side staleness check) -- kept in step with the
 // pipeline's own counter purely for documentation, per the established
 // convention every prior bump followed.
-export const SUPPORTED_SCHEMA_VERSION = 23;
+//
+// Bumped to 24 (Adolfsson reconciliation-crash fix, 2026-12-30): mirrors
+// pipeline/wingdex_pipeline/schema_version.py's 23 -> 24 bump --
+// player_metrics.schema.json's `game_entry` $def (types/player.ts's
+// GameEntry, used by both `last10_games` and `season_games`) gains a
+// required `toi_unavailable_reason` field (string | null). Non-null
+// only for the real, confirmed PWHL case where a skater is credited by
+// the league's own peer table with an appearance for which our own
+// shift data has no usable per-game TOI row -- that game still counts
+// toward games played (toi_seconds stays null, never a fabricated 0),
+// it just can't be measured. No new UI added for this field this round
+// -- the existing null-TOI rendering in Last10GamesTable.astro ("—")
+// already conveys "unknown" without needing new markup; this bump
+// exists so the site's schema validation doesn't reject the new field.
+export const SUPPORTED_SCHEMA_VERSION = 24;

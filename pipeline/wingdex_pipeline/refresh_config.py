@@ -95,12 +95,32 @@ def as_shell_assignments(config: dict[str, Any]) -> str:
         f"REFRESH_MIN_HOURS={_shell_quote(config['min_hours_between_refreshes'])}",
         f"REFRESH_LOG_RETENTION_DAYS={_shell_quote(config['log_retention_days'])}",
         f"REFRESH_LEAGUES={_shell_quote(' '.join(sorted(config['leagues'])))}",
+        # scripts/install-launchd.sh's own consumer, NOT refresh.sh itself
+        # (which has no notion of "which slot triggered me" -- see
+        # config/refresh.schema.json's own description on scheduled_times
+        # and docs/OPERATIONS.md "Game-gated refresh"/"Scheduling").
+        # Defaults to the single 04:30 slot when the key is absent from an
+        # older config that predates this field.
+        f"REFRESH_SCHEDULED_TIMES={_shell_quote(' '.join(config.get('scheduled_times', ['04:30'])))}",
+        # Gate-semantics task (2026-12-30): shared across both leagues
+        # (not a per-league block like shift_retry, since peer-table
+        # staleness is the same concept for either league) -- see
+        # config/refresh.schema.json's own description. Empty string
+        # when absent from an older config that predates this field;
+        # refresh.sh only passes the --max-days-since-full-refresh flag
+        # when this is non-empty.
+        f"REFRESH_MAX_DAYS_SINCE_FULL_REFRESH={_shell_quote(config.get('max_days_since_full_refresh', ''))}",
     ]
     for league_name, league_cfg in config["leagues"].items():
         prefix = f"REFRESH_{league_name.upper()}"
         lines.append(f"{prefix}_TEAM={_shell_quote(league_cfg['team'])}")
         lines.append(f"{prefix}_NORMAL_MAX_CALLS={_shell_quote(league_cfg['normal_max_calls'])}")
         lines.append(f"{prefix}_CATCHUP_MAX_CALLS={_shell_quote(league_cfg['catchup_max_calls'])}")
+        shift_retry = league_cfg.get("shift_retry")
+        max_games = shift_retry["max_games_per_run"] if shift_retry else ""
+        max_age_days = shift_retry["max_age_days"] if shift_retry else ""
+        lines.append(f"{prefix}_SHIFT_RETRY_MAX_GAMES={_shell_quote(max_games)}")
+        lines.append(f"{prefix}_SHIFT_RETRY_MAX_AGE_DAYS={_shell_quote(max_age_days)}")
     return "\n".join(lines) + "\n"
 
 

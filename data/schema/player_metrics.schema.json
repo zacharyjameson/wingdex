@@ -1340,6 +1340,7 @@
         "plus_minus",
         "pim",
         "toi_seconds",
+        "toi_unavailable_reason",
         "shots_against",
         "saves",
         "goals_against",
@@ -1425,6 +1426,13 @@
             "null"
           ],
           "minimum": 0
+        },
+        "toi_unavailable_reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Non-null only for the 'appearance with unknown TOI' exception (completeness.py's module docstring item 2, 2026-12-30): this player is counted as having played this game (to match the league's own games-played total) but toi_seconds above is null because our own shift data has no usable row for them this game -- never implies they didn't play. Null for every other row, including a game where toi_seconds is simply a real, known 0."
         },
         "shots_against": {
           "type": [

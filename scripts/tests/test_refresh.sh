@@ -174,18 +174,121 @@ test_caps_read_from_config_and_passed_through() {
     run_refresh "${repo}" --no-build
   assert_eq "caps: normal run exit code" "0" "${RUN_EXIT}"
   assert_contains "caps: nhl normal cap passed through" \
-    "$(cat "${repo}/.capture/nhl.invoked" 2>/dev/null)" "max_calls=60"
+    "$(cat "${repo}/.capture/nhl.invoked" 2>/dev/null)" "max_calls=70"
   assert_contains "caps: pwhl normal cap passed through" \
-    "$(cat "${repo}/.capture/pwhl.invoked" 2>/dev/null)" "max_calls=20"
+    "$(cat "${repo}/.capture/pwhl.invoked" 2>/dev/null)" "max_calls=22"
 
   rm -rf "${repo}/.capture"
   WINGDEX_TEST_NHL_BEHAVIOR=ok WINGDEX_TEST_PWHL_BEHAVIOR=ok \
     run_refresh "${repo}" --no-build --catch-up --force
   assert_eq "caps: catch-up run exit code" "0" "${RUN_EXIT}"
   assert_contains "caps: nhl catch-up cap passed through" \
-    "$(cat "${repo}/.capture/nhl.invoked" 2>/dev/null)" "max_calls=150"
+    "$(cat "${repo}/.capture/nhl.invoked" 2>/dev/null)" "max_calls=165"
   assert_contains "caps: pwhl catch-up cap passed through" \
-    "$(cat "${repo}/.capture/pwhl.invoked" 2>/dev/null)" "max_calls=40"
+    "$(cat "${repo}/.capture/pwhl.invoked" 2>/dev/null)" "max_calls=42"
+  cleanup_repo "${repo}"
+}
+
+test_shift_retry_flags_passed_for_nhl_only() {
+  # config/refresh.json's leagues.nhl.shift_retry (game-gated-refresh
+  # task, 2026-12-30) -- refresh.sh must splice --shift-retry-max-games/
+  # --shift-retry-max-age-days into the NHL invocation (from the real
+  # committed config this fake repo copies) and NEVER into PWHL's,
+  # which has no such block.
+  local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
+  WINGDEX_TEST_NHL_BEHAVIOR=ok WINGDEX_TEST_PWHL_BEHAVIOR=ok \
+    run_refresh "${repo}" --no-build
+  assert_eq "shift_retry_flags: exit code" "0" "${RUN_EXIT}"
+  assert_contains "shift_retry_flags: nhl gets max-games" \
+    "$(cat "${repo}/.capture/nhl.invoked" 2>/dev/null)" "shift_retry_max_games=5"
+  assert_contains "shift_retry_flags: nhl gets max-age-days" \
+    "$(cat "${repo}/.capture/nhl.invoked" 2>/dev/null)" "shift_retry_max_age_days=45"
+  assert_contains "shift_retry_flags: pwhl gets neither" \
+    "$(cat "${repo}/.capture/pwhl.invoked" 2>/dev/null)" "shift_retry_max_games="
+  assert_not_contains "shift_retry_flags: pwhl max-games is empty" \
+    "$(cat "${repo}/.capture/pwhl.invoked" 2>/dev/null)" "shift_retry_max_games=5"
+  cleanup_repo "${repo}"
+}
+
+test_max_days_since_full_refresh_passed_to_both_leagues() {
+  # Gate-semantics task (2026-12-30), config/refresh.json's top-level
+  # max_days_since_full_refresh -- UNLIKE shift_retry (NHL-only), this
+  # must be spliced into BOTH leagues' invocations from the real
+  # committed config this fake repo copies.
+  local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
+  WINGDEX_TEST_NHL_BEHAVIOR=ok WINGDEX_TEST_PWHL_BEHAVIOR=ok \
+    run_refresh "${repo}" --no-build
+  assert_eq "max_days_since_full_refresh: exit code" "0" "${RUN_EXIT}"
+  assert_contains "max_days_since_full_refresh: nhl gets the flag" \
+    "$(cat "${repo}/.capture/nhl.invoked" 2>/dev/null)" "max_days_since_full_refresh=2"
+  assert_contains "max_days_since_full_refresh: pwhl gets the flag" \
+    "$(cat "${repo}/.capture/pwhl.invoked" 2>/dev/null)" "max_days_since_full_refresh=2"
+  cleanup_repo "${repo}"
+}
+
+test_persisted_reconciliation_mismatch_marks_league_partial() {
+  # Team-record-reconciliation task (2026-12-30): the pipeline itself
+  # still exits 0 (every document it wrote is individually valid) but
+  # reports reconciliation="persisted_mismatch" in its json-summary --
+  # refresh.sh must surface that league's own outcome as "partial", not
+  # silently fold it into "ok".
+  local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
+  WINGDEX_TEST_NHL_BEHAVIOR=ok WINGDEX_TEST_NHL_RECONCILIATION=persisted_mismatch \
+    WINGDEX_TEST_PWHL_BEHAVIOR=ok \
+    run_refresh "${repo}" --no-build
+  assert_eq "reconciliation_partial: overall exit code is non-zero" "1" "${RUN_EXIT}"
+  assert_contains "reconciliation_partial: nhl outcome in log" "${RUN_OUT}" "partial: team-record completeness mismatch persisted"
+  local status; status="$(cat "${repo}/data/last-refresh.json" 2>/dev/null)"
+  assert_contains "reconciliation_partial: nhl league outcome is partial" "${status}" '"outcome": "partial"'
+  assert_contains "reconciliation_partial: nhl reconciliation field recorded" "${status}" '"reconciliation": "persisted_mismatch"'
+  cleanup_repo "${repo}"
+}
+
+test_retried_ok_reconciliation_is_still_an_ok_outcome() {
+  local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
+  WINGDEX_TEST_NHL_BEHAVIOR=ok WINGDEX_TEST_NHL_RECONCILIATION=retried_ok \
+    WINGDEX_TEST_PWHL_BEHAVIOR=ok \
+    run_refresh "${repo}" --no-build
+  assert_eq "reconciliation_retried_ok: overall exit code" "0" "${RUN_EXIT}"
+  local status; status="$(cat "${repo}/data/last-refresh.json" 2>/dev/null)"
+  assert_contains "reconciliation_retried_ok: reconciliation field recorded" "${status}" '"reconciliation": "retried_ok"'
+  cleanup_repo "${repo}"
+}
+
+test_gate_field_recorded_in_status_file() {
+  local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
+  WINGDEX_TEST_NHL_BEHAVIOR=ok WINGDEX_TEST_NHL_GATE=light \
+    WINGDEX_TEST_PWHL_BEHAVIOR=ok WINGDEX_TEST_PWHL_GATE=light \
+    run_refresh "${repo}" --no-build
+  assert_eq "gate_field: exit code" "0" "${RUN_EXIT}"
+  local status; status="$(cat "${repo}/data/last-refresh.json" 2>/dev/null)"
+  assert_contains "gate_field: nhl light gate recorded" "${status}" '"gate": "light"'
+  cleanup_repo "${repo}"
+}
+
+test_placeholder_contact_warns_on_a_real_run_not_on_dry_run() {
+  # User-Agent-contact task (2026-12-30): config/contact.json's
+  # user_agent_contact_url is still the placeholder as of this task --
+  # this exercises the REAL contact_config.py --check call (not
+  # stubbed). io_paths.py's CONTACT_CONFIG_PATH is derived from its
+  # own __file__ location, which resolves through this fake repo's
+  # pipeline/ symlink back to the REAL repo root -- so this always
+  # checks the real committed config/contact.json, by construction,
+  # regardless of what (if anything) lives under this fake repo's own
+  # config/ directory.
+  local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
+
+  run_refresh "${repo}" --dry-run
+  assert_eq "placeholder_contact_dry_run: exit code" "0" "${RUN_EXIT}"
+  assert_not_contains "placeholder_contact_dry_run: no warning on --dry-run" \
+    "${RUN_OUT}" "still the placeholder"
+
+  WINGDEX_TEST_NHL_BEHAVIOR=ok WINGDEX_TEST_PWHL_BEHAVIOR=ok \
+    run_refresh "${repo}" --no-build
+  assert_eq "placeholder_contact_real_run: exit code" "0" "${RUN_EXIT}"
+  assert_contains "placeholder_contact_real_run: warns loudly" "${RUN_OUT}" "still the placeholder"
+  assert_contains "placeholder_contact_real_run: still succeeds (advisory only)" \
+    "${RUN_OUT}" "Run finished with outcome: ok"
   cleanup_repo "${repo}"
 }
 
@@ -210,7 +313,7 @@ test_min_interval_skip_and_force_override() {
 
 test_one_league_failing_does_not_block_the_other() {
   local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
-  WINGDEX_TEST_NHL_BEHAVIOR=fail WINGDEX_TEST_PWHL_BEHAVIOR=ok \
+  WINGDEX_TEST_NHL_BEHAVIOR=fail WINGDEX_TEST_NHL_CALLS_USED=17 WINGDEX_TEST_PWHL_BEHAVIOR=ok \
     run_refresh "${repo}" --no-build
   assert_eq "partial: overall exit code is non-zero" "1" "${RUN_EXIT}"
   assert_file_exists "partial: pwhl still ran despite nhl failing" "${repo}/.capture/pwhl.invoked"
@@ -218,6 +321,12 @@ test_one_league_failing_does_not_block_the_other() {
   assert_contains "partial: status file outcome is partial" "${status}" '"outcome": "partial"'
   assert_contains "partial: nhl outcome recorded as failed" "${status}" '"outcome": "failed"'
   assert_file_exists "partial: LAST-FAILURE.txt written" "${repo}/logs/LAST-FAILURE.txt"
+  # Crash-accounting task (2026-12-30): the failed league's calls_used
+  # must still be reported from the durable call-count file, never
+  # blank/null, even though --json-summary itself was never written
+  # for this league (the stub's "fail" path mirrors a real crash: no
+  # json_summary, but the durable file still holds 17).
+  assert_contains "partial: nhl calls_used recorded from durable file despite crash" "${status}" '"calls_used": 17'
   cleanup_repo "${repo}"
 }
 
@@ -328,7 +437,11 @@ with open(sys.argv[1]) as f:
 required_top = {"start", "end", "outcome", "dry_run", "catch_up", "leagues", "build", "swap"}
 assert required_top <= doc.keys(), doc.keys()
 assert set(doc["leagues"].keys()) == {"nhl", "pwhl"}
-required_league = {"ran", "outcome", "calls_used", "max_calls", "games_ingested", "games_unavailable", "fail_step"}
+required_league = {
+    "ran", "outcome", "calls_used", "max_calls", "games_ingested", "games_unavailable",
+    "fail_step", "gate", "reconciliation", "shifts_deferred", "shifts_given_up",
+    "appearance_unknown_toi_count",
+}
 for lg in ("nhl", "pwhl"):
     assert set(doc["leagues"][lg].keys()) == required_league, (lg, doc["leagues"][lg].keys())
 assert doc["leagues"]["nhl"]["calls_used"] == 10
@@ -400,6 +513,12 @@ for t in \
   test_stale_lock_is_removed \
   test_dry_run_makes_zero_live_calls \
   test_caps_read_from_config_and_passed_through \
+  test_shift_retry_flags_passed_for_nhl_only \
+  test_max_days_since_full_refresh_passed_to_both_leagues \
+  test_persisted_reconciliation_mismatch_marks_league_partial \
+  test_retried_ok_reconciliation_is_still_an_ok_outcome \
+  test_gate_field_recorded_in_status_file \
+  test_placeholder_contact_warns_on_a_real_run_not_on_dry_run \
   test_min_interval_skip_and_force_override \
   test_one_league_failing_does_not_block_the_other \
   test_both_leagues_failing_is_outcome_failed \

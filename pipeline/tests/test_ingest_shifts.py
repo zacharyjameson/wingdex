@@ -1,22 +1,25 @@
 """Integration tests for ingest.py's NHL shift-ingestion orchestration
-(`ingest_team_shifts`): API-first with an HTML-report fallback,
-fail-closed reconciliation, idempotency. Entirely synthetic, self-
-consistent fixtures via a hand-built stub source -- no real network,
-and no need to force two unrelated real games to reconcile against
-each other (the real-data parsing itself is already covered against
-real fixtures in test_nhl_parsing.py).
+(`ingest_team_shifts`): the shift-chart API only (NHL-shift-retry task,
+2026-12-30 -- the legacy HTML-report fallback this module once had is
+confirmed dead and REMOVED from this retry path entirely, see
+ingest.py's own docstring), fail-closed reconciliation, idempotency.
+Entirely synthetic, self-consistent fixtures via a hand-built stub
+source -- no real network, and no need to force two unrelated real
+games to reconcile against each other (the real-data parsing itself is
+already covered against real fixtures in test_nhl_parsing.py).
 """
 
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import requests
 
-from wingdex_pipeline.ingest import ingest_team_shifts
+from wingdex_pipeline.ingest import games_awaiting_shift_data, ingest_team_shifts
 from wingdex_pipeline.io_paths import game_file_path, shifts_file_path
-from wingdex_pipeline.sources.nhl import FetchedHtmlShiftReport, FetchedShiftChart
+from wingdex_pipeline.sources.nhl import FetchedShiftChart
 
 GAME_ID = 9001
 TEAM = "DET"
@@ -71,32 +74,22 @@ def _chart_row(*, player_id: int, team: str, start: str, end: str, period: int =
 
 
 class _StubSource:
-    def __init__(self, *, chart_rows: list[dict], html_reports: dict[tuple[int, str], str] | None = None):
+    """Deliberately has NO `get_html_shift_report` method at all (unlike
+    before this task) -- if `ingest_team_shifts` ever tried to call it,
+    this would raise a loud `AttributeError` rather than silently doing
+    the old fallback, which is exactly the confirmation this task's
+    removal needs: not just "the tests don't exercise the HTML path
+    anymore" but "the code genuinely cannot reach it."
+    """
+
+    def __init__(self, *, chart_rows: list[dict]):
         self._chart_rows = chart_rows
-        self._html_reports = html_reports or {}
 
     def get_team_schedule_season(self, team: str) -> dict:
         return _schedule()
 
     def get_shift_chart(self, game_id: int) -> FetchedShiftChart:
         return FetchedShiftChart(rows=self._chart_rows, raw_bytes=b"{}", source_endpoint="chart-url")
-
-    def get_html_shift_report(self, game_id: int, *, season: str, side: str) -> FetchedHtmlShiftReport:
-        html = self._html_reports[(game_id, side)]
-        return FetchedHtmlShiftReport(html=html, raw_bytes=html.encode(), source_endpoint=f"html-{side}-url")
-
-
-def _html_player_block(jersey: int, last: str, first: str, *, shifts: list[tuple[int, str, str, str]]) -> str:
-    header = (
-        "<td>Shift #</td><td>Per</td><td>Start of Shift</td>"
-        "<td>End of Shift</td><td>Duration</td><td>Event</td>"
-    )
-    rows = "".join(
-        f"<td>{num}</td><td>{period}</td><td>{start} / 0:00</td>"
-        f"<td>{end} / 0:00</td><td>{dur}</td><td>&nbsp;</td>"
-        for num, (period, start, end, dur) in enumerate(shifts, start=1)
-    )
-    return f"<td>{jersey} {last}, {first}</td>{header}{rows}"
 
 
 class TestIngestTeamShiftsViaApi:
@@ -114,7 +107,6 @@ class TestIngestTeamShiftsViaApi:
         result = ingest_team_shifts(source, team=TEAM)
         assert result.written_game_ids == [GAME_ID]
         assert result.shiftchart_source_game_ids == [GAME_ID]
-        assert result.html_report_source_game_ids == []
 
         path = shifts_file_path("nhl", TEAM, GAME_ID)
         with path.open() as f:
@@ -152,78 +144,51 @@ class TestIngestTeamShiftsViaApi:
         assert not shifts_file_path("nhl", TEAM, GAME_ID).exists()
 
 
-class TestIngestTeamShiftsViaHtmlFallback:
-    def test_empty_api_rows_fall_back_to_html_report(self, tmp_data_dir: Path) -> None:
+class TestIngestTeamShiftsNoHtmlFallback:
+    """NHL-shift-retry task (2026-12-30): confirms the removal is real,
+    not just "untested" -- empty API rows now go straight to
+    unavailable, with NO second fetch attempted at all (see
+    `_StubSource`'s own docstring: it has no `get_html_shift_report`
+    method, so any attempt to call it would raise `AttributeError`
+    rather than silently falling back).
+    """
+
+    def test_empty_api_rows_mark_unavailable_with_no_fallback_attempted(self, tmp_data_dir: Path) -> None:
         _write_game_doc(
             tmp_data_dir,
             skaters=[{"player_id": 1, "sweater_number": 8, "toi_seconds": 600}],
             goalies=[],
         )
-        home_html = _html_player_block(8, "CHIAROT", "BEN", shifts=[(1, "0:00", "10:00", "10:00")])
-        visitor_html = _html_player_block(99, "OPPONENT", "PLAYER", shifts=[(1, "0:00", "10:00", "10:00")])
-        source = _StubSource(
-            chart_rows=[],
-            html_reports={
-                (GAME_ID, "home"): home_html,
-                (GAME_ID, "visitor"): visitor_html,
-            },
-        )
-        result = ingest_team_shifts(source, team=TEAM)
-        assert result.written_game_ids == [GAME_ID]
-        assert result.html_report_source_game_ids == [GAME_ID]
-        assert result.shiftchart_source_game_ids == []
-
-        path = shifts_file_path("nhl", TEAM, GAME_ID)
-        with path.open() as f:
-            doc = json.load(f)
-        assert doc["source"] == "html_report"
-        tracked = [s for s in doc["shifts"] if s["is_tracked_team"]]
-        opponent = [s for s in doc["shifts"] if not s["is_tracked_team"]]
-        assert tracked and tracked[0]["player_id"] == 1
-        assert opponent and opponent[0]["player_id"] is None
-
-    def test_malformed_html_marks_unavailable(self, tmp_data_dir: Path) -> None:
-        _write_game_doc(
-            tmp_data_dir,
-            skaters=[{"player_id": 1, "sweater_number": 8, "toi_seconds": 600}],
-            goalies=[],
-        )
-        source = _StubSource(
-            chart_rows=[],
-            html_reports={
-                (GAME_ID, "home"): "<html><body>nothing here</body></html>",
-                (GAME_ID, "visitor"): "<html><body>nothing here either</body></html>",
-            },
-        )
+        source = _StubSource(chart_rows=[])
         result = ingest_team_shifts(source, team=TEAM)
         assert result.written_game_ids == []
         assert result.unavailable_game_ids == [GAME_ID]
+        assert result.shiftchart_source_game_ids == []
+        assert not shifts_file_path("nhl", TEAM, GAME_ID).exists()
+
+    def test_a_later_run_can_still_succeed_once_the_api_catches_up(self, tmp_data_dir: Path) -> None:
+        # The whole point of marking unavailable rather than crashing:
+        # once the shift-chart API actually publishes real rows for
+        # this game (even on a later run against the same source
+        # object), it's written normally -- the "will retry on a later
+        # run" promise in ingest.py's own docstring holds without a
+        # fallback.
+        _write_game_doc(
+            tmp_data_dir,
+            skaters=[{"player_id": 1, "sweater_number": 8, "toi_seconds": 600}],
+            goalies=[],
+        )
+        source = _StubSource(chart_rows=[])
+        first = ingest_team_shifts(source, team=TEAM)
+        assert first.unavailable_game_ids == [GAME_ID]
+
+        source._chart_rows = [_chart_row(player_id=1, team=TEAM, start="0:00", end="10:00")]
+        second = ingest_team_shifts(source, team=TEAM)
+        assert second.written_game_ids == [GAME_ID]
+        assert second.shiftchart_source_game_ids == [GAME_ID]
 
 
 class TestIngestTeamShiftsHttpErrors:
-    def test_404_on_html_report_marks_unavailable_not_crash(self, tmp_data_dir: Path) -> None:
-        # Real finding (live NHL batch, Phase 3 rollout): a specific
-        # game's legacy HTML report can 404 even though the API's own
-        # rows are empty for it. This must mark only that one game
-        # unavailable, never crash the whole ingest run.
-        _write_game_doc(
-            tmp_data_dir,
-            skaters=[{"player_id": 1, "sweater_number": 8, "toi_seconds": 600}],
-            goalies=[],
-        )
-
-        class _404Source(_StubSource):
-            def get_html_shift_report(self, game_id: int, *, season: str, side: str):
-                response = requests.Response()
-                response.status_code = 404
-                raise requests.HTTPError("404 Client Error", response=response)
-
-        source = _404Source(chart_rows=[])
-        result = ingest_team_shifts(source, team=TEAM)
-        assert result.written_game_ids == []
-        assert result.unavailable_game_ids == [GAME_ID]
-        assert not shifts_file_path("nhl", TEAM, GAME_ID).exists()
-
     def test_connection_error_on_shift_chart_marks_unavailable_not_crash(self, tmp_data_dir: Path) -> None:
         _write_game_doc(
             tmp_data_dir,
@@ -250,3 +215,151 @@ class TestIngestTeamShiftsMissingBaseDocument:
         assert result.written_game_ids == []
         assert result.skipped_game_ids == []
         assert result.unavailable_game_ids == []
+
+
+# --- Bounded retry (game-gated-refresh task, 2026-12-30) ---
+#
+# The shift-chart API's real ~3-4 week publication lag means a game
+# "awaiting shift data" is a long-lived, expected state -- these tests
+# cover max_games_per_run (oldest-first draining of a backlog) and
+# max_age_days (permanent give-up), independent of the already-covered
+# API/HTML/reconciliation behavior above.
+
+_MULTI_GAME_IDS = [9001, 9002, 9003]
+_MULTI_GAME_DATES = {9001: "2026-11-01", 9002: "2026-11-10", 9003: "2026-11-20"}
+
+
+def _write_multi_game_docs(ids: list[int]) -> None:
+    for game_id in ids:
+        path = game_file_path("nhl", TEAM, game_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        doc = {
+            "league": "nhl",
+            "season": "20262027",
+            "game_id": game_id,
+            "game_date": _MULTI_GAME_DATES[game_id],
+            "team": TEAM,
+            "opponent": OPPONENT,
+            "home_away": "home",
+            "source_endpoint": "x",
+            "fetched_at": "2026-12-01T00:00:00Z",
+            "raw_response_hash": "0" * 64,
+            "skaters": [{"player_id": 1, "sweater_number": 10, "toi_seconds": 600}],
+            "goalies": [],
+        }
+        with path.open("w", encoding="utf-8") as f:
+            json.dump(doc, f)
+
+
+class _MultiGameStubSource:
+    """Like _StubSource, but serves a multi-game schedule (oldest-first,
+    per _MULTI_GAME_DATES) and a reconciling shift-chart row for every
+    game -- each would succeed if attempted, so these tests isolate the
+    retry-bound logic itself rather than any API/reconciliation path.
+    """
+
+    def __init__(self, game_ids: list[int]):
+        self._game_ids = game_ids
+
+    def get_team_schedule_season(self, team: str) -> dict:
+        return {
+            "currentSeason": "20262027",
+            "games": [
+                {"id": gid, "gameDate": _MULTI_GAME_DATES[gid], "gameState": "OFF", "gameType": 2}
+                for gid in self._game_ids
+            ],
+        }
+
+    def get_shift_chart(self, game_id: int) -> FetchedShiftChart:
+        return FetchedShiftChart(
+            rows=[_chart_row(player_id=1, team=TEAM, start="0:00", end="10:00")],
+            raw_bytes=b"{}",
+            source_endpoint="chart-url",
+        )
+
+
+class TestGamesAwaitingShiftData:
+    """Direct unit coverage of the helper the gate check in cli.py reuses
+    (game-gated-refresh task, 2026-12-30) -- see TestIngestTeamShiftsBoundedRetry
+    below for its effect inside ingest_team_shifts itself."""
+
+    def test_no_awaiting_games_when_everything_already_has_shifts(self, tmp_data_dir: Path) -> None:
+        _write_multi_game_docs(_MULTI_GAME_IDS)
+        for game_id in _MULTI_GAME_IDS:
+            path = shifts_file_path("nhl", TEAM, game_id)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("{}")
+        finished = [{"id": gid, "gameDate": _MULTI_GAME_DATES[gid]} for gid in _MULTI_GAME_IDS]
+        eligible, given_up = games_awaiting_shift_data("nhl", TEAM, finished)
+        assert eligible == []
+        assert given_up == []
+
+    def test_a_game_with_no_base_document_is_neither_eligible_nor_given_up(self, tmp_data_dir: Path) -> None:
+        # No _write_multi_game_docs call -- ingest_team_games hasn't
+        # written any base document for these ids yet.
+        finished = [{"id": gid, "gameDate": _MULTI_GAME_DATES[gid]} for gid in _MULTI_GAME_IDS]
+        eligible, given_up = games_awaiting_shift_data(
+            "nhl", TEAM, finished, max_age_days=1, now=date(2027, 1, 1)
+        )
+        assert eligible == []
+        assert given_up == []
+
+    def test_oldest_first_ordering_and_age_split(self, tmp_data_dir: Path) -> None:
+        _write_multi_game_docs(_MULTI_GAME_IDS)
+        finished = [{"id": gid, "gameDate": _MULTI_GAME_DATES[gid]} for gid in _MULTI_GAME_IDS]
+        eligible, given_up = games_awaiting_shift_data(
+            "nhl", TEAM, finished, max_age_days=35, now=date(2026, 12, 11)
+        )
+        assert [g["id"] for g in eligible] == [9002, 9003]
+        assert given_up == [9001]
+
+
+class TestIngestTeamShiftsBoundedRetry:
+    def test_unbounded_by_default_attempts_every_awaiting_game(self, tmp_data_dir: Path) -> None:
+        _write_multi_game_docs(_MULTI_GAME_IDS)
+        source = _MultiGameStubSource(_MULTI_GAME_IDS)
+        result = ingest_team_shifts(source, team=TEAM)
+        assert result.written_game_ids == _MULTI_GAME_IDS
+        assert result.deferred_game_ids == []
+        assert result.given_up_game_ids == []
+
+    def test_max_games_per_run_attempts_oldest_first_and_defers_the_rest(self, tmp_data_dir: Path) -> None:
+        _write_multi_game_docs(_MULTI_GAME_IDS)
+        source = _MultiGameStubSource(_MULTI_GAME_IDS)
+        result = ingest_team_shifts(source, team=TEAM, max_games_per_run=2)
+        assert result.written_game_ids == [9001, 9002]
+        assert result.deferred_game_ids == [9003]
+        assert result.given_up_game_ids == []
+
+    def test_a_second_run_drains_the_deferred_backlog(self, tmp_data_dir: Path) -> None:
+        _write_multi_game_docs(_MULTI_GAME_IDS)
+        source = _MultiGameStubSource(_MULTI_GAME_IDS)
+        ingest_team_shifts(source, team=TEAM, max_games_per_run=2)
+        result = ingest_team_shifts(source, team=TEAM, max_games_per_run=2)
+        assert result.written_game_ids == [9003]
+        assert result.skipped_game_ids == [9001, 9002]
+        assert result.deferred_game_ids == []
+
+    def test_max_age_days_gives_up_on_a_stale_awaiting_game(self, tmp_data_dir: Path) -> None:
+        _write_multi_game_docs(_MULTI_GAME_IDS)
+        source = _MultiGameStubSource(_MULTI_GAME_IDS)
+        # "now" is 40 days after game 9001 (2026-11-01 + 40d = 2026-12-11),
+        # 31 days after 9002, 21 days after 9003 -- a 35-day max_age_days
+        # should give up on 9001 only.
+        result = ingest_team_shifts(source, team=TEAM, max_age_days=35, now=date(2026, 12, 11))
+        assert result.given_up_game_ids == [9001]
+        assert result.written_game_ids == [9002, 9003]
+        assert result.deferred_game_ids == []
+
+    def test_given_up_games_are_excluded_before_the_per_run_cap_is_applied(self, tmp_data_dir: Path) -> None:
+        _write_multi_game_docs(_MULTI_GAME_IDS)
+        source = _MultiGameStubSource(_MULTI_GAME_IDS)
+        result = ingest_team_shifts(
+            source, team=TEAM, max_games_per_run=1, max_age_days=35, now=date(2026, 12, 11)
+        )
+        assert result.given_up_game_ids == [9001]
+        # 9001 is given up, not merely skipped past by the cap -- the one
+        # call this run's cap allows goes to the next-oldest eligible
+        # game (9002), not wasted retrying a game that's already given up.
+        assert result.written_game_ids == [9002]
+        assert result.deferred_game_ids == [9003]

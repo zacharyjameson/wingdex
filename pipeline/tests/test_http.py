@@ -89,6 +89,82 @@ class TestCallCount:
         assert session.call_count == 2
 
 
+class TestDurableCallCount:
+    """Crash-accounting task (2026-12-30): `call_count_path`, if given,
+    must reflect the real spent-call count on disk at every point,
+    including partway through a run that later crashes -- this is what
+    lets scripts/refresh.sh report an accurate "calls used" even when
+    the pipeline process itself exits non-zero mid-run (e.g. a real
+    CompletenessError), instead of the status file showing nothing at
+    all for that league.
+    """
+
+    def test_no_file_written_when_call_count_path_not_given(self, tmp_path) -> None:
+        session = _no_wait_session()
+        assert session._call_count_path is None
+        # No path given at all -- nothing to assert on disk, just that
+        # constructing/using the session doesn't require one.
+        assert tmp_path.exists()
+
+    def test_file_created_at_construction_with_zero(self, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+        path = tmp_path / "nested" / "call_count.txt"
+        _no_wait_session(call_count_path=path)
+        assert path.read_text(encoding="utf-8") == "0"
+
+    def test_file_updated_after_every_successful_call(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path = tmp_path / "call_count.txt"
+        session = _no_wait_session(call_count_path=path)
+        monkeypatch.setattr(session._session, "get", lambda *a, **k: FakeResponse(json_data={"ok": True}))
+
+        session.get_json("https://example.test/a")
+        assert path.read_text(encoding="utf-8") == "1"
+        session.get_json("https://example.test/b")
+        assert path.read_text(encoding="utf-8") == "2"
+
+    def test_file_reflects_calls_spent_before_a_later_crash(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The whole point: a caller that crashes (e.g. CompletenessError
+        # raised downstream in the pipeline, after some live calls
+        # already succeeded) still leaves an accurate on-disk count --
+        # the file was already written by the calls that happened
+        # before the crash, independent of whatever raises afterward.
+        path = tmp_path / "call_count.txt"
+        session = _no_wait_session(call_count_path=path)
+        monkeypatch.setattr(session._session, "get", lambda *a, **k: FakeResponse(json_data={"ok": True}))
+
+        session.get_json("https://example.test/a")
+        session.get_json("https://example.test/b")
+        session.get_json("https://example.test/c")
+
+        with pytest.raises(RuntimeError):
+            raise RuntimeError("simulated downstream crash, e.g. CompletenessError")
+
+        assert path.read_text(encoding="utf-8") == "3"
+
+    def test_file_includes_retried_attempts_same_as_call_count(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path
+    ) -> None:
+        path = tmp_path / "call_count.txt"
+        session = _no_wait_session(max_retries=2, call_count_path=path)
+        monkeypatch.setattr("time.sleep", lambda *_: None)
+        responses = [FakeResponse(status_code=503), FakeResponse(json_data={"ok": True})]
+        monkeypatch.setattr(session._session, "get", lambda *a, **k: responses.pop(0))
+
+        session.get_json("https://example.test/a")
+        assert path.read_text(encoding="utf-8") == str(session.call_count) == "2"
+
+    def test_unwritable_path_does_not_crash_a_real_call(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # A full disk / permissions problem writing this nice-to-have
+        # accounting file must never take down a real pipeline run.
+        session = _no_wait_session(call_count_path="/nonexistent-dir-for-test/count.txt")
+        monkeypatch.setattr(session._session, "get", lambda *a, **k: FakeResponse(json_data={"ok": True}))
+        assert session.get_json("https://example.test/a") == {"ok": True}
+        assert session.call_count == 1
+
+
 class TestCircuitBreaker:
     def test_opens_after_consecutive_failures_and_blocks_further_calls(
         self, monkeypatch: pytest.MonkeyPatch
@@ -245,3 +321,50 @@ class TestPoliteMinimumInterval:
         # Second call should have waited ~5s (the configured minimum
         # interval) since the clock didn't advance between calls on its own.
         assert sleeps == [5.0]
+
+
+class TestUserAgentContact:
+    """User-Agent-contact task (2026-12-30): USER_AGENT's contact URL
+    now comes from config/contact.json (contact_config.py), not a
+    hardcoded literal in this module -- and every RateLimitedSession
+    construction warns loudly to stderr while that config still holds
+    the placeholder value (the real committed config/contact.json
+    still does, as of this task -- see test_contact_config.py's own
+    TestLoadRealConfig for the matching assertion on that file
+    directly).
+    """
+
+    def test_user_agent_embeds_the_configured_contact_url(self) -> None:
+        from wingdex_pipeline.http import USER_AGENT
+
+        assert "wingdex-fan-analytics/0.1" in USER_AGENT
+        assert "example.invalid/wingdex-contact" in USER_AGENT
+
+    def test_constructing_a_session_warns_while_the_contact_is_a_placeholder(
+        self, capsys: pytest.CaptureFixture
+    ) -> None:
+        RateLimitedSession()
+        err = capsys.readouterr().err
+        assert "still the placeholder" in err
+        assert "config/contact.json" in err
+
+    def test_warning_does_not_fire_once_a_real_contact_is_configured(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+    ) -> None:
+        monkeypatch.setattr("wingdex_pipeline.http.is_placeholder_contact", lambda: False)
+        RateLimitedSession()
+        err = capsys.readouterr().err
+        assert "still the placeholder" not in err
+
+    def test_an_unreadable_contact_config_is_treated_as_a_placeholder_not_a_crash(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+    ) -> None:
+        from wingdex_pipeline.contact_config import ContactConfigError
+
+        def _raise() -> bool:
+            raise ContactConfigError("simulated: config/contact.json unreadable")
+
+        monkeypatch.setattr("wingdex_pipeline.http.is_placeholder_contact", _raise)
+        RateLimitedSession()  # must not raise
+        err = capsys.readouterr().err
+        assert "still the placeholder" in err

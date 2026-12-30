@@ -444,6 +444,22 @@ def _bridge_22_to_23(doc: dict[str, Any]) -> dict[str, Any]:
     return migrate_any_role_baseline_v22_to_v23(doc)
 
 
+def migrate_any_role_baseline_v23_to_v24(doc: dict[str, Any]) -> dict[str, Any]:
+    """schema_version 23 -> 24 (Adolfsson reconciliation-crash fix,
+    2026-12-30): `player_metrics.schema.json`'s `game_entry` $def gained
+    a required `toi_unavailable_reason` field -- see schema_version.py's
+    own note on this bump. Doesn't touch `career_baseline.schema.json`
+    -- a career baseline has no `game_entry` rows at all. Pure
+    bookkeeping, identical for both roles, same situation every earlier
+    pure-bookkeeping bump was in.
+    """
+    return {**doc, "schema_version": 24}
+
+
+def _bridge_23_to_24(doc: dict[str, Any]) -> dict[str, Any]:
+    return migrate_any_role_baseline_v23_to_v24(doc)
+
+
 # One entry per known, bridgeable (version N) -> (version N+1) step, each
 # independently tested -- see module docstring. Ordered oldest-first for
 # readability; `migrate_career_baseline_file` looks these up by key, not
@@ -468,6 +484,7 @@ BRIDGES: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     20: _bridge_20_to_21,
     21: _bridge_21_to_22,
     22: _bridge_22_to_23,
+    23: _bridge_23_to_24,
 }
 
 

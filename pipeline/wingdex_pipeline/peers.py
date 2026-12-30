@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +46,56 @@ from wingdex_pipeline.sources.pwhl import (
 
 def now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def league_peer_table_is_stale(
+    league: str, season: str, *, max_days: int | None, now: datetime | None = None
+) -> bool:
+    """Gate-staleness task (2026-12-30): has it been too long since the
+    league-wide peer table (this file's own `refresh_league_peers`/
+    `refresh_pwhl_league_peers`) was last actually refreshed?
+
+    Both leagues' nightly gate (cli.py's `run`/`run_pwhl`) decides
+    light-vs-full pass purely from the TRACKED TEAM's own schedule (a
+    newly-finished Detroit/Clutch game, or an NHL game still awaiting
+    shift data) -- see that module's own docstring. That's correct for
+    "is there new Detroit/Clutch data to compute," but the league-wide
+    peer table (used for EVERY player's percentile rank against his
+    position pool, not just Detroit's own players) is only ever
+    refreshed during a FULL pass. If Detroit/Clutch goes several real
+    days without playing (a bye week, an All-Star break) while the rest
+    of the league keeps playing, a light-pass-only stretch would leave
+    every position-pool percentile silently stale relative to the rest
+    of the league, even though Detroit's own numbers are current. This
+    function is the check that forces a full pass anyway once too much
+    real time has passed, regardless of whether Detroit itself played.
+
+    Deliberately reuses the peer file's own `generated_at` timestamp as
+    "when was the league-wide table last actually refreshed" rather
+    than inventing a new marker file -- `refresh_league_peers`/
+    `refresh_pwhl_league_peers` are the ONLY code that ever writes it,
+    and a light pass skips them entirely, so this timestamp is already
+    an exact, durable record of the thing this function needs to know.
+
+    `max_days=None` disables this entirely (always returns `False`,
+    i.e. "not stale") -- the default for any caller that doesn't pass
+    it, preserving the original gate-only-on-new-games behavior. A
+    missing peer file (never successfully run a full pass at all, e.g.
+    a brand-new season or a fresh checkout) is treated as maximally
+    stale (`True`) -- there's nothing to be fresh relative to yet.
+    """
+    if max_days is None:
+        return False
+    path = skater_peers_path(league, season)
+    if not path.exists():
+        return True
+    with path.open("r", encoding="utf-8") as f:
+        doc = json.load(f)
+    generated_at = datetime.fromisoformat(doc["generated_at"])
+    if generated_at.tzinfo is None:
+        generated_at = generated_at.replace(tzinfo=UTC)
+    reference = now if now is not None else datetime.now(UTC)
+    return (reference - generated_at) >= timedelta(days=max_days)
 
 
 def merge_skater_peers(

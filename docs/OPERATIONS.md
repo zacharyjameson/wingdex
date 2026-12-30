@@ -78,14 +78,20 @@ a deep history, only "the one before this one."
    (see `pipeline/wingdex_pipeline/refresh_config.py`) -- an invalid
    config fails closed (exit 5) before anything else happens.
 4. Checks the minimum-hours-between-refreshes gate (bypassed by `--force`).
+   Prints a loud warning (never blocks) if `config/contact.json`'s
+   User-Agent contact URL is still the placeholder -- see "User-Agent
+   contact" below.
 5. For each requested league (both, by default): runs `wingdex-pipeline run
    --league <league> --source live --team <team> --max-calls <cap>`, which
    covers ingestion, the offline recompute (per-player metrics, team
    summary), completeness invariants, and schema validation -- all in one
    step, since that's what `run` already does end to end (see
-   `pipeline/wingdex_pipeline/cli.py`). A failure in one league is recorded
-   and the other league still runs; the overall run is only marked
-   partial/failed at the end, never aborted early over one league.
+   `pipeline/wingdex_pipeline/cli.py`). Each league run itself first checks
+   a cheap gate (any newly-finished game, or an NHL game still awaiting
+   shift data) and runs either a light pass (team-record/standings only) or
+   the full pass -- see "Game-gated refresh" below. A failure in one league
+   is recorded and the other league still runs; the overall run is only
+   marked partial/failed at the end, never aborted early over one league.
 6. Unless `--no-build`: builds the site into `site/dist.staging/`,
    smoke-checks it, and atomically swaps it into `site/dist/` (keeping
    exactly one previous build at `site/dist.prev/`) -- only if the build
@@ -97,6 +103,133 @@ a deep history, only "the one before this one."
    fires a local notification via `osascript` (no network, no secrets, no
    email/webhook/Slack integration -- see `CLAUDE.md`'s standing rules).
    On a fully-ok outcome, removes `logs/LAST-FAILURE.txt` if present.
+
+## Game-gated refresh
+
+Added 2026-12-30 so a nightly schedule doesn't burn calls in the offseason
+or on a night with nothing new to report. Each league's `wingdex-pipeline
+run` gates itself right after its own (already-required, minimum-cost)
+schedule fetch:
+
+- **"Something new" for NHL** = any newly-finished game since the last
+  ingest, **or** any previously-ingested game still awaiting shift data
+  that's eligible for a retry (see the bounded-retry rules below). If
+  neither is true: run only the **light pass** (refresh team-record/
+  standings off the schedule already just fetched) and skip the league-wide
+  peer-table refresh, bio fetches, and career-baseline checks entirely --
+  none of those run inside the light branch at all, not just "run and find
+  nothing to do."
+- **"Something new" for PWHL** = any newly-finished game. PWHL has no
+  multi-run "awaiting shift data" limbo to retry: `gameshifts` is fetched
+  and resolved (successfully, or permanently marked unavailable) in the
+  same run that ingests a game's base document, never retried in a later
+  run -- confirmed by reading `enrich_pwhl_games_with_shifts`. So PWHL's
+  gate is simply "did this run ingest any new game."
+- **Bounded NHL shift retry.** The NHL shift-chart API lags live games by
+  roughly 3-4 weeks (`docs/DATA-SOURCES.md` 1.10.2), and the old HTML-report
+  fallback is confirmed dead (always 404s). Retrying every still-awaiting
+  game, every single night, forever, would slowly accumulate wasted calls
+  as the season goes on. `config/refresh.json`'s NHL-only `shift_retry`
+  block bounds this: at most `max_games_per_run` eligible games are
+  retried per run (oldest game date first), and a game stops being retried
+  at all once it's older than `max_age_days` (it's logged as "given up," not
+  silently dropped). Both are first-pass, owner-tunable values -- see that
+  config block's own comment.
+- **A scheduled "extra slot" is harmless by construction**, not because
+  `refresh.sh` has any special-case logic for it: `config/refresh.json`'s
+  top-level `scheduled_times` (default: just `["04:30"]`) only matters to
+  `scripts/install-launchd.sh`, which turns it into one
+  `StartCalendarInterval` entry per time (an `<array>` of them once there's
+  more than one). A second slot landing on a quiet night just runs the
+  light pass and exits -- the harmlessness comes entirely from the gate
+  above, already explained.
+- Every run records which gate fired (`"gate": "light"` or `"gate":
+  "full"`), plus `games_shifts_deferred`/`games_shifts_given_up` (NHL only),
+  in `data/last-refresh.json` -- see "Reading the status file" below.
+
+### Gate staleness floor (both leagues are tracked-team-only)
+
+Added 2026-12-30 (gate-semantics task). Both gates above are entirely scoped
+to the **tracked team's own schedule** -- a new/awaiting Detroit game for
+NHL, a new Clutch game for PWHL -- never anything league-wide. That's fine
+for the tracked team's own stats, but the **league-wide peer table** (the
+position-pool percentiles every player on the site is ranked against) is
+only ever refreshed during a full pass. If the tracked team goes quiet for
+a while (a bye week, an All-Star break) while the rest of the league keeps
+playing, that peer table would otherwise sit stale indefinitely -- nothing
+in the gate above would ever notice, because nothing about it looks past
+the tracked team's own games.
+
+`config/refresh.json`'s top-level `max_days_since_full_refresh` (default:
+`2`, PROPOSED) fixes this: `scripts/refresh.sh` passes
+`--max-days-since-full-refresh <N>` to **both** leagues'
+`wingdex-pipeline run` (unlike `shift_retry`, which is NHL-only). Each
+league's gate checks its own league-wide peer file's `generated_at`
+timestamp (`peers.py`'s `league_peer_table_is_stale` -- that field is only
+ever written during a full pass, since the light pass skips
+`refresh_league_peers`/`refresh_pwhl_league_peers` entirely, so it's
+already exactly the "when did we last actually refresh this" signal,
+with no new marker file needed) and forces a full pass once that
+timestamp is at least `N` days old, even with zero new tracked-team games.
+Omitting the config field (or passing nothing) disables this floor
+entirely -- the original new-game-only gate, unchanged.
+
+## Team-record reconciliation
+
+Also added 2026-12-30. `check_team_record_completeness`
+(`pipeline/wingdex_pipeline/completeness.py`) compares the standings
+snapshot one fetch returns against the games another fetch (or an earlier
+run) already ingested -- if a game finishes in the gap between those two
+fetches within the same run, the two can transiently disagree even though
+nothing is actually wrong. `cli.py`'s `run`/`run_pwhl` handle this as:
+
+1. Run the check once, right after team-record data is fetched and
+   written.
+2. On a mismatch: re-run the ingest (and re-fetch standings, and rebuild
+   team-record) once, then re-check.
+3. If it now passes: outcome `"retried_ok"` -- still a fully successful run
+   (exit 0), just noted as having needed one retry.
+4. If it still mismatches after that one retry: outcome
+   `"persisted_mismatch"`. The run still **publishes** (every document on
+   disk is individually schema-valid; nothing here fails closed) but
+   `refresh.sh` records that league's outcome as `"partial"` rather than
+   `"ok"` -- the same bucket already used for "one league failed" (see
+   "Exit codes" below), reusing existing severity semantics rather than
+   inventing a softer one. The next run re-checks from scratch; this never
+   weakens `check_team_record_completeness` itself.
+
+`data/last-refresh.json`'s `reconciliation` field per league is one of
+`"ok"` (check passed first try), `"retried_ok"`, or `"persisted_mismatch"`.
+
+## User-Agent contact
+
+`http.py`'s honest `USER_AGENT` string embeds a contact URL from
+`config/contact.json` (`user_agent_contact_url`) -- so anyone operating an
+NHL/PWHL endpoint who notices this traffic has a real way to reach the
+operator, per this project's API-politeness rule. **As of this writing that
+field is still the placeholder** (`config/contact.json`'s own `$comment`
+explains the self-referential check: it counts as "still the placeholder"
+exactly when it equals that same file's `placeholder_contact_url`). Two
+independent layers both reflect this, deliberately never blocking a
+by-hand pipeline run:
+
+- Every `RateLimitedSession` construction (i.e. every live-source build,
+  anywhere, not just via `refresh.sh`) prints one warning to stderr via
+  `http.py`'s own `_warn_if_placeholder_contact()`.
+- `scripts/refresh.sh` prints the same warning once per run, before doing
+  any real work, via `python -m wingdex_pipeline.contact_config --check`.
+
+**`scripts/install-launchd.sh` is the one place that actually refuses**,
+rather than just warning: it runs that same `--check` before ever asking
+for confirmation, and exits 1 if the contact is still the placeholder,
+since an unattended nightly job making real live calls is exactly the case
+where an unreachable contact matters most. A by-hand `refresh.sh` run is
+left to the owner's judgment.
+
+**What the owner needs to supply:** replace `config/contact.json`'s
+`user_agent_contact_url` with a real, resolving URL -- a project page, an
+issue tracker, a contact form. No personal name or email address, per this
+project's no-secrets-in-the-repo rule.
 
 ## The staging-build filesystem finding
 
@@ -115,7 +248,7 @@ fallback.
 | Code | Meaning |
 |---|---|
 | 0 | Success, OR a clean no-op: lock held by another instance, min-hours-between-refreshes not elapsed, `--dry-run` finished, or `--rollback` succeeded. Never treated as a failure by a scheduler. |
-| 1 | One or more requested leagues failed, or the build/smoke-check/swap step failed. `data/last-refresh.json`'s `outcome` says `"partial"` (some of what was requested succeeded) or `"failed"` (none of it did). |
+| 1 | One or more requested leagues failed, the build/smoke-check/swap step failed, or a league's team-record reconciliation mismatch persisted after one retry (see "Team-record reconciliation" above). `data/last-refresh.json`'s `outcome` says `"partial"` (some of what was requested succeeded) or `"failed"` (none of it did). |
 | 3 | Refused: running as root. |
 | 4 | Refused: a required tool (`uv`, `node`, or `npm`) is not on `PATH`. |
 | 5 | Refused: `config/refresh.json` is missing or fails schema validation. |
@@ -139,19 +272,29 @@ machine-readable summary of the most recent run:
       "ran": true,
       "outcome": "ok",
       "calls_used": 31,
-      "max_calls": 60,
+      "max_calls": 70,
       "games_ingested": 1,
       "games_unavailable": 0,
-      "fail_step": null
+      "fail_step": null,
+      "gate": "full",
+      "reconciliation": "ok",
+      "shifts_deferred": 0,
+      "shifts_given_up": 0,
+      "appearance_unknown_toi_count": 0
     },
     "pwhl": {
       "ran": true,
       "outcome": "ok",
       "calls_used": 9,
-      "max_calls": 20,
+      "max_calls": 22,
       "games_ingested": 0,
       "games_unavailable": 0,
-      "fail_step": null
+      "fail_step": null,
+      "gate": "light",
+      "reconciliation": "ok",
+      "shifts_deferred": null,
+      "shifts_given_up": null,
+      "appearance_unknown_toi_count": 0
     }
   },
   "build": { "ran": true, "outcome": "ok", "fail_step": null },
@@ -165,9 +308,47 @@ games_unavailable`: for NHL, the count of games whose shift data wasn't
 available this run (see `docs/DATA-SOURCES.md` 1.10.2 on the shift-chart
 publication lag -- this is expected to be non-zero some nights, not a
 bug); for PWHL, the count of games whose `gameshifts` fetch failed this
-run. `fail_step` is a short machine string (currently just
+run. `gate` is `"light"` or `"full"` -- see "Game-gated refresh" above.
+`reconciliation` is `"ok"`, `"retried_ok"`, or `"persisted_mismatch"` -- see
+"Team-record reconciliation" above. `shifts_deferred`/`shifts_given_up`
+are NHL-only (`null` for PWHL, which has no equivalent retry concept) --
+the counts of awaiting-shift games pushed to a later run vs. given up on
+entirely this run, per the bounded-retry rules above. `fail_step` is a
+short machine string (currently just
 `"pipeline_run"` or `"build_or_smoke_check"`) naming which step failed,
 `null` when that component succeeded or didn't run.
+`appearance_unknown_toi_count` (Adolfsson reconciliation-crash fix,
+2026-12-30): how many (player, game) appearances were counted this run
+via `completeness.py`'s "appearance with unknown TOI" exception (module
+docstring item 2) -- a skater the league's own peer table credits with
+a game our own shift data has no usable row for (confirmed real,
+2026-12-30: Jessica Adolfsson, PWHL game 398). Never fails the run;
+normally `0`. Full per-player/per-game detail is in that run's own log
+file (one WARNING line per flagged appearance, printed from inside
+`compute_and_write_player_metrics`) and in the pipeline's own
+`--json-summary` output (`appearance_unknown_toi`, a list of
+`{role, player_id, name, game_id}` objects) -- not duplicated in this
+status file, which only ever carries the count.
+
+**`calls_used` is read from a DIFFERENT, more durable source than the
+rest of this block** (crash-accounting task, 2026-12-30): every other
+field above comes from the pipeline's own `--json-summary <file>`,
+which is written ONLY at the end of a successful run -- a run that
+crashes partway through (an uncaught exception, e.g. a real
+`CompletenessError`) never writes it, so before this task ALL of a
+failed league's fields, including `calls_used`, showed up blank/null.
+`calls_used` specifically is now read from a SEPARATE file,
+`--call-count-file <file>`, which `http.py`'s `RateLimitedSession`
+overwrites with the running total after every single live call it
+makes (successful or not) -- see that class's `call_count_path`
+parameter. `refresh.sh` reads this file unconditionally, regardless of
+whether the pipeline process itself exited zero or non-zero, so a
+league that crashed after spending (say) 17 of its budget still
+reports `"calls_used": 17` instead of `null` -- the one number that
+really matters for "how much of this league's budget did a failed run
+actually burn" is never silent now, even though the rest of that
+league's block (games ingested, gate, etc.) is still `null`/`"fail_step":
+"pipeline_run"` on a crash, since those genuinely have no other source.
 
 ```sh
 jq . data/last-refresh.json                      # pretty-print the whole thing
@@ -199,36 +380,50 @@ per-field derivation (read those first if the numbers below ever need
 re-deriving against a code/API change) -- this is the same accounting,
 summarized:
 
-**NHL**, per `wingdex-pipeline run --league nhl --source live`:
+Re-derived 2026-12-30 to account for team-record calls (previously
+undocumented) and the new NHL shift-retry headroom -- see the
+game-gated-refresh section above. **On a light-pass run** (nothing new),
+actual usage is far below any of this: just the schedule call plus the
+team-record fetch, 2-3 calls total.
+
+**NHL**, per `wingdex-pipeline run --league nhl --source live` (full pass):
 
 | Call | Count | Source |
 |---|---|---|
 | Schedule (`club-schedule-season`) | 1 | fixed, every run |
-| League-wide peer refresh (`skater/summary` + `skater/realtime`, paginated at 100 rows/call + `goalie/summary`) | 19 (9 + 9 + 1) | fixed, every run -- `docs/DATA-SOURCES.md` 1.5 |
-| Bio fetch (one roster call + up to `NHL_MAX_LANDING_CALLS_PER_RUN`=7 per-player landing fallbacks) | up to 8 | fixed, every run while any tracked player's bio is still missing -- `metrics/bio.py` |
-| Per NEW finished game: boxscore + play-by-play (shots) + shift chart | 3/game | `docs/DATA-SOURCES.md` 1.2/1.4/1.10.1 |
+| Team-record (standings `standings/now` + `team/summary`) | 2 | fixed, every run -- `metrics/team_record.py` |
+| League-wide peer refresh (`skater/summary` + `skater/realtime`, paginated at 100 rows/call + `goalie/summary`) | 19 (9 + 9 + 1) | fixed, every FULL-pass run -- `docs/DATA-SOURCES.md` 1.5 |
+| Bio fetch (one roster call + up to `NHL_MAX_LANDING_CALLS_PER_RUN`=7 per-player landing fallbacks) | up to 8 | fixed, every FULL-pass run while any tracked player's bio is still missing -- `metrics/bio.py` |
+| Shift-retry headroom (bounded awaiting-shift retries) | up to ~5 | `shift_retry.max_games_per_run`=5 x 1 call each -- `config/refresh.json`'s `shift_retry` block. **Was up to ~10 (2 calls/attempt) before 2026-12-30's NHL-shift-retry task removed the legacy HTML-report fallback from this retry path entirely** (confirmed dead, `docs/DATA-SOURCES.md` 1.10.5/1.10.6) -- a retried game now costs 1 call (the shift-chart attempt) instead of 3 (that attempt plus 2 guaranteed-404 HTML fetches, home + visitor), so this headroom simply halved; `normal_max_calls`/`catchup_max_calls` below were NOT reduced to match (the lower real usage is pure extra safety margin under the existing caps, not something this task was asked to re-tune). |
+| Per NEW finished game: boxscore + play-by-play (shots) + shift chart | 3/game | `docs/DATA-SOURCES.md` 1.2/1.4/1.10.1 -- not double-counted with shift-retry headroom above (a brand-new game's own first shift-chart attempt is this 3, not that ~5) |
 | Career-baseline fetch (new skater: summary+realtime; new goalie: summary) | 2 or 1 per new/rebuilt player | normally ~0/night (immutable within a season -- see `metrics/career.py`); spikes at season rollover or a `schema_version` bump. **Run `uv run wingdex-pipeline migrate-career-baselines` before a schema bump to avoid this spike eating into the night's call cap** (see `docs/CLI.md`). |
 
-`normal_max_calls: 60` covers the ~28 fixed overhead, several new games,
-HTTP retry/backoff headroom (`http.py`'s `RateLimitedSession` counts a
-retried attempt as a call), and a couple of incidental new-player career
-fetches. `catchup_max_calls: 150` covers the same overhead plus roughly a
-10-missed-game backlog (30 calls) and a fuller career-fetch catch-up.
+`normal_max_calls: 70` covers the ~30 fixed overhead (schedule 1 + team-
+record 2 + peer refresh 19 + bio up to 8), the (now smaller, ~5) shift-
+retry headroom, several new games (3 each), HTTP retry/backoff headroom
+(`http.py`'s `RateLimitedSession` counts a retried attempt as a call),
+and a couple of incidental new-player career fetches. `catchup_max_calls:
+165` covers the same overhead plus roughly a 10-missed-game backlog (30
+calls), a larger shift-retry catch-up, and a fuller career-fetch catch-up.
 
-**PWHL**, per `wingdex-pipeline run --league pwhl --source live`:
+**PWHL**, per `wingdex-pipeline run --league pwhl --source live` (full pass):
 
 | Call | Count | Source |
 |---|---|---|
 | Season list + team resolution + schedule | 3 | fixed, every run -- `docs/DATA-SOURCES.md` 2.1-2.3 |
-| League-wide peer refresh (skaters + goalies, `limit=500`, one call each -- no pagination cap, unlike NHL) | 2 | fixed, every run -- `docs/DATA-SOURCES.md` 2.6/2.7 |
-| Bio fetch (up to `PWHL_MAX_PROFILE_CALLS_PER_RUN`=3 per-player profile calls -- no roster-level bulk endpoint exists) | up to 3 | fixed, every run while any tracked player's bio is still missing -- `metrics/bio.py` |
+| Team-record (scorebar-derived standings) | 1 | fixed, every run -- `metrics/team_record.py` |
+| League-wide peer refresh (skaters + goalies, `limit=500`, one call each -- no pagination cap, unlike NHL) | 2 | fixed, every FULL-pass run -- `docs/DATA-SOURCES.md` 2.6/2.7 |
+| Bio fetch (up to `PWHL_MAX_PROFILE_CALLS_PER_RUN`=3 per-player profile calls -- no roster-level bulk endpoint exists) | up to 3 | fixed, every FULL-pass run while any tracked player's bio is still missing -- `metrics/bio.py` |
 | Per NEW finished game: `gamesummary` + `gameshifts` + shot events | 3/game | `docs/DATA-SOURCES.md` 2.4/2.11.1/2.13 |
 
 No PWHL career baseline exists yet (`capabilities.career` is `false`), so
-there's no equivalent rollover/schema-bump spike to budget for. `
-normal_max_calls: 20` covers the ~8 fixed overhead, several new games, and
-retry headroom. `catchup_max_calls: 40` covers roughly an 8-missed-game
-backlog (24 calls) on top of that.
+there's no equivalent rollover/schema-bump spike to budget for; PWHL also
+has no NHL-style multi-run shift-retry concept (see "Game-gated refresh"
+above), so no equivalent headroom line either. `normal_max_calls: 22`
+covers the ~9 fixed overhead (season+team+schedule 3 + team-record 1 +
+peer refresh 2 + bio up to 3), several new games, and retry headroom.
+`catchup_max_calls: 42` covers roughly an 8-missed-game backlog (24 calls)
+on top of that.
 
 **Both leagues' caps stay well under `http.py`'s own hard
 `DEFAULT_MAX_CALLS_PER_RUN=300` ceiling**, which remains in force as the
@@ -251,13 +446,26 @@ commands (not the deprecated `load`/`unload`). Neither script runs
 `refresh.sh` itself as part of installing -- `RunAtLoad` is `false`, so
 installing it does not trigger an immediate run.
 
+**`install-launchd.sh` refuses to install while the User-Agent contact is
+still a placeholder** -- see "User-Agent contact" above. Fix
+`config/contact.json` first; the installer tells you this explicitly and
+exits without touching `~/Library`.
+
+**Scheduled times** come from `config/refresh.json`'s `scheduled_times`
+(default: just `["04:30"]`) -- `install-launchd.sh` reads it and builds one
+`StartCalendarInterval` entry per time (an `<array>` of them once there's
+more than one, e.g. adding `"23:30"` for a same-night update after a late
+game). Applying a config change to an already-installed LaunchAgent is
+**not retroactive** -- re-run `install-launchd.sh` after editing
+`scheduled_times` to pick it up.
+
 **What launchd does and does not guarantee:** a `StartCalendarInterval` job
-(04:30 local time here) that was missed because the Mac was asleep **does**
-run once the Mac wakes up -- launchd remembers it was missed. launchd does
-**not** wake a sleeping Mac just to run a job on time. If the Mac is
-reliably asleep every night at 04:30, the refresh will run shortly after
-it's next awake instead (still gated by the normal min-hours check, so this
-is self-limiting, not a pile-up risk).
+that was missed because the Mac was asleep **does** run once the Mac wakes
+up -- launchd remembers it was missed. launchd does **not** wake a sleeping
+Mac just to run a job on time. If the Mac is reliably asleep every night at
+its scheduled time(s), the refresh will run shortly after it's next awake
+instead (still gated by the normal min-hours check, so this is
+self-limiting, not a pile-up risk).
 
 Check on it any time:
 
@@ -277,6 +485,12 @@ tail -f logs/refresh-$(date -u +%Y%m%d).log           # today's run, live
 so redirecting cron's own copy to `/dev/null` just avoids a duplicate mail-
 on-every-run that most cron setups default to; drop the redirect if you'd
 rather have cron mail you its raw output too.)
+
+Unlike the launchd installer, cron/systemd don't read `config/refresh.json`'s
+`scheduled_times` automatically -- for an extra slot here, just add a
+second `crontab` line (or `OnCalendar=` entry below) at the time you want;
+the game-gated refresh itself is what makes that harmless on a no-news
+night, the same as for launchd.
 
 ### Linux: systemd (service + timer), an alternative to cron
 
@@ -322,16 +536,28 @@ branch publish, Pages deploy).
 
 ```sh
 bash scripts/tests/test_refresh.sh
+bash scripts/tests/test_install_launchd.sh
 ```
 
-Fully offline: a stubbed `uv`/`node`/`npm`/`osascript`
+`test_refresh.sh` is fully offline: a stubbed `uv`/`node`/`npm`/`osascript`
 (`scripts/tests/stubs/`) stands in for the one call that would otherwise be
 a real NHL/PWHL API fetch and the one that would otherwise be a real Astro
 build; every other call the script makes (config validation, the
-min-interval check, the status-JSON builder) runs for real against the
-actual `pipeline/` directory, since those are pure, offline Python with
-zero live calls of their own. See that file's own header comment for the
-exact mechanism.
+min-interval check, the status-JSON builder, the User-Agent-contact check)
+runs for real against the actual `pipeline/` directory, since those are
+pure, offline Python with zero live calls of their own. See that file's own
+header comment for the exact mechanism.
+
+`test_install_launchd.sh` is narrower, deliberately: it never runs
+`install-launchd.sh` end to end, since that would mean either touching the
+real `~/Library/LaunchAgents` or running `launchctl` for real, both out of
+scope for an automated test. It runs the real script only far enough to
+confirm the contact-placeholder refusal fires (safe, since that check runs
+-- and, as of this writing, correctly exits 1 on -- the real committed
+`config/contact.json`, before the script ever reaches its y/N prompt or
+touches the filesystem), plus pure unit tests of the
+`build_start_calendar_interval_xml` function extracted directly from the
+live file.
 
 `shellcheck scripts/refresh.sh scripts/*.sh` if you have `shellcheck`
 installed locally (not a dependency of this repo, and wasn't available in

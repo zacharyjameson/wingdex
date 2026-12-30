@@ -254,6 +254,32 @@ load_config() {
   rm -f "${tmp_out}" "${tmp_err}"
 }
 
+# ---------------------------------------------------------------------------
+# User-Agent-contact task (2026-12-30): config/contact.json's
+# user_agent_contact_url is still a placeholder (confirmed as of this
+# writing) -- warn loudly here on every real (non-dry-run) run, every
+# time, rather than blocking it (http.py's own independent check, fired
+# from RateLimitedSession's constructor, is the second layer of this --
+# see that module). Never fails the run; this is advisory only.
+# ---------------------------------------------------------------------------
+warn_if_placeholder_contact() {
+  local check_out rc=0
+  check_out="$(uv run --project "${PIPELINE_DIR}" python -m wingdex_pipeline.contact_config --check 2>&1)" \
+    || rc=$?
+  if [ "${rc}" -eq 1 ] && [ "${check_out}" = "placeholder" ]; then
+    log "WARNING: config/contact.json's user_agent_contact_url is still the placeholder -- " \
+      "the honest User-Agent this run sends to the NHL/PWHL APIs has no real way for anyone " \
+      "there to reach the operator. Replace it with a real, resolving URL (no personal name " \
+      "or email) before relying on this at any real live-call volume. See that file's own " \
+      "\$comment."
+  elif [ "${rc}" -ne 0 ] && [ "${check_out}" != "real" ]; then
+    # Covers a missing/invalid config/contact.json -- same "warn, never
+    # block" posture as the placeholder case itself.
+    log "WARNING: could not determine User-Agent contact status (${check_out}) -- see " \
+      "config/contact.json."
+  fi
+}
+
 league_team() {
   case "$1" in
     nhl) printf '%s' "${REFRESH_NHL_TEAM}" ;;
@@ -335,6 +361,7 @@ RESULT_MAX_CALLS=""
 RESULT_GAMES_INGESTED=""
 RESULT_GAMES_UNAVAILABLE=""
 RESULT_FAIL_STEP=""
+RESULT_APPEARANCE_UNKNOWN_TOI=""
 
 json_field() {
   # $1 = json file, $2 = top-level field name. Prints "" for null/missing.
@@ -354,35 +381,122 @@ else:
 PY
 }
 
+set_shift_retry_args() {
+  # NHL-only bounded shift-data retry (game-gated-refresh task,
+  # 2026-12-30, config/refresh.json's leagues.nhl.shift_retry) --
+  # fills the SHIFT_RETRY_ARGS array (empty for a league with no such
+  # block: PWHL, or an older config that predates this field). A real
+  # bash array, not word-split command substitution, so a value is
+  # never accidentally re-split or glob-expanded.
+  SHIFT_RETRY_ARGS=()
+  case "$1" in
+    nhl)
+      if [ -n "${REFRESH_NHL_SHIFT_RETRY_MAX_GAMES:-}" ]; then
+        SHIFT_RETRY_ARGS=(
+          --shift-retry-max-games "${REFRESH_NHL_SHIFT_RETRY_MAX_GAMES}"
+          --shift-retry-max-age-days "${REFRESH_NHL_SHIFT_RETRY_MAX_AGE_DAYS}"
+        )
+      fi
+      ;;
+  esac
+}
+
+set_max_days_since_full_refresh_args() {
+  # Gate-semantics task (2026-12-30), both leagues (unlike
+  # SHIFT_RETRY_ARGS, which is NHL-only -- see config/refresh.json's
+  # own top-level max_days_since_full_refresh). Empty when the config
+  # predates this field.
+  MAX_DAYS_SINCE_FULL_REFRESH_ARGS=()
+  if [ -n "${REFRESH_MAX_DAYS_SINCE_FULL_REFRESH:-}" ]; then
+    MAX_DAYS_SINCE_FULL_REFRESH_ARGS=(
+      --max-days-since-full-refresh "${REFRESH_MAX_DAYS_SINCE_FULL_REFRESH}"
+    )
+  fi
+}
+
 run_one_league() {
-  local league="$1" team cap json_summary rc
+  local league="$1" team cap json_summary call_count_file rc
   team="$(league_team "${league}")"
   cap="$(league_cap "${league}")"
   json_summary="$(mktemp "${TMPDIR:-/tmp}/wingdex-${league}-summary.XXXXXX")"
   rm -f "${json_summary}"
+  call_count_file="$(mktemp "${TMPDIR:-/tmp}/wingdex-${league}-callcount.XXXXXX")"
+  rm -f "${call_count_file}"
 
   RESULT_MAX_CALLS="${cap}"
   RESULT_CALLS_USED=""
   RESULT_GAMES_INGESTED=""
   RESULT_GAMES_UNAVAILABLE=""
   RESULT_FAIL_STEP=""
+  RESULT_GATE=""
+  RESULT_RECONCILIATION=""
+  RESULT_SHIFTS_DEFERRED=""
+  RESULT_SHIFTS_GIVEN_UP=""
+  RESULT_APPEARANCE_UNKNOWN_TOI=""
 
+  set_shift_retry_args "${league}"
+  set_max_days_since_full_refresh_args
   log "[${league}] uv run wingdex-pipeline run --league ${league} --source live --team ${team} --max-calls ${cap}"
   rc=0
+  # "${ARR[@]+"${ARR[@]}"}" rather than a bare "${ARR[@]}": bash 3.2
+  # (stock /bin/bash on macOS, confirmed by direct testing while
+  # building this) raises "unbound variable" under `set -u` expanding
+  # an EMPTY array with plain [@] -- this idiom is the bash-3.2-safe
+  # way to splice "zero or more args" either way.
   uv run --project "${PIPELINE_DIR}" wingdex-pipeline run \
     --league "${league}" --source live --team "${team}" --max-calls "${cap}" \
-    --json-summary "${json_summary}" || rc=$?
+    --json-summary "${json_summary}" --call-count-file "${call_count_file}" \
+    "${SHIFT_RETRY_ARGS[@]+"${SHIFT_RETRY_ARGS[@]}"}" \
+    "${MAX_DAYS_SINCE_FULL_REFRESH_ARGS[@]+"${MAX_DAYS_SINCE_FULL_REFRESH_ARGS[@]}"}" || rc=$?
+
+  # Crash-accounting task (2026-12-30): call_count_file is written
+  # DURABLY after every single live call (see http.py's
+  # RateLimitedSession.call_count_path) -- unlike json_summary below
+  # (only ever written at the end of a SUCCESSFUL run), this file holds
+  # an accurate count even when the pipeline process crashed partway
+  # through (e.g. a real CompletenessError), so "calls used" is never
+  # blank for a failed run that had actually spent some of its budget.
+  # Read unconditionally, regardless of rc.
+  if [ -s "${call_count_file}" ]; then
+    RESULT_CALLS_USED="$(cat "${call_count_file}")"
+  fi
+  rm -f "${call_count_file}"
 
   if [ "${rc}" -eq 0 ] && [ -s "${json_summary}" ]; then
-    RESULT_OUTCOME="ok"
-    RESULT_CALLS_USED="$(json_field "${json_summary}" calls_used)"
     RESULT_GAMES_INGESTED="$(json_field "${json_summary}" games_ingested)"
     RESULT_GAMES_UNAVAILABLE="$(json_field "${json_summary}" games_shifts_unavailable)"
-    log "[${league}] ok: calls_used=${RESULT_CALLS_USED} games_ingested=${RESULT_GAMES_INGESTED}"
+    RESULT_GATE="$(json_field "${json_summary}" gate)"
+    RESULT_RECONCILIATION="$(json_field "${json_summary}" reconciliation)"
+    RESULT_SHIFTS_DEFERRED="$(json_field "${json_summary}" games_shifts_deferred)"
+    RESULT_SHIFTS_GIVEN_UP="$(json_field "${json_summary}" games_shifts_given_up)"
+    RESULT_APPEARANCE_UNKNOWN_TOI="$(json_field "${json_summary}" appearance_unknown_toi)"
+    if [ "${RESULT_RECONCILIATION}" = "persisted_mismatch" ]; then
+      # Team-record-reconciliation task (2026-12-30): every document
+      # this run wrote is still individually valid (the pipeline
+      # itself returned 0, by design -- see cli.py's
+      # _reconcile_team_record) but the team-record-vs-games-on-disk
+      # mismatch survived one retry, so this league's run is "partial"
+      # rather than "ok". The next run re-checks from scratch.
+      RESULT_OUTCOME="partial"
+      log "[${league}] partial: team-record completeness mismatch persisted after retry " \
+        "(gate=${RESULT_GATE}) -- see the pipeline's own WARNING above. Will re-check next run."
+    else
+      RESULT_OUTCOME="ok"
+      log "[${league}] ok (gate=${RESULT_GATE}): calls_used=${RESULT_CALLS_USED} games_ingested=${RESULT_GAMES_INGESTED}"
+    fi
+    if [ -n "${RESULT_APPEARANCE_UNKNOWN_TOI}" ] && [ "${RESULT_APPEARANCE_UNKNOWN_TOI}" != "0" ]; then
+      # Adolfsson reconciliation-crash fix (2026-12-30): a player
+      # counted as having appeared with unknown TOI (completeness.py's
+      # module docstring item 2) -- never fails the run, but never
+      # silent either. Full per-player detail is in the pipeline's own
+      # stdout WARNING lines above, already captured by this script's
+      # log file; this is just the count for the status file.
+      log "[${league}] note: ${RESULT_APPEARANCE_UNKNOWN_TOI} appearance(s) counted with unknown TOI -- see WARNING(s) above."
+    fi
   else
     RESULT_OUTCOME="failed"
     RESULT_FAIL_STEP="pipeline_run"
-    log_err "[${league}] pipeline run failed (exit ${rc})."
+    log_err "[${league}] pipeline run failed (exit ${rc}); calls_used=${RESULT_CALLS_USED:-unknown} (from the durable call-count file, since --json-summary is never written on a crash)."
   fi
   rm -f "${json_summary}"
 }
@@ -495,11 +609,17 @@ write_status_file() {
   export REFRESH_NHL_CALLS_USED="${NHL_CALLS_USED}" REFRESH_NHL_MAX_CALLS="${NHL_MAX_CALLS}"
   export REFRESH_NHL_GAMES_INGESTED="${NHL_GAMES_INGESTED}"
   export REFRESH_NHL_GAMES_UNAVAILABLE="${NHL_GAMES_UNAVAILABLE}" REFRESH_NHL_FAIL_STEP="${NHL_FAIL_STEP}"
+  export REFRESH_NHL_GATE="${NHL_GATE}" REFRESH_NHL_RECONCILIATION="${NHL_RECONCILIATION}"
+  export REFRESH_NHL_SHIFTS_DEFERRED="${NHL_SHIFTS_DEFERRED}" REFRESH_NHL_SHIFTS_GIVEN_UP="${NHL_SHIFTS_GIVEN_UP}"
+  export REFRESH_NHL_APPEARANCE_UNKNOWN_TOI="${NHL_APPEARANCE_UNKNOWN_TOI}"
 
   export REFRESH_PWHL_RAN="${PWHL_RAN}" REFRESH_PWHL_OUTCOME="${PWHL_OUTCOME}"
   export REFRESH_PWHL_CALLS_USED="${PWHL_CALLS_USED}" REFRESH_PWHL_MAX_CALLS="${PWHL_MAX_CALLS}"
   export REFRESH_PWHL_GAMES_INGESTED="${PWHL_GAMES_INGESTED}"
   export REFRESH_PWHL_GAMES_UNAVAILABLE="${PWHL_GAMES_UNAVAILABLE}" REFRESH_PWHL_FAIL_STEP="${PWHL_FAIL_STEP}"
+  export REFRESH_PWHL_GATE="${PWHL_GATE}" REFRESH_PWHL_RECONCILIATION="${PWHL_RECONCILIATION}"
+  export REFRESH_PWHL_SHIFTS_DEFERRED="${PWHL_SHIFTS_DEFERRED}" REFRESH_PWHL_SHIFTS_GIVEN_UP="${PWHL_SHIFTS_GIVEN_UP}"
+  export REFRESH_PWHL_APPEARANCE_UNKNOWN_TOI="${PWHL_APPEARANCE_UNKNOWN_TOI}"
 
   export REFRESH_BUILD_RAN="${BUILD_RAN}" REFRESH_BUILD_OUTCOME="${BUILD_OUTCOME}"
   export REFRESH_BUILD_FAIL_STEP="${BUILD_FAIL_STEP}"
@@ -560,10 +680,16 @@ main() {
     exit "${EXIT_OK}"
   fi
 
+  warn_if_placeholder_contact
+
   NHL_RAN=0; NHL_OUTCOME="skipped"; NHL_CALLS_USED=""; NHL_MAX_CALLS=""
   NHL_GAMES_INGESTED=""; NHL_GAMES_UNAVAILABLE=""; NHL_FAIL_STEP=""
+  NHL_GATE=""; NHL_RECONCILIATION=""; NHL_SHIFTS_DEFERRED=""; NHL_SHIFTS_GIVEN_UP=""
+  NHL_APPEARANCE_UNKNOWN_TOI=""
   PWHL_RAN=0; PWHL_OUTCOME="skipped"; PWHL_CALLS_USED=""; PWHL_MAX_CALLS=""
   PWHL_GAMES_INGESTED=""; PWHL_GAMES_UNAVAILABLE=""; PWHL_FAIL_STEP=""
+  PWHL_GATE=""; PWHL_RECONCILIATION=""; PWHL_SHIFTS_DEFERRED=""; PWHL_SHIFTS_GIVEN_UP=""
+  PWHL_APPEARANCE_UNKNOWN_TOI=""
 
   local league
   for league in ${REQUESTED_LEAGUES}; do
@@ -573,11 +699,17 @@ main() {
         NHL_RAN=1; NHL_OUTCOME="${RESULT_OUTCOME}"; NHL_CALLS_USED="${RESULT_CALLS_USED}"
         NHL_MAX_CALLS="${RESULT_MAX_CALLS}"; NHL_GAMES_INGESTED="${RESULT_GAMES_INGESTED}"
         NHL_GAMES_UNAVAILABLE="${RESULT_GAMES_UNAVAILABLE}"; NHL_FAIL_STEP="${RESULT_FAIL_STEP}"
+        NHL_GATE="${RESULT_GATE}"; NHL_RECONCILIATION="${RESULT_RECONCILIATION}"
+        NHL_SHIFTS_DEFERRED="${RESULT_SHIFTS_DEFERRED}"; NHL_SHIFTS_GIVEN_UP="${RESULT_SHIFTS_GIVEN_UP}"
+        NHL_APPEARANCE_UNKNOWN_TOI="${RESULT_APPEARANCE_UNKNOWN_TOI}"
         ;;
       pwhl)
         PWHL_RAN=1; PWHL_OUTCOME="${RESULT_OUTCOME}"; PWHL_CALLS_USED="${RESULT_CALLS_USED}"
         PWHL_MAX_CALLS="${RESULT_MAX_CALLS}"; PWHL_GAMES_INGESTED="${RESULT_GAMES_INGESTED}"
         PWHL_GAMES_UNAVAILABLE="${RESULT_GAMES_UNAVAILABLE}"; PWHL_FAIL_STEP="${RESULT_FAIL_STEP}"
+        PWHL_GATE="${RESULT_GATE}"; PWHL_RECONCILIATION="${RESULT_RECONCILIATION}"
+        PWHL_SHIFTS_DEFERRED="${RESULT_SHIFTS_DEFERRED}"; PWHL_SHIFTS_GIVEN_UP="${RESULT_SHIFTS_GIVEN_UP}"
+        PWHL_APPEARANCE_UNKNOWN_TOI="${RESULT_APPEARANCE_UNKNOWN_TOI}"
         ;;
     esac
   done

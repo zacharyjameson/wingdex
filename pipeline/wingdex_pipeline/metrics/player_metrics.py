@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Any
 
 from wingdex_pipeline.completeness import (
+    FlaggedAppearance,
     check_player_games_reconciliation,
     check_toi_reconciliation,
 )
@@ -192,6 +193,13 @@ class PlayerMetricsResult:
     # is False (fixtures runs never satisfy this invariant by design --
     # see this function's own docstring).
     toi_reconciliation_warnings: list[str]
+    # Every (player, game) check_player_games_reconciliation counted via
+    # its "appearance with unknown TOI" exception (completeness.py's
+    # FlaggedAppearance, module docstring item 2) -- non-empty does NOT
+    # mean this run failed; the CLI surfaces this as a warning and it is
+    # written into data/last-refresh.json so it's never silent. Always
+    # empty when check_completeness is False, same reason as above.
+    appearance_unknown_toi: list[FlaggedAppearance]
 
 
 @dataclass(frozen=True)
@@ -629,6 +637,29 @@ def _goalie_totals_block(games: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+#: Reason text for `game_entry.toi_unavailable_reason` -- the
+#: `completeness.py`/module-docstring-item-2 "appearance with unknown
+#: TOI" exception (currently only ever reachable for a PWHL skater; see
+#: that module's docstring for why a goalie or an NHL skater can never
+#: have a row with `toi_seconds is None` on disk at all). Plain,
+#: pronoun-free language (this is pipeline-written text embedded
+#: directly in the document, not resolved at site-render time the way
+#: config/labels.json's `{he}`/`{she}` tokens are -- see CLAUDE.md's
+#: "League-aware pronouns" entry) -- never implies the player didn't
+#: play; the league's own peer table already counts this game toward
+#: their season total.
+TOI_UNAVAILABLE_REASON = (
+    "This game is counted toward games played, to match the league's own count, but our "
+    "own shift data has no usable ice-time row for this player this game -- time on ice "
+    "is unknown for this one game and isn't counted toward per-60 rates or the confidence "
+    "tier."
+)
+
+
+def _toi_unavailable_reason(row: dict[str, Any]) -> str | None:
+    return TOI_UNAVAILABLE_REASON if "toi_seconds" in row and row.get("toi_seconds") is None else None
+
+
 def _skater_game_entry(row: dict[str, Any]) -> dict[str, Any]:
     """One row of the last-10-games game-by-game table: no aggregation,
     just `row` (already annotated with game_id/game_date/opponent/
@@ -651,6 +682,7 @@ def _skater_game_entry(row: dict[str, Any]) -> dict[str, Any]:
         "plus_minus": row.get("plus_minus"),
         "pim": row.get("pim"),
         "toi_seconds": row.get("toi_seconds"),
+        "toi_unavailable_reason": _toi_unavailable_reason(row),
         "shots_against": None,
         "saves": None,
         "goals_against": None,
@@ -659,7 +691,13 @@ def _skater_game_entry(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _goalie_game_entry(row: dict[str, Any]) -> dict[str, Any]:
-    """Goalie counterpart of `_skater_game_entry` -- see its docstring."""
+    """Goalie counterpart of `_skater_game_entry` -- see its docstring.
+    `toi_unavailable_reason` is included for the same flat-shape reason
+    as every other field here, but is unreachable in practice: a goalie
+    row with falsy TOI is filtered out before it ever reaches disk (see
+    completeness.py's module docstring item 2), so `row.get("toi_seconds")`
+    is never `None` here.
+    """
     return {
         "game_id": row.get("game_id"),
         "game_date": row.get("game_date"),
@@ -674,6 +712,7 @@ def _goalie_game_entry(row: dict[str, Any]) -> dict[str, Any]:
         "plus_minus": None,
         "pim": None,
         "toi_seconds": row.get("toi_seconds"),
+        "toi_unavailable_reason": _toi_unavailable_reason(row),
         "shots_against": row.get("shots_against"),
         "saves": row.get("saves"),
         "goals_against": row.get("goals_against"),
@@ -1829,14 +1868,26 @@ def compute_and_write_player_metrics(
     # be wrong -- see completeness.py's module docstring for what this
     # does and doesn't catch.
     toi_reconciliation_warnings: list[str] = []
+    appearance_unknown_toi: list[FlaggedAppearance] = []
     if check_completeness:
-        check_player_games_reconciliation(
+        appearance_unknown_toi = check_player_games_reconciliation(
             skater_rows_by_player=skater_rows,
             goalie_rows_by_player=goalie_rows,
             skater_peers_by_id=skater_peers_by_id,
             goalie_peers_by_id=goalie_peers_by_id,
             skater_requires_toi=capabilities(league)["skater_game_level_toi"],
         )
+        for flagged_appearance in appearance_unknown_toi:
+            print(
+                "[wingdex-pipeline] WARNING: "
+                f"{flagged_appearance.role} {flagged_appearance.name} "
+                f"(id={flagged_appearance.player_id}) is counted as having appeared in game "
+                f"{flagged_appearance.game_id} to match the league's own games-played total, "
+                "but our own shift data has no usable ice-time row for her/him that game -- "
+                "time on ice for this one game is unknown and excluded from her/his TOI-based "
+                "rates and confidence tier. This does NOT fail the run; see "
+                "completeness.py's module docstring item 2."
+            )
         # Phase C (completeness.py item 4): a SEPARATE invariant on the
         # actual seconds, not just games-played counts -- see that
         # module's docstring for the tolerance/hard-threshold split.
@@ -2100,4 +2151,5 @@ def compute_and_write_player_metrics(
         goalie_count=goalie_count,
         career_fetch_failed_player_ids=sorted(career_failed_ids),
         toi_reconciliation_warnings=toi_reconciliation_warnings,
+        appearance_unknown_toi=appearance_unknown_toi,
     )

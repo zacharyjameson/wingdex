@@ -1,12 +1,18 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from wingdex_pipeline.io_paths import goalie_peers_path, skater_peers_path
-from wingdex_pipeline.peers import merge_skater_peers, parse_goalie_peers, refresh_league_peers
+from wingdex_pipeline.peers import (
+    league_peer_table_is_stale,
+    merge_skater_peers,
+    parse_goalie_peers,
+    refresh_league_peers,
+)
 
 FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "nhl"
 
@@ -176,3 +182,50 @@ class TestRefreshLeaguePeersFailsClosed:
         # numbers rather than a corrupted or half-updated table.
         assert json.loads(skater_path.read_text()) == last_good_skater
         assert json.loads(goalie_path.read_text()) == last_good_goalie
+
+
+class TestLeaguePeerTableIsStale:
+    """Gate-staleness task (2026-12-30): forces a full pass even with no
+    new tracked-team game, once the league-wide peer table has gone too
+    long without a real refresh -- see peers.py's own docstring on this
+    function for the full rationale (both NHL's and PWHL's nightly gate
+    are entirely scoped to the tracked team's own schedule, which says
+    nothing about the rest of the league).
+    """
+
+    def _write_peer_file(self, tmp_data_dir: Path, *, generated_at: str) -> None:
+        path = skater_peers_path("nhl", "20262027")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        doc = {"league": "nhl", "season": "20262027", "generated_at": generated_at, "players": []}
+        path.write_text(json.dumps(doc))
+
+    def test_disabled_when_max_days_is_none(self, tmp_data_dir: Path) -> None:
+        # No peer file at all, which would otherwise mean "maximally
+        # stale" -- max_days=None must still return False, unconditionally.
+        assert league_peer_table_is_stale("nhl", "20262027", max_days=None) is False
+
+    def test_missing_peer_file_is_maximally_stale(self, tmp_data_dir: Path) -> None:
+        assert league_peer_table_is_stale("nhl", "20262027", max_days=2) is True
+
+    def test_fresh_file_is_not_stale(self, tmp_data_dir: Path) -> None:
+        self._write_peer_file(tmp_data_dir, generated_at="2026-12-29T04:30:00+00:00")
+        now = datetime(2026, 12, 30, 4, 30, tzinfo=UTC)
+        assert league_peer_table_is_stale("nhl", "20262027", max_days=2, now=now) is False
+
+    def test_exactly_at_the_boundary_is_stale(self, tmp_data_dir: Path) -> None:
+        self._write_peer_file(tmp_data_dir, generated_at="2026-12-28T04:30:00+00:00")
+        now = datetime(2026, 12, 30, 4, 30, tzinfo=UTC)
+        assert league_peer_table_is_stale("nhl", "20262027", max_days=2, now=now) is True
+
+    def test_well_past_the_boundary_is_stale(self, tmp_data_dir: Path) -> None:
+        self._write_peer_file(tmp_data_dir, generated_at="2026-12-20T04:30:00+00:00")
+        now = datetime(2026, 12, 30, 4, 30, tzinfo=UTC)
+        assert league_peer_table_is_stale("nhl", "20262027", max_days=2, now=now) is True
+
+    def test_naive_generated_at_is_treated_as_utc(self, tmp_data_dir: Path) -> None:
+        # now_iso() always writes a tz-aware offset in real production
+        # data, but this confirms the comparison doesn't crash on an
+        # old/hand-written file missing one.
+        self._write_peer_file(tmp_data_dir, generated_at="2026-12-29T04:30:00")
+        now = datetime(2026, 12, 30, 4, 30, tzinfo=UTC)
+        assert league_peer_table_is_stale("nhl", "20262027", max_days=2, now=now) is False

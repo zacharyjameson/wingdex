@@ -229,6 +229,12 @@ export interface GameEntry {
   plus_minus: number | null;
   pim: number | null;
   toi_seconds: number | null;
+  // Non-null only for the "appearance with unknown TOI" exception
+  // (completeness.py's module docstring item 2, 2026-12-30): this game
+  // counts toward games played, to match the league's own count, but
+  // toi_seconds above is null because our own shift data has no usable
+  // row for this player this game -- never implies they didn't play.
+  toi_unavailable_reason: string | null;
   shots_against: number | null;
   saves: number | null;
   goals_against: number | null;

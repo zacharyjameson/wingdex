@@ -1059,3 +1059,245 @@ npm test        # build + vitest + external-ref scan
   `team_record.json` blocker), so the bug was latent, not newly
   introduced. No live calls beyond what's described above, no commits,
   no AI attribution added.
+- Game-gated refresh, team-record reconciliation, call-budget
+  re-derivation, User-Agent contact (2026-12-30). **Zero live calls this
+  task** -- everything below is offline (stub-based or on-disk fixture
+  tests, `--dry-run`, real-config loads). **Game-gated refresh:** each
+  league's `wingdex-pipeline run` now gates itself right after its own
+  schedule fetch -- "something new" for NHL is a newly-finished game OR
+  an awaiting-shift-data game eligible for retry; for PWHL it's just a
+  newly-finished game (confirmed by reading `enrich_pwhl_games_with_
+  shifts`: PWHL resolves a game's shift status, successfully or
+  permanently given up, in the SAME run it ingests that game, so there's
+  no multi-run limbo to retry the way NHL has). Nothing new -> a light
+  pass (team-record/standings refresh off the already-fetched schedule
+  only; peer refresh/bio/career checks skipped entirely, not just
+  no-ops) instead of the full pass. `ingest.py` gained
+  `games_awaiting_shift_data` (pure disk+schedule scan, zero live calls,
+  oldest-first) and `ingest_team_shifts` gained bounded
+  `max_games_per_run`/`max_age_days` params (both default `None` ->
+  unbounded, preserving every existing caller's behavior) so the NHL
+  shift-chart lag (~3-4 weeks, `docs/DATA-SOURCES.md` 1.10.2; the legacy
+  HTML fallback stays confirmed dead) doesn't mean retrying every
+  awaiting game forever -- a game past `max_age_days` is given up on and
+  logged, never silently dropped. New `config/refresh.json` NHL-only
+  `shift_retry` block (`max_games_per_run: 5`, `max_age_days: 45`, both
+  PROPOSED) and top-level `scheduled_times` (default `["04:30"]`,
+  validated by `config/refresh.schema.json`) -- `scheduled_times` is
+  consumed only by `scripts/install-launchd.sh` (built a multi-entry
+  `StartCalendarInterval` plist block, one `<dict>` per time, an
+  `<array>` once there's more than one; `com.wingdex.refresh.plist.
+  template` gained a `__START_CALENDAR_INTERVAL_XML__` marker filled via
+  sed's `r`/`d` idiom since it's multi-line XML, not a scalar) -- the
+  "an extra slot is harmless" property comes entirely from the gate
+  logic above, not from any schedule-awareness in `refresh.sh` itself,
+  which needed no changes for this part. **Team-record reconciliation:**
+  `check_team_record_completeness` compares a standings snapshot against
+  already-ingested games, which can transiently disagree if a game
+  finishes between the two fetches in the same run -- `cli.py`'s new
+  `_reconcile_team_record` helper runs the check, retries the ingest
+  once on a mismatch, and reports `"ok"`/`"retried_ok"`/
+  `"persisted_mismatch"` (never raises `CompletenessError` to the
+  caller, never weakens the check itself) -- a persisted mismatch still
+  publishes (every document is individually valid) but `refresh.sh`
+  marks that league `"partial"`, reusing the existing severity bucket
+  rather than inventing a new one. **Call budgets re-derived**
+  (previously undocumented team-record calls: +2 NHL/+1 PWHL per run,
+  plus new NHL shift-retry headroom): `config/refresh.json`'s NHL
+  `normal_max_calls` 60->70/`catchup_max_calls` 150->165, PWHL
+  20->22/40->42 -- both still far under `http.py`'s absolute
+  `DEFAULT_MAX_CALLS_PER_RUN=300` backstop. Full per-field derivation in
+  `docs/OPERATIONS.md`'s "Call budget derivation" (rewritten) and each
+  league block's own `_comment_calls`. **User-Agent contact:** the
+  placeholder contact URL baked into `http.py`'s `USER_AGENT` (a
+  non-resolving GitHub URL) moved to a new, hand-maintained
+  `config/contact.json` (`placeholder_contact_url`/
+  `user_agent_contact_url`, validated by `config/contact.schema.json`,
+  loaded by a new `pipeline/wingdex_pipeline/contact_config.py` --
+  mirrors `refresh_config.py`'s style, exposes `load_contact_config`/
+  `contact_url`/`is_placeholder_contact`/a `--check` CLI mode).
+  Placeholder detection is self-referential (`user_agent_contact_url ==
+  placeholder_contact_url`, both fields in the same file), not a second
+  hardcoded literal duplicated across Python and bash; the new
+  placeholder value is `https://example.invalid/wingdex-contact` (RFC
+  2606 reserved `.invalid`, structurally guaranteed never to resolve,
+  vs. the old URL which merely happened not to). `http.py` builds
+  `USER_AGENT` via `_build_user_agent()` once at import time (falls back
+  to a hardcoded constant if the config itself is unreadable, so
+  `http.py` can't fail to import over this) and every
+  `RateLimitedSession` construction calls `_warn_if_placeholder_
+  contact()` once (stderr, non-blocking) -- a second, independent
+  warning layer from `refresh.sh`'s own check, so even a by-hand `uv run
+  wingdex-pipeline run --source live` that bypasses `refresh.sh` still
+  gets warned. `scripts/refresh.sh` warns loudly (never blocks) on every
+  real (non-`--dry-run`) run via the same `--check` CLI.
+  `scripts/install-launchd.sh` is the one place that actually REFUSES
+  (exits 1 before the y/N prompt, before touching `~/Library`) --
+  **confirmed as of this writing: the real committed
+  `config/contact.json` is still the placeholder, so installing is
+  currently blocked until the owner supplies a real URL** (a project
+  page, an issue tracker, a contact form -- no personal name or email).
+  Pipeline: 874 passed (up from 831)/ruff clean -- new
+  `tests/test_contact_config.py` (14 tests), new `TestGameGatedRefresh`/
+  `TestShiftRetryFlags`/`TestTeamRecordReconciliation` classes in
+  `test_cli.py`, new `TestGamesAwaitingShiftData`/
+  `TestIngestTeamShiftsBoundedRetry` classes in `test_ingest_shifts.py`,
+  new `TestScheduledTimesAndShiftRetry` class in
+  `test_refresh_config.py`, new `TestUserAgentContact` class in
+  `test_http.py`. `scripts/tests/test_refresh.sh`: 86 passed (up from
+  68 -- shift-retry-flags-passed-for-nhl-only, persisted/retried
+  reconciliation outcomes, the `gate` status-file field, the
+  placeholder-contact warning on a real run but not `--dry-run`). New
+  `scripts/tests/test_install_launchd.sh` (14 passed) -- deliberately
+  narrow: confirms the real refusal fires (safe to run for real, since
+  it exits before the y/N prompt or any `~/Library`/`launchctl` touch)
+  and unit-tests `build_start_calendar_interval_xml`'s XML generation
+  (single time -> `<dict>`, multiple -> `<array>`, and a real bash
+  gotcha avoided: `08`/`09` as literal `Hour`/`Minute` values would be an
+  arithmetic syntax error without the `10#` base-10 force, since they're
+  invalid octal digits) by extracting the live function via `awk` rather
+  than a hand-copied duplicate. Both bash scripts hand-reviewed for
+  bash-3.2 compatibility again (no shellcheck installed): the empty-
+  array splice in `refresh.sh` uses the confirmed-safe
+  `"${ARR[@]+"${ARR[@]}"}"` idiom under `set -u`; `install-launchd.sh`'s
+  `local -a times=($1)` and `$((10#...))` arithmetic were both directly
+  tested on this machine's real `/bin/bash` (3.2.57). Site: untouched,
+  260 passed (confirmed unaffected, not just assumed). `docs/
+  OPERATIONS.md` gained "Game-gated refresh," "Team-record
+  reconciliation," and "User-Agent contact" sections, plus updated exit-
+  code/status-file/call-budget/scheduling text throughout; no README
+  statement needed fixing. No live calls, no commits, no AI attribution
+  added. **Owner must supply, before installing the scheduled job:** a
+  real, resolving contact URL in `config/contact.json`'s
+  `user_agent_contact_url` (no personal name or email).
+- PWHL unknown-TOI appearance fix, durable call accounting, NHL
+  shift-retry HTML removal, gate staleness floor (2026-12-30). **Zero
+  live calls this task** -- investigation and fixes both worked
+  entirely from already-cached raw bytes and already-on-disk `data/`.
+  **Investigation (a real, confirmed upstream feed gap, not a parsing
+  bug):** PWHL skater Jessica Adolfsson (player_id 215) appears in
+  game 398's `gamesummary`/box-score lineup with a full zero-stat row
+  (`toi_seconds: null`, `shifts: null`) but has NO row at all among
+  that game's 809 `gameshifts` entries (confirmed by direct scan) --
+  the league's own peer table (`skater_peers_path`) independently
+  reflects the same gap, crediting her `games_played: 3` while her
+  summed `toi_seconds` (284) matches only her other two games' real
+  ice time (281 + 3), not three games' worth. `completeness.py`'s
+  `check_player_games_reconciliation` used to require `toi_seconds >
+  0` for a game to count as "played" at all, so this one real
+  upstream gap crashed the entire PWHL pipeline run with
+  `CompletenessError` before a single player document was written.
+  Confirmed (exhaustive scan, both leagues, every skater/goalie
+  against its own peer table) she is the ONLY player in this
+  situation right now. **Fix, narrowly scoped:** a skater (never a
+  goalie -- explicit code-level guard in
+  `check_player_games_reconciliation`, not just reliance on data
+  shape) whose league-credited game has an explicitly-`null` (not
+  `0`, not absent) `toi_seconds` row now counts as an appearance with
+  unknown TOI: counted toward games played (matches the league), but
+  excluded from TOI-based rates/confidence tier (already handled
+  correctly by `metrics/rates.py`'s existing ratio-of-sums math with
+  zero code changes needed there) and flagged. New `FlaggedAppearance`
+  dataclass + a new `game_entry.toi_unavailable_reason` field (string
+  explanation, pronoun-free since it's pipeline-written JSON text, not
+  site-resolved via `config/labels.json`'s token convention) record
+  every flagged game; `cli.py` prints a WARNING per flagged appearance
+  and both leagues' `--json-summary` gain an `appearance_unknown_toi`
+  list, surfaced through `refresh.sh`/`build_status_json.py` as a new
+  `appearance_unknown_toi_count` status-file field (never silent, never
+  failing the run). A genuinely wrong games count still raises
+  `CompletenessError` exactly as before -- this exception matches only
+  the one specific null-TOI-skater shape, nothing else.
+  `CURRENT_SCHEMA_VERSION` bumped 23 -> 24 (pure bookkeeping bridge
+  `migrate_any_role_baseline_v23_to_v24`). **Durable call-count
+  accounting:** the status file used to report zero/blank calls-used
+  for a league that crashed mid-run, because `--json-summary` is only
+  ever written at the very end of a successful run -- `http.py`'s
+  `RateLimitedSession` gained an optional `call_count_path` that's
+  written to disk after EVERY single HTTP attempt (success or
+  failure), independent of `--json-summary`; a new
+  `--call-count-file`/`call_count_path` plumbed through
+  `build_source`/`build_pwhl_source` -> `run`/`run_pwhl` -> CLI
+  argparse. `scripts/refresh.sh` now reads `calls_used` EXCLUSIVELY
+  from this durable file (every other status field still comes from
+  `--json-summary` only on success) -- confirmed via a real mid-run
+  crash simulation (a real `RateLimitedSession` + monkeypatched
+  `cli_module` internals raising `CompletenessError` after 3 calls:
+  the durable file reads "3", `--json-summary` is confirmed never
+  written). **NHL shift-retry HTML fallback, fully removed from the
+  retry path** (not just confirmed dead, as a prior task had already
+  established -- see `docs/DATA-SOURCES.md` 1.10.5): every retry of an
+  awaiting-shift game used to waste a second, guaranteed-404 HTML-report
+  call before giving up; `ingest_team_shifts` now tries the
+  `shiftchart_api` only (1 call per retry instead of 2) -- the
+  HTML-parsing code itself (`get_html_shift_report`/
+  `parse_html_shift_report`/`build_shift_intervals_from_html`) is left
+  in place, unused, a possible future cleanup target, not deleted.
+  `config/refresh.json`'s NHL shift-retry headroom comment/
+  `docs/OPERATIONS.md`'s call-budget table both updated (up to ~5 calls
+  of headroom now, not ~10); `normal_max_calls`/`catchup_max_calls`
+  deliberately NOT reduced to match (extra safety margin, not a
+  re-tune this task asked for). **Gate staleness floor (both leagues
+  are tracked-team-only, a real gap, not a bug):** confirmed by reading
+  `ingest_team_games`/`ingest_pwhl_team_games` that BOTH leagues'
+  game-gated-refresh light/full decision is scoped entirely to the
+  tracked team's OWN schedule (Detroit/Clutch), never league-wide --
+  the league-wide peer table (every player's percentile baseline) is
+  only ever refreshed during a full pass, so a long enough gap with no
+  new tracked-team game (a bye week) would otherwise leave it stale
+  indefinitely with nothing in the gate ever noticing. New
+  `peers.py.league_peer_table_is_stale(league, season, max_days)`
+  reuses the peer file's own `generated_at` timestamp as the "last full
+  refresh" signal (elegant: that field is only ever written during a
+  full pass already, no new marker file needed); a new
+  `--max-days-since-full-refresh` flag on both `run`/`run_pwhl` forces
+  a full pass once that timestamp is old enough, even with zero new
+  tracked-team games. `config/refresh.json` gained a top-level (shared
+  across both leagues, unlike NHL-only `shift_retry`)
+  `max_days_since_full_refresh: 2` (PROPOSED, not owner-locked);
+  `scripts/refresh.sh` passes it to both leagues' invocations. **Document
+  write-order/consistency (investigated, NOT changed this round, by
+  design):** `run_pwhl` writes games -> shots -> peers -> player_metrics
+  -> team_summary -> team_record, in that order; the Adolfsson-style
+  crash happens inside `compute_and_write_player_metrics` BEFORE any
+  player document is written (the reconciliation check runs before the
+  write loop), so a crash there leaves every already-on-disk player
+  document simply stale, never partially written or corrupted -- same
+  is true of the equivalent NHL order. A full transactional (all-or-
+  none) redesign across `run`/`run_pwhl` so a crash never leaves ANY
+  document stale relative to its siblings would be a much larger,
+  riskier change than this task's narrow scope -- **deliberately not
+  attempted; this gap stays open.** Pipeline: 903 passed (up from 831)/
+  ruff clean; `scripts/tests/test_refresh.sh` 90 passed (up from 86);
+  `scripts/tests/test_install_launchd.sh` 14 passed (unaffected,
+  confirmed not just assumed). **Offline recovery, same task:** real
+  `data/nhl/` and `data/pwhl/` both recomputed end-to-end offline
+  (NHL career baselines bridged via `migrate-career-baselines` 23 ->
+  24 first; both leagues' player-metrics/team-summary recomputed
+  directly against already-on-disk games/peers/shifts/shots via a
+  `max_calls_per_run=0`-capped source, confirming zero live calls were
+  actually attempted) -- real PWHL `data/pwhl/players/305.json` (Nina
+  Jobst-Smith) now correctly shows 5 games/1G/5A/6P (was stuck stale
+  at 4 games/0G/3A/3P before this recompute), and Adolfsson's own doc
+  shows exactly the designed shape (`games: 3`, `avg_toi_seconds:
+  null` -- `raw_sum`'s existing, pre-existing, correct fail-closed
+  behavior for a mixed-null window, not a new bug -- and her game-398
+  entry carries the new `toi_unavailable_reason` text). `check_
+  team_record_completeness` passes clean against the real recomputed
+  PWHL data (5 games played, 5 game files on disk, agree). Site:
+  `site/sample-data/` fully regenerated via a real `--source fixtures`
+  pipeline run under an isolated `io_paths.DATA_DIR` monkeypatch
+  (never touching real `data/`, same established convention);
+  `site/tests/fixtures/all-live/{nhl,pwhl}/...` copied from the real,
+  now-schema-24 recomputed `data/` (same single-player-per-league
+  shape as before -- confirmed team_summary leader lists referencing
+  players outside that fixture's own `players/` dir is the
+  pre-existing, tolerated convention, not something this round
+  introduced); `wrong-schema-version/nhl/players/8481523.json` hand-
+  patched again with `toi_unavailable_reason: null` on every game
+  entry, same established exception (deliberately shape-complete-but-
+  wrong-version by design). A full production build against the REAL
+  `data/` dir (not sample-data) succeeds (62 pages); site: 260 passed
+  (up from 237 pre-task), `npm run layout-check` clean (24 page/width
+  combinations, real data). No live calls, no commits, no AI
+  attribution added.

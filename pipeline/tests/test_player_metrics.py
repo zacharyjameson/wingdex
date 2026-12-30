@@ -1005,6 +1005,7 @@ class TestLast10TotalsAndGames:
             "plus_minus": 1,
             "pim": 0,
             "toi_seconds": 1000,
+            "toi_unavailable_reason": None,
             "shots_against": None,
             "saves": None,
             "goals_against": None,

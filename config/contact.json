@@ -1,0 +1,5 @@
+{
+  "$comment": "Hand-maintained, committed -- see config/contact.schema.json. User-Agent-contact task (2026-12-30): the pipeline's honest User-Agent (http.py's USER_AGENT) used to point at a hardcoded, non-resolving GitHub URL baked directly into http.py. The contact value now lives here instead, so fixing it is a one-line data edit, not a code change. `user_agent_contact_url` is STILL the placeholder as of this writing (identical to placeholder_contact_url below) -- the owner needs to replace it with a real, resolving URL (a project page, an issue tracker, a contact form -- no personal name or email, per this project's no-secrets rule) before relying on any real live-call volume. Until then: scripts/refresh.sh prints a loud warning on every live (non-dry-run) run, and scripts/install-launchd.sh refuses to install the scheduled job at all -- both via `python -m wingdex_pipeline.contact_config --check`, see that module's docstring.",
+  "placeholder_contact_url": "https://example.invalid/wingdex-contact",
+  "user_agent_contact_url": "https://example.invalid/wingdex-contact"
+}

@@ -9,10 +9,14 @@
   Mac wakes from sleep; it does NOT wake a sleeping Mac to run one on time).
 
   Placeholders (replaced by scripts/install-launchd.sh, never edited here):
-    __REFRESH_SCRIPT_PATH__  -- absolute path to scripts/refresh.sh
-    __WORKING_DIRECTORY__    -- absolute path to the repo root
-    __STDOUT_LOG_PATH__      -- absolute path for launchd's own stdout capture
-    __STDERR_LOG_PATH__      -- absolute path for launchd's own stderr capture
+    __REFRESH_SCRIPT_PATH__          -- absolute path to scripts/refresh.sh
+    __WORKING_DIRECTORY__            -- absolute path to the repo root
+    __STDOUT_LOG_PATH__              -- absolute path for launchd's own stdout capture
+    __STDERR_LOG_PATH__              -- absolute path for launchd's own stderr capture
+    __START_CALENDAR_INTERVAL_XML__  -- one <dict>Hour/Minute</dict> per entry in
+                                         config/refresh.json's scheduled_times (game-gated-
+                                         refresh task, 2026-12-30) -- see that script for how
+                                         it's built; this is raw XML, not a scalar substitution
 -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -34,17 +38,20 @@
   <key>WorkingDirectory</key>
   <string>__WORKING_DIRECTORY__</string>
 
-  <!-- Nightly at 04:30 local time: games (including West Coast ones) have
-       long finished by then, and the NHL's own shift-chart data lags
-       anyway (see docs/DATA-SOURCES.md 1.10.2) -- running any earlier has
-       no benefit. -->
+  <!-- One entry per config/refresh.json's scheduled_times (default: just
+       04:30 local -- games, including West Coast ones, have long finished
+       by then, and the NHL's own shift-chart data lags anyway, see
+       docs/DATA-SOURCES.md 1.10.2, so running any earlier has no benefit).
+       An owner-added extra slot (e.g. a late-evening one, for same-day
+       updates after a late game) is harmless on a night with nothing new
+       to report -- see cli.py's game-gated refresh, docs/OPERATIONS.md
+       "Game-gated refresh" -- this installer doesn't need to know WHY a
+       slot exists, only to schedule it. install-launchd.sh substitutes
+       the actual <dict>...</dict> entry/entries below (a single <dict> for
+       one time, an <array> of them for more than one -- both are valid
+       StartCalendarInterval shapes per launchd.plist(5)). -->
   <key>StartCalendarInterval</key>
-  <dict>
-    <key>Hour</key>
-    <integer>4</integer>
-    <key>Minute</key>
-    <integer>30</integer>
-  </dict>
+  __START_CALENDAR_INTERVAL_XML__
 
   <!-- Do not also run once immediately whenever this agent is (re)loaded --
        a load/reload (e.g. after `launchctl bootstrap`, or at every login)

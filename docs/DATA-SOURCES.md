@@ -772,6 +772,26 @@ a specific reason to -- e.g. trying the exact same URL again after
 enough time has passed that a transient outage becomes less likely, or
 discovering a replacement reporting tool at a different path.
 
+**1.10.6 The fallback is now also REMOVED from the retry path itself
+(NHL-shift-retry task, 2026-12-30), not just confirmed dead.** Zero
+further live calls were needed to confirm this -- 1.10.5 above already
+established, with zero ambiguity, that every attempt 404s. The reason
+to actually remove the call (not just leave it dead-but-present) is the
+bounded shift-data retry feature added the same day as 1.10.5
+(`max_games_per_run`/`max_age_days`, see `docs/OPERATIONS.md`'s "Game-
+gated refresh"): every retried "awaiting shift data" game was spending
+**3 calls per attempt** (1 shift-chart + 2 HTML, home and visitor) to
+learn, every single time, the same thing 1.10.5 already knew for
+certain -- a guaranteed 404. `ingest_team_shifts` now marks a game
+unavailable immediately once the shift-chart API itself returns zero
+rows, so a retried game now costs **1 call per attempt**, not 3. The
+HTML-parsing code itself (`sources/nhl.py`'s
+`get_html_shift_report`/`parse_html_shift_report`/
+`build_shift_intervals_from_html`/`HtmlShiftReportParseError`) is left
+in place, unused -- a narrow "stop calling it" fix, not a broader
+"delete the dead code" one; see CLAUDE.md's Open items for that as a
+possible future cleanup.
+
 **Calls used this probe: 12 of the 12 NHL budget** (6 to the shiftcharts
 endpoint across different games to find the lag boundary, 1 historical
 sanity check, 1 to re-derive game 2026020250's date, 1 to fetch+save the

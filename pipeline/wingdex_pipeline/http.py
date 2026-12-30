@@ -30,12 +30,55 @@ that's a real problem (bad game id, broken URL), not a transient one.
 from __future__ import annotations
 
 import random
+import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import requests
 
-USER_AGENT = "wingdex-fan-analytics/0.1 (+https://github.com/wingdex/wingdex; nightly fan analytics pipeline)"
+from wingdex_pipeline.contact_config import ContactConfigError, contact_url, is_placeholder_contact
+
+# Fallback only for the (should-never-happen-in-this-repo) case where
+# config/contact.json itself is missing/invalid -- http.py must still be
+# able to build SOME honest User-Agent rather than crash on import; the
+# placeholder-contact warning below still fires in that case too (an
+# unreadable config is treated the same as "still a placeholder," not
+# silently skipped).
+_FALLBACK_CONTACT_URL = "https://example.invalid/wingdex-contact"
+
+
+def _build_user_agent() -> str:
+    try:
+        url = contact_url()
+    except ContactConfigError:
+        url = _FALLBACK_CONTACT_URL
+    return f"wingdex-fan-analytics/0.1 (+{url}; nightly fan analytics pipeline)"
+
+
+def _warn_if_placeholder_contact() -> None:
+    """User-Agent-contact task (2026-12-30): a SECOND, independent
+    warning layer from scripts/refresh.sh's own (also independent)
+    check -- this one fires for ANY caller that builds a live
+    RateLimitedSession, including a by-hand `uv run wingdex-pipeline
+    run --source live` that bypasses refresh.sh entirely. Printed once
+    per session construction (not per request) to avoid log spam.
+    """
+    try:
+        placeholder = is_placeholder_contact()
+    except ContactConfigError:
+        placeholder = True  # unreadable config: treat the same as "still a placeholder"
+    if placeholder:
+        print(
+            "[wingdex-pipeline] WARNING: the User-Agent contact URL in config/contact.json "
+            "is still the placeholder -- replace user_agent_contact_url with a real, "
+            "resolving URL (no personal name or email) before relying on this at any real "
+            "live-call volume. See that file's own $comment.",
+            file=sys.stderr,
+        )
+
+
+USER_AGENT = _build_user_agent()
 
 DEFAULT_MIN_INTERVAL_SECONDS = 1.0
 DEFAULT_TIMEOUT_SECONDS = 15.0
@@ -84,7 +127,9 @@ class RateLimitedSession:
         max_calls_per_run: int = DEFAULT_MAX_CALLS_PER_RUN,
         max_retries: int = DEFAULT_MAX_RETRIES,
         max_consecutive_failures: int = DEFAULT_MAX_CONSECUTIVE_FAILURES,
+        call_count_path: Path | str | None = None,
     ) -> None:
+        _warn_if_placeholder_contact()
         self._session = requests.Session()
         self._session.headers["User-Agent"] = USER_AGENT
         self._min_interval_seconds = min_interval_seconds
@@ -92,11 +137,28 @@ class RateLimitedSession:
         self._max_calls_per_run = max_calls_per_run
         self._max_retries = max_retries
         self._max_consecutive_failures = max_consecutive_failures
+        # Durable call-count accounting (crash-accounting task,
+        # 2026-12-30): `call_count` below is already accurate in
+        # memory at any point, but a crash mid-run (an uncaught
+        # exception, e.g. a CompletenessError) means nothing ever reads
+        # it -- `scripts/refresh.sh`'s own --json-summary file is only
+        # written at the END of a successful run, so a run that died
+        # partway through reported NO calls used at all, even though it
+        # may have spent dozens. When `call_count_path` is given, every
+        # single successful request OVERWRITES that file with the
+        # current running count (plain integer text, no JSON needed for
+        # one number) -- so even a crash leaves behind an accurate,
+        # as-of-last-call count for refresh.sh to read regardless of
+        # the run's exit code. One tiny file write per call is
+        # negligible at this pipeline's real call volumes (well under
+        # 300/run).
+        self._call_count_path = Path(call_count_path) if call_count_path is not None else None
 
         self._last_request_at: float | None = None
         self._call_count = 0
         self._consecutive_failures = 0
         self._circuit_open = False
+        self._write_call_count()
 
     @property
     def call_count(self) -> int:
@@ -108,6 +170,20 @@ class RateLimitedSession:
         used internally to change behavior (that's `_check_budget`'s job).
         """
         return self._call_count
+
+    def _write_call_count(self) -> None:
+        if self._call_count_path is None:
+            return
+        try:
+            self._call_count_path.parent.mkdir(parents=True, exist_ok=True)
+            self._call_count_path.write_text(str(self._call_count), encoding="utf-8")
+        except OSError:
+            # Durable accounting is a nice-to-have for refresh.sh's
+            # status reporting, never something a real pipeline run
+            # should fail over (a full disk / permissions problem here
+            # is a separate, much bigger problem that will surface on
+            # its own elsewhere).
+            pass
 
     def get_json(self, url: str, params: dict[str, Any] | None = None) -> Any:
         data, _raw_bytes = self._get(url, params)
@@ -148,6 +224,7 @@ class RateLimitedSession:
             self._check_budget()
             self._wait_for_slot()
             self._call_count += 1
+            self._write_call_count()
 
             try:
                 response = self._session.get(

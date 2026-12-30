@@ -16,13 +16,16 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from wingdex_pipeline import inspect as inspect_module
-from wingdex_pipeline.completeness import check_team_record_completeness
+from wingdex_pipeline.completeness import CompletenessError, check_team_record_completeness
 from wingdex_pipeline.contract_canary import run_live_canary, run_live_pwhl_canary
 from wingdex_pipeline.http import RateLimitedSession
 from wingdex_pipeline.ingest import (
+    games_awaiting_shift_data,
     ingest_pwhl_team_games,
     ingest_pwhl_team_shots,
     ingest_team_games,
@@ -35,26 +38,43 @@ from wingdex_pipeline.metrics.player_metrics import compute_and_write_player_met
 from wingdex_pipeline.metrics.team_record import compute_and_write_team_record
 from wingdex_pipeline.metrics.team_summary import compute_and_write_team_summary
 from wingdex_pipeline.migrations import migrate_career_baselines_on_disk
-from wingdex_pipeline.peers import now_iso, refresh_league_peers, refresh_pwhl_league_peers
-from wingdex_pipeline.sources.nhl import NHLFixtureSource, NHLLiveSource, NHLSource
+from wingdex_pipeline.peers import (
+    league_peer_table_is_stale,
+    now_iso,
+    refresh_league_peers,
+    refresh_pwhl_league_peers,
+)
+from wingdex_pipeline.sources.nhl import NHLFixtureSource, NHLLiveSource, NHLSource, list_finished_games
 from wingdex_pipeline.sources.pwhl import PWHLFixtureSource, PWHLLiveSource, PWHLSource
 
 FIXTURE_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "nhl"
 PWHL_FIXTURE_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "pwhl"
 
 
-def build_source(source_name: str, *, max_calls: int | None = None) -> NHLSource:
+def build_source(
+    source_name: str, *, max_calls: int | None = None, call_count_path: Path | None = None
+) -> NHLSource:
     if source_name == "live":
-        kwargs = {} if max_calls is None else {"max_calls_per_run": max_calls}
+        kwargs: dict[str, Any] = {}
+        if max_calls is not None:
+            kwargs["max_calls_per_run"] = max_calls
+        if call_count_path is not None:
+            kwargs["call_count_path"] = call_count_path
         return NHLLiveSource(RateLimitedSession(**kwargs))
     if source_name == "fixtures":
         return NHLFixtureSource(FIXTURE_DIR)
     raise ValueError(f"Unknown source {source_name!r}")
 
 
-def build_pwhl_source(source_name: str, *, max_calls: int | None = None) -> PWHLSource:
+def build_pwhl_source(
+    source_name: str, *, max_calls: int | None = None, call_count_path: Path | None = None
+) -> PWHLSource:
     if source_name == "live":
-        kwargs = {} if max_calls is None else {"max_calls_per_run": max_calls}
+        kwargs: dict[str, Any] = {}
+        if max_calls is not None:
+            kwargs["max_calls_per_run"] = max_calls
+        if call_count_path is not None:
+            kwargs["call_count_path"] = call_count_path
         return PWHLLiveSource(RateLimitedSession(**kwargs))
     if source_name == "fixtures":
         return PWHLFixtureSource(PWHL_FIXTURE_DIR)
@@ -68,12 +88,106 @@ def _write_json_summary(path: Path, summary: dict) -> None:
         f.write("\n")
 
 
+def _reconcile_team_record(
+    team_record: dict,
+    *,
+    league: str,
+    team: str,
+    source_name: str,
+    recompute: Callable[[], dict],
+) -> tuple[dict, str]:
+    """Team-record-reconciliation task (2026-12-30): `check_team_record_
+    completeness` compares a standings snapshot captured by one fetch
+    against games ingested by a separate, earlier fetch -- a real game
+    finishing in the gap between the two produces a transient mismatch
+    that is nobody's bug, just timing. Never weakens the check itself
+    (it still raises `CompletenessError` on a real mismatch, same as
+    always) -- this only wraps the CALLER's handling of that: retry the
+    ingest once (`recompute`, which re-fetches the schedule/games and
+    rebuilds team_record -- cheap and idempotent if nothing changed), and
+    re-check. If it still mismatches after that one retry, don't crash
+    the run -- every document this run wrote is still individually
+    valid -- log it, return the (still-published) team_record anyway,
+    and report "persisted_mismatch" so the caller can mark this league's
+    run "partial" rather than "ok"; the next run's own fetches will
+    re-check from scratch.
+
+    Returns `(team_record, outcome)` where `outcome` is one of "ok" (no
+    mismatch, or `source_name != "live"` so the check doesn't apply --
+    fixtures/non-live sources have no real standings-vs-games timing to
+    reconcile), "retried_ok" (mismatched once, resolved by the retry),
+    or "persisted_mismatch" (mismatched both times).
+    """
+    if source_name != "live":
+        return team_record, "ok"
+    try:
+        check_team_record_completeness(team_record, league=league, team=team)
+        return team_record, "ok"
+    except CompletenessError as exc:
+        print(
+            f"[wingdex-pipeline] WARNING: team-record completeness mismatch for {league}/{team} "
+            f"(likely a game finishing between the games-ingest fetch and the standings fetch) -- "
+            f"retrying the ingest once: {exc}"
+        )
+        team_record = recompute()
+        try:
+            check_team_record_completeness(team_record, league=league, team=team)
+            print(f"[wingdex-pipeline] team-record completeness OK for {league}/{team} after retry.")
+            return team_record, "retried_ok"
+        except CompletenessError as exc2:
+            print(
+                f"[wingdex-pipeline] WARNING: team-record completeness mismatch PERSISTED after "
+                f"retry for {league}/{team} -- publishing anyway (every document this run wrote "
+                "is individually valid) and marking this league's run 'partial'; the next run "
+                f"will re-check from scratch. {exc2}",
+                file=sys.stderr,
+            )
+            return team_record, "persisted_mismatch"
+
+
+def _fetch_and_write_nhl_team_record(
+    source: NHLSource, *, team: str, season: str, schedule: dict, data_source: str
+) -> dict:
+    standings_fetch = source.get_standings_now()
+    team_stats_fetch = source.get_team_stats_league_wide(season)
+    return compute_and_write_team_record(
+        league="nhl",
+        team=team,
+        season=season,
+        generated_at=now_iso(),
+        data_source=data_source,
+        standings_fetch=standings_fetch,
+        team_stats_fetch=team_stats_fetch,
+        schedule=schedule,
+    )
+
+
+def _fetch_and_write_pwhl_team_record(
+    source: PWHLSource, *, team: str, season_id: str, data_source: str
+) -> dict:
+    # Same generous window as the original call site -- see
+    # run_pwhl's own comment on scorebar_fetch below.
+    scorebar_fetch = source.get_scorebar(days_back=200, days_ahead=200)
+    return compute_and_write_team_record(
+        league="pwhl",
+        team=team,
+        season=season_id,
+        generated_at=now_iso(),
+        data_source=data_source,
+        scorebar_rows=scorebar_fetch.rows,
+    )
+
+
 def run(
     *,
     team: str,
     source_name: str,
     max_calls: int | None = None,
     json_summary_path: Path | None = None,
+    call_count_path: Path | None = None,
+    shift_retry_max_games: int | None = None,
+    shift_retry_max_age_days: int | None = None,
+    max_days_since_full_refresh: int | None = None,
 ) -> int:
     """`max_calls` caps this run's live HTTP call budget below
     http.py's own default (300) -- e.g. for a deliberately
@@ -81,6 +195,49 @@ def run(
     docs/DATA-SOURCES.md and docs/METRICS.md "Data and limitations").
     Ignored for --source fixtures (no network calls to cap). `None`
     (the default) keeps RateLimitedSession's own default.
+
+    `call_count_path` (crash-accounting task, 2026-12-30): passed
+    straight through to `RateLimitedSession`'s own `call_count_path` --
+    see http.py's docstring on it. Unlike `json_summary_path` below,
+    this file is updated DURABLY after every single live call, so it
+    still holds an accurate count even if this function raises before
+    reaching its own normal return. Ignored (no file written) for
+    `--source fixtures`, same as `max_calls` -- no live calls happen to
+    count. `scripts/refresh.sh` reads this file (not json_summary_path)
+    for "calls used," specifically so a crashed run still reports a
+    real number instead of none at all.
+
+    `shift_retry_max_games`/`shift_retry_max_age_days`: passed straight
+    through to `ingest_team_shifts`'s own bounded-retry params (game-
+    gated-refresh task, 2026-12-30) -- see that function's docstring.
+    `None` (the default) keeps its original unbounded-every-awaiting-
+    game behavior.
+
+    **Game-gated refresh** (same task): right after the games-ingest
+    fetch above, this checks whether there's anything new to do at all
+    -- any newly-finished game, OR any previously-ingested game still
+    awaiting shift data within `shift_retry_max_age_days`. If not, this
+    runs only a LIGHT pass (team-record/standings refresh, reusing the
+    schedule this run already fetched) and returns early, skipping the
+    league-wide peer-table refresh, bio fetches, and career-baseline
+    checks entirely -- there's no new game for any of those to act on,
+    so spending calls on them on an off night (or a scheduled run that
+    just happens to land between games) is pure waste. See
+    docs/OPERATIONS.md "Game-gated refresh" for the full rule.
+
+    **Gate staleness floor** (gate-semantics task, 2026-12-30): the
+    light/full decision above is entirely based on the TRACKED TEAM's
+    own schedule (a new Detroit game, or a game of Detroit's still
+    awaiting shift data) -- it says nothing about the rest of the
+    league. The league-wide peer table every player's percentile is
+    ranked against is only ever refreshed during a full pass, so a long
+    enough stretch without a new Detroit game (a bye week, an All-Star
+    break) would otherwise leave it stale relative to the rest of the
+    league, which keeps playing regardless. `max_days_since_full_refresh`
+    (if given) forces a full pass anyway once the peer table's own
+    `generated_at` is at least this many days old -- see
+    `peers.league_peer_table_is_stale`. `None` (the default) disables
+    this and preserves the original new-game-only gate.
 
     `json_summary_path`, if given, gets one machine-readable JSON
     document written at the end of a SUCCESSFUL run (never on a crash --
@@ -91,7 +248,7 @@ def run(
     missing or stale file here is a refresh.sh-level concern, not a
     pipeline one.
     """
-    source = build_source(source_name, max_calls=max_calls)
+    source = build_source(source_name, max_calls=max_calls, call_count_path=call_count_path)
 
     print("[wingdex-pipeline] validating + publishing league capabilities config...")
     publish_league_capabilities()
@@ -105,6 +262,98 @@ def run(
     )
     if ingest_result.written_game_ids:
         print(f"  new game ids: {ingest_result.written_game_ids}")
+
+    finished_games = list_finished_games(ingest_result.schedule, team)
+    awaiting_games, given_up_games = games_awaiting_shift_data(
+        "nhl", team, finished_games, max_age_days=shift_retry_max_age_days
+    )
+    peer_table_stale = league_peer_table_is_stale(
+        "nhl", ingest_result.season, max_days=max_days_since_full_refresh
+    )
+    something_new = bool(ingest_result.written_game_ids) or bool(awaiting_games) or peer_table_stale
+
+    def _calls_used() -> int | None:
+        return source._http.call_count if hasattr(source, "_http") else None
+
+    if not something_new:
+        print(
+            "[wingdex-pipeline] nothing new since last ingest (no newly finished games, no "
+            "games awaiting shift data within retry bounds) -- running the light pass only: "
+            "team-record/standings refresh. Skipping the league-wide peer-table refresh, "
+            "bio fetches, and career-baseline checks (see docs/OPERATIONS.md "
+            "'Game-gated refresh')."
+        )
+        if given_up_games:
+            print(
+                f"[wingdex-pipeline] WARNING: permanently given up on shift data for game "
+                f"id(s) {given_up_games} -- older than {shift_retry_max_age_days} day(s), "
+                "never retried again. This does NOT fail the run.",
+                file=sys.stderr,
+            )
+
+        print(
+            "[wingdex-pipeline] computing team record (standings, team vitals, recent/upcoming "
+            "games -- 2 extra calls: standings/now + team/summary)..."
+        )
+        team_record = _fetch_and_write_nhl_team_record(
+            source,
+            team=team,
+            season=ingest_result.season,
+            schedule=ingest_result.schedule,
+            data_source=source_name,
+        )
+
+        def _recompute_light() -> dict:
+            retry_ingest = ingest_team_games(source, team=team)
+            return _fetch_and_write_nhl_team_record(
+                source,
+                team=team,
+                season=retry_ingest.season,
+                schedule=retry_ingest.schedule,
+                data_source=source_name,
+            )
+
+        team_record, reconciliation_outcome = _reconcile_team_record(
+            team_record, league="nhl", team=team, source_name=source_name, recompute=_recompute_light
+        )
+        print(
+            f"  rank {team_record['team_record']['rank']['league']['value']} of "
+            f"{team_record['team_record']['rank']['league']['of']}, "
+            f"{team_record['team_record']['points']} points"
+        )
+
+        if json_summary_path is not None:
+            _write_json_summary(
+                json_summary_path,
+                {
+                    "league": "nhl",
+                    "team": team,
+                    "season": ingest_result.season,
+                    "source": source_name,
+                    "calls_used": _calls_used(),
+                    "max_calls": max_calls,
+                    "gate": "light",
+                    "games_ingested": len(ingest_result.written_game_ids),
+                    "games_skipped": len(ingest_result.skipped_game_ids),
+                    "games_shifts_unavailable": [],
+                    "games_shifts_deferred": [],
+                    "games_shifts_given_up": given_up_games,
+                    "career_fetch_failed_player_ids": [],
+                    "appearance_unknown_toi": [],
+                    "reconciliation": reconciliation_outcome,
+                },
+            )
+
+        print("[wingdex-pipeline] done (light pass).")
+        return 0
+
+    if not (ingest_result.written_game_ids or awaiting_games) and peer_table_stale:
+        print(
+            "[wingdex-pipeline] no new Detroit game or awaiting-shift retry, but the "
+            f"league-wide peer table is >= {max_days_since_full_refresh} day(s) stale -- "
+            "forcing a full pass anyway so position-pool percentiles don't silently fall "
+            "behind the rest of the league (see docs/OPERATIONS.md 'Game-gated refresh')."
+        )
 
     print(f"[wingdex-pipeline] ingesting shot events for finished {team} games (1 extra call/game)...")
     shots_result = ingest_team_shots(source, team=team)
@@ -129,13 +378,20 @@ def run(
     # available rather than whatever a prior run last wrote (or
     # nothing, on a first-ever run).
     print(f"[wingdex-pipeline] ingesting shift data for finished {team} games...")
-    shifts_result = ingest_team_shifts(source, team=team)
+    shifts_result = ingest_team_shifts(
+        source,
+        team=team,
+        max_games_per_run=shift_retry_max_games,
+        max_age_days=shift_retry_max_age_days,
+    )
     print(
         f"  wrote shifts for {len(shifts_result.written_game_ids)} game(s) "
-        f"({len(shifts_result.shiftchart_source_game_ids)} via shiftchart_api, "
-        f"{len(shifts_result.html_report_source_game_ids)} via html_report), "
+        f"(shiftchart_api only -- the legacy html_report fallback was removed "
+        "2026-12-30, confirmed dead), "
         f"skipped {len(shifts_result.skipped_game_ids)} already-ingested, "
-        f"{len(shifts_result.unavailable_game_ids)} unavailable this run"
+        f"{len(shifts_result.unavailable_game_ids)} unavailable this run, "
+        f"{len(shifts_result.deferred_game_ids)} deferred (per-run cap), "
+        f"{len(shifts_result.given_up_game_ids)} given up (too old)"
     )
     if shifts_result.unavailable_game_ids:
         print(
@@ -143,6 +399,14 @@ def run(
             f"{shifts_result.unavailable_game_ids} (see warnings above) -- those games' "
             "deployment/linemate data is incomplete this run and will be retried "
             "automatically on a later run. This does NOT fail the run.",
+            file=sys.stderr,
+        )
+    if shifts_result.given_up_game_ids:
+        print(
+            f"[wingdex-pipeline] WARNING: permanently given up on shift data for game "
+            f"id(s) {shifts_result.given_up_game_ids} -- older than "
+            f"{shift_retry_max_age_days} day(s), never retried again. This does NOT fail "
+            "the run.",
             file=sys.stderr,
         )
 
@@ -181,6 +445,17 @@ def run(
             "the run.",
             file=sys.stderr,
         )
+    # Already printed per-player inside compute_and_write_player_metrics
+    # (completeness.py's module docstring item 2) -- this is just the
+    # one-line roll-up plus what goes into the status file, so a flagged
+    # player is never visible only via a scrollback log line.
+    if metrics_result.appearance_unknown_toi:
+        print(
+            "[wingdex-pipeline] WARNING: "
+            f"{len(metrics_result.appearance_unknown_toi)} appearance(s) counted with "
+            "unknown TOI (see warnings above). This does NOT fail the run.",
+            file=sys.stderr,
+        )
 
     print("[wingdex-pipeline] computing team summary (home page leaders + form highlights)...")
     team_summary = compute_and_write_team_summary(
@@ -193,20 +468,27 @@ def run(
         "[wingdex-pipeline] computing team record (standings, team vitals, recent/upcoming "
         "games -- 2 extra calls: standings/now + team/summary)..."
     )
-    standings_fetch = source.get_standings_now()
-    team_stats_fetch = source.get_team_stats_league_wide(ingest_result.season)
-    team_record = compute_and_write_team_record(
-        league="nhl",
+    team_record = _fetch_and_write_nhl_team_record(
+        source,
         team=team,
         season=ingest_result.season,
-        generated_at=now_iso(),
-        data_source=source_name,
-        standings_fetch=standings_fetch,
-        team_stats_fetch=team_stats_fetch,
         schedule=ingest_result.schedule,
+        data_source=source_name,
     )
-    if source_name == "live":
-        check_team_record_completeness(team_record, league="nhl", team=team)
+
+    def _recompute_full() -> dict:
+        retry_ingest = ingest_team_games(source, team=team)
+        return _fetch_and_write_nhl_team_record(
+            source,
+            team=team,
+            season=retry_ingest.season,
+            schedule=retry_ingest.schedule,
+            data_source=source_name,
+        )
+
+    team_record, reconciliation_outcome = _reconcile_team_record(
+        team_record, league="nhl", team=team, source_name=source_name, recompute=_recompute_full
+    )
     print(
         f"  rank {team_record['team_record']['rank']['league']['value']} of "
         f"{team_record['team_record']['rank']['league']['of']}, "
@@ -221,12 +503,25 @@ def run(
                 "team": team,
                 "season": ingest_result.season,
                 "source": source_name,
-                "calls_used": source._http.call_count if hasattr(source, "_http") else None,
+                "calls_used": _calls_used(),
                 "max_calls": max_calls,
+                "gate": "full",
                 "games_ingested": len(ingest_result.written_game_ids),
                 "games_skipped": len(ingest_result.skipped_game_ids),
                 "games_shifts_unavailable": shifts_result.unavailable_game_ids,
+                "games_shifts_deferred": shifts_result.deferred_game_ids,
+                "games_shifts_given_up": shifts_result.given_up_game_ids,
                 "career_fetch_failed_player_ids": metrics_result.career_fetch_failed_player_ids,
+                "appearance_unknown_toi": [
+                    {
+                        "role": a.role,
+                        "player_id": a.player_id,
+                        "name": a.name,
+                        "game_id": a.game_id,
+                    }
+                    for a in metrics_result.appearance_unknown_toi
+                ],
+                "reconciliation": reconciliation_outcome,
             },
         )
 
@@ -240,6 +535,8 @@ def run_pwhl(
     source_name: str,
     max_calls: int | None = None,
     json_summary_path: Path | None = None,
+    call_count_path: Path | None = None,
+    max_days_since_full_refresh: int | None = None,
 ) -> int:
     """PWHL counterpart of `run` -- see ingest.ingest_pwhl_team_games and
     peers.refresh_pwhl_league_peers for the league-specific fetch/parse
@@ -247,9 +544,16 @@ def run_pwhl(
     are shared with NHL: both are already config/capability-driven per
     league (config/leagues.json's `capabilities.rate_form`/`.style`/
     `.career`/`window_games`/`stat_definitions`), not NHL-specific code
-    paths. `json_summary_path`: see `run`'s docstring -- same contract.
+    paths. `json_summary_path`/`call_count_path`: see `run`'s docstring --
+    same contract (this is exactly the crash this task exists for: a real
+    PWHL run that raised CompletenessError partway through -- see
+    completeness.py's module docstring item 2 -- used to report zero
+    calls used in the status file even though it had already spent
+    several; `call_count_path` is what fixes that). `max_days_since_full_refresh`:
+    see `run`'s docstring -- same gate-staleness floor, same default
+    (`None` = disabled).
     """
-    source = build_pwhl_source(source_name, max_calls=max_calls)
+    source = build_pwhl_source(source_name, max_calls=max_calls, call_count_path=call_count_path)
 
     print("[wingdex-pipeline] validating + publishing league capabilities config...")
     publish_league_capabilities()
@@ -278,6 +582,82 @@ def run_pwhl(
             "refetch). This does NOT fail the run.",
             file=sys.stderr,
         )
+
+    # Game-gated refresh (2026-12-30): PWHL has no NHL-style "awaiting
+    # shift data for weeks" limbo -- enrich_pwhl_games_with_shifts
+    # attempts and permanently resolves (fetched or unavailable) a
+    # game's skater TOI in the SAME run it writes that game's base
+    # document (see ingest.py's own docstring). So "anything new" here
+    # is just "any newly-finished game" -- no separate awaiting-shift
+    # check needed the way NHL's gate has one. Gate-staleness floor
+    # (gate-semantics task, 2026-12-30): same rationale as `run`'s own
+    # -- this gate is entirely about the Clutch's OWN schedule, so a
+    # long enough stretch without a new Clutch game would otherwise
+    # leave the league-wide peer table (every player's percentile
+    # baseline) stale relative to the rest of the PWHL.
+    peer_table_stale = league_peer_table_is_stale(
+        "pwhl", ingest_result.season_id, max_days=max_days_since_full_refresh
+    )
+    if not ingest_result.written_game_ids and peer_table_stale:
+        print(
+            "[wingdex-pipeline] no new Clutch game, but the league-wide peer table is "
+            f">= {max_days_since_full_refresh} day(s) stale -- forcing a full pass anyway "
+            "so position-pool percentiles don't silently fall behind the rest of the PWHL "
+            "(see docs/OPERATIONS.md 'Game-gated refresh')."
+        )
+    if not ingest_result.written_game_ids and not peer_table_stale:
+        print(
+            "[wingdex-pipeline] nothing new since last ingest (no newly finished games) -- "
+            "running the light pass only: team-record/standings refresh. Skipping the "
+            "league-wide peer-table refresh and per-player metrics (see "
+            "docs/OPERATIONS.md 'Game-gated refresh')."
+        )
+        print(
+            "[wingdex-pipeline] computing PWHL team record (standings derived from the "
+            "scorebar feed, no separate standings endpoint exists -- 1 extra call)..."
+        )
+        team_record = _fetch_and_write_pwhl_team_record(
+            source, team=team, season_id=ingest_result.season_id, data_source=source_name
+        )
+
+        def _recompute_light_pwhl() -> dict:
+            retry_ingest = ingest_pwhl_team_games(
+                source, team_code=team, check_toi_plausibility=(source_name == "live")
+            )
+            return _fetch_and_write_pwhl_team_record(
+                source, team=team, season_id=retry_ingest.season_id, data_source=source_name
+            )
+
+        team_record, reconciliation_outcome = _reconcile_team_record(
+            team_record, league="pwhl", team=team, source_name=source_name, recompute=_recompute_light_pwhl
+        )
+        print(
+            f"  rank {team_record['team_record']['rank']['league']['value']} of "
+            f"{team_record['team_record']['rank']['league']['of']}, "
+            f"{team_record['team_record']['points']} points"
+        )
+
+        if json_summary_path is not None:
+            _write_json_summary(
+                json_summary_path,
+                {
+                    "league": "pwhl",
+                    "team": team,
+                    "season": ingest_result.season_id,
+                    "source": source_name,
+                    "calls_used": source._http.call_count if hasattr(source, "_http") else None,
+                    "max_calls": max_calls,
+                    "gate": "light",
+                    "games_ingested": 0,
+                    "games_skipped": len(ingest_result.skipped_game_ids),
+                    "games_shifts_unavailable": [],
+                    "appearance_unknown_toi": [],
+                    "reconciliation": reconciliation_outcome,
+                },
+            )
+
+        print("[wingdex-pipeline] done (light pass).")
+        return 0
 
     print(
         f"[wingdex-pipeline] ingesting shot events for finished PWHL {team} games (1 extra call/new game)..."
@@ -330,6 +710,18 @@ def run_pwhl(
             "the run.",
             file=sys.stderr,
         )
+    # Already printed per-player inside compute_and_write_player_metrics
+    # (completeness.py's module docstring item 2 -- this is the real,
+    # confirmed path for PWHL skaters, e.g. Jessica Adolfsson/game 398,
+    # see docs/DATA-SOURCES.md 2.11) -- this is just the one-line roll-up
+    # plus what goes into the status file.
+    if metrics_result.appearance_unknown_toi:
+        print(
+            "[wingdex-pipeline] WARNING: "
+            f"{len(metrics_result.appearance_unknown_toi)} appearance(s) counted with "
+            "unknown TOI (see warnings above). This does NOT fail the run.",
+            file=sys.stderr,
+        )
 
     print("[wingdex-pipeline] computing PWHL team summary (home page leaders + streak highlights)...")
     team_summary = compute_and_write_team_summary(
@@ -346,22 +738,21 @@ def run_pwhl(
         "[wingdex-pipeline] computing PWHL team record (standings derived from the scorebar "
         "feed, no separate standings endpoint exists -- 1 extra call)..."
     )
-    # Wide enough window to cover a full PWHL regular season (currently
-    # ~24 games per team, roughly Nov-May) -- see build_scorebar_url's
-    # docstring for why this feed stands in for a dedicated standings
-    # endpoint. 200 days back/ahead is a deliberately generous margin,
-    # not tuned to the exact season length.
-    scorebar_fetch = source.get_scorebar(days_back=200, days_ahead=200)
-    team_record = compute_and_write_team_record(
-        league="pwhl",
-        team=team,
-        season=ingest_result.season_id,
-        generated_at=now_iso(),
-        data_source=source_name,
-        scorebar_rows=scorebar_fetch.rows,
+    team_record = _fetch_and_write_pwhl_team_record(
+        source, team=team, season_id=ingest_result.season_id, data_source=source_name
     )
-    if source_name == "live":
-        check_team_record_completeness(team_record, league="pwhl", team=team)
+
+    def _recompute_full_pwhl() -> dict:
+        retry_ingest = ingest_pwhl_team_games(
+            source, team_code=team, check_toi_plausibility=(source_name == "live")
+        )
+        return _fetch_and_write_pwhl_team_record(
+            source, team=team, season_id=retry_ingest.season_id, data_source=source_name
+        )
+
+    team_record, reconciliation_outcome = _reconcile_team_record(
+        team_record, league="pwhl", team=team, source_name=source_name, recompute=_recompute_full_pwhl
+    )
     print(
         f"  rank {team_record['team_record']['rank']['league']['value']} of "
         f"{team_record['team_record']['rank']['league']['of']}, "
@@ -378,9 +769,20 @@ def run_pwhl(
                 "source": source_name,
                 "calls_used": source._http.call_count if hasattr(source, "_http") else None,
                 "max_calls": max_calls,
+                "gate": "full",
                 "games_ingested": len(ingest_result.written_game_ids),
                 "games_skipped": len(ingest_result.skipped_game_ids),
                 "games_shifts_unavailable": ingest_result.shifts.unavailable_game_ids,
+                "appearance_unknown_toi": [
+                    {
+                        "role": a.role,
+                        "player_id": a.player_id,
+                        "name": a.name,
+                        "game_id": a.game_id,
+                    }
+                    for a in metrics_result.appearance_unknown_toi
+                ],
+                "reconciliation": reconciliation_outcome,
             },
         )
 
@@ -580,6 +982,40 @@ def main(argv: list[str] | None = None) -> int:
         help="write a machine-readable JSON summary of this run to this path on success "
         "(calls used, games ingested, etc.) -- used by scripts/refresh.sh; see docs/OPERATIONS.md",
     )
+    run_parser.add_argument(
+        "--call-count-file",
+        default=None,
+        help="write the running live-call count to this path DURABLY, after every single "
+        "call, so it's accurate even if this run later crashes (ignored for --source "
+        "fixtures) -- used by scripts/refresh.sh to report 'calls used' for a failed run; "
+        "see docs/OPERATIONS.md and http.py's RateLimitedSession.call_count_path",
+    )
+    run_parser.add_argument(
+        "--shift-retry-max-games",
+        type=int,
+        default=None,
+        help="NHL only: attempt shift data for at most this many awaiting games this run, "
+        "oldest-first (default: unbounded -- every awaiting game, every run). See "
+        "docs/OPERATIONS.md 'Game-gated refresh'.",
+    )
+    run_parser.add_argument(
+        "--shift-retry-max-age-days",
+        type=int,
+        default=None,
+        help="NHL only: stop retrying a game's shift data once it's this many days past its "
+        "own game date (default: unbounded -- retried forever). See docs/OPERATIONS.md "
+        "'Game-gated refresh'.",
+    )
+    run_parser.add_argument(
+        "--max-days-since-full-refresh",
+        type=int,
+        default=None,
+        help="both leagues: force a full pass (league-wide peer-table refresh included) "
+        "once that table's own generated_at is at least this many days old, even with no "
+        "new tracked-team game -- prevents league-wide percentiles from going stale during "
+        "a bye week/break (default: disabled, gate only on a new game). See "
+        "docs/OPERATIONS.md 'Game-gated refresh'.",
+    )
 
     canary_parser = subparsers.add_parser(
         "canary",
@@ -672,18 +1108,25 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         team = args.team or "DET"
         json_summary_path = Path(args.json_summary) if args.json_summary else None
+        call_count_path = Path(args.call_count_file) if args.call_count_file else None
         if args.league == "pwhl":
             return run_pwhl(
                 team=team,
                 source_name=args.source,
                 max_calls=args.max_calls,
                 json_summary_path=json_summary_path,
+                call_count_path=call_count_path,
+                max_days_since_full_refresh=args.max_days_since_full_refresh,
             )
         return run(
             team=team,
             source_name=args.source,
             max_calls=args.max_calls,
             json_summary_path=json_summary_path,
+            call_count_path=call_count_path,
+            shift_retry_max_games=args.shift_retry_max_games,
+            shift_retry_max_age_days=args.shift_retry_max_age_days,
+            max_days_since_full_refresh=args.max_days_since_full_refresh,
         )
 
     if args.command == "canary":

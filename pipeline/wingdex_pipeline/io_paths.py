@@ -17,6 +17,7 @@ DATA_DIR = REPO_ROOT / "data"
 SCHEMA_DIR = DATA_DIR / "schema"
 LEAGUES_CONFIG_PATH = CONFIG_DIR / "leagues.json"
 LABELS_CONFIG_PATH = CONFIG_DIR / "labels.json"
+CONTACT_CONFIG_PATH = CONFIG_DIR / "contact.json"
 
 
 def league_capabilities_output_path() -> Path:

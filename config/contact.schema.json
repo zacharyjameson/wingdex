@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "contact.schema.json",
+  "title": "wingdex contact config",
+  "description": "config/contact.json's own shape -- the one URL the pipeline's honest User-Agent (http.py) advertises to the NHL/PWHL APIs as a way to reach the operator. NOT part of the pipeline/site data contract in data/schema/ -- validated directly by pipeline/wingdex_pipeline/contact_config.py before http.py builds its User-Agent string.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["placeholder_contact_url", "user_agent_contact_url"],
+  "properties": {
+    "$comment": { "type": "string" },
+    "placeholder_contact_url": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The exact sentinel value that means 'nobody has supplied a real contact URL yet'. user_agent_contact_url is a placeholder precisely when it equals this field -- a structural check, not a second hardcoded literal kept in sync by hand elsewhere."
+    },
+    "user_agent_contact_url": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The URL actually sent in every live request's User-Agent header. Replace with a real, resolving URL (a project page, an issue tracker, a contact-form link) before relying on live traffic at any real volume -- no personal name or email, per this project's no-secrets/no-personal-info rule."
+    }
+  }
+}

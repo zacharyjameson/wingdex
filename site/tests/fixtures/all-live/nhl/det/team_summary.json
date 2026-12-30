@@ -1,27 +1,27 @@
 {
-  "schema_version": 23,
+  "schema_version": 24,
   "league": "nhl",
   "team": "DET",
   "season": "20262027",
   "data_source": "live",
-  "generated_at": "2026-12-30T17:30:48+00:00",
+  "generated_at": "2026-12-30T19:27:13+00:00",
   "min_games_played_for_leaders": 10,
-  "team_games_played": 37,
+  "team_games_played": 40,
   "leaders": {
     "points": [
       {
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
-        "value": 37,
-        "games_played": 37
+        "value": 40,
+        "games_played": 40
       },
       {
         "player_id": 8479337,
         "name": "Alex DeBrincat",
         "position": "R",
-        "value": 28,
-        "games_played": 37
+        "value": 31,
+        "games_played": 40
       },
       {
         "player_id": 8478042,
@@ -34,15 +34,15 @@
         "player_id": 8481542,
         "name": "Moritz Seider",
         "position": "D",
-        "value": 22,
-        "games_played": 37
+        "value": 24,
+        "games_played": 40
       },
       {
         "player_id": 8484471,
         "name": "Emmitt Finnie",
         "position": "C",
-        "value": 20,
-        "games_played": 37
+        "value": 22,
+        "games_played": 40
       }
     ],
     "goals": [
@@ -50,22 +50,22 @@
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
-        "value": 14,
-        "games_played": 37
+        "value": 16,
+        "games_played": 40
       },
       {
         "player_id": 8479337,
         "name": "Alex DeBrincat",
         "position": "R",
-        "value": 14,
-        "games_played": 37
+        "value": 15,
+        "games_played": 40
       },
       {
         "player_id": 8484471,
         "name": "Emmitt Finnie",
         "position": "C",
-        "value": 12,
-        "games_played": 37
+        "value": 13,
+        "games_played": 40
       },
       {
         "player_id": 8478042,
@@ -78,8 +78,8 @@
         "player_id": 8477429,
         "name": "Andrew Copp",
         "position": "C",
-        "value": 8,
-        "games_played": 37
+        "value": 9,
+        "games_played": 40
       }
     ],
     "assists": [
@@ -87,15 +87,22 @@
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
-        "value": 23,
-        "games_played": 37
+        "value": 24,
+        "games_played": 40
       },
       {
         "player_id": 8481542,
         "name": "Moritz Seider",
         "position": "D",
-        "value": 21,
-        "games_played": 37
+        "value": 23,
+        "games_played": 40
+      },
+      {
+        "player_id": 8479337,
+        "name": "Alex DeBrincat",
+        "position": "R",
+        "value": 16,
+        "games_played": 40
       },
       {
         "player_id": 8478042,
@@ -105,18 +112,11 @@
         "games_played": 37
       },
       {
-        "player_id": 8479337,
-        "name": "Alex DeBrincat",
-        "position": "R",
-        "value": 14,
-        "games_played": 37
-      },
-      {
-        "player_id": 8477429,
-        "name": "Andrew Copp",
+        "player_id": 8481523,
+        "name": "Kirby Dach",
         "position": "C",
-        "value": 12,
-        "games_played": 37
+        "value": 14,
+        "games_played": 39
       }
     ],
     "ice_time": [
@@ -124,36 +124,36 @@
         "player_id": 8481542,
         "name": "Moritz Seider",
         "position": "D",
-        "value": 1534,
-        "games_played": 37
+        "value": 1538,
+        "games_played": 40
+      },
+      {
+        "player_id": 8482762,
+        "name": "Simon Edvinsson",
+        "position": "D",
+        "value": 1391,
+        "games_played": 10
       },
       {
         "player_id": 8475753,
         "name": "Justin Faulk",
         "position": "D",
-        "value": 1286,
-        "games_played": 37
+        "value": 1294,
+        "games_played": 40
       },
       {
         "player_id": 8475279,
         "name": "Ben Chiarot",
         "position": "D",
-        "value": 1203,
-        "games_played": 35
+        "value": 1184,
+        "games_played": 37
       },
       {
         "player_id": 8482078,
         "name": "Lucas Raymond",
         "position": "L",
-        "value": 1177,
-        "games_played": 37
-      },
-      {
-        "player_id": 8477946,
-        "name": "Dylan Larkin",
-        "position": "C",
-        "value": 1153,
-        "games_played": 24
+        "value": 1174,
+        "games_played": 40
       }
     ],
     "hits": [
@@ -161,17 +161,17 @@
         "player_id": 8484794,
         "name": "Michael Brandsegg-Nyg\u00e5rd",
         "position": "R",
-        "value": 172,
-        "games_played": 37,
-        "per_game": 4.65
+        "value": 183,
+        "games_played": 40,
+        "per_game": 4.58
       },
       {
         "player_id": 8478434,
         "name": "Keegan Kolesar",
         "position": "R",
-        "value": 96,
-        "games_played": 37,
-        "per_game": 2.59
+        "value": 106,
+        "games_played": 40,
+        "per_game": 2.65
       },
       {
         "player_id": 8477971,
@@ -185,17 +185,17 @@
         "player_id": 8481542,
         "name": "Moritz Seider",
         "position": "D",
-        "value": 51,
-        "games_played": 37,
-        "per_game": 1.38
+        "value": 58,
+        "games_played": 40,
+        "per_game": 1.45
       },
       {
-        "player_id": 8479992,
-        "name": "Michael Rasmussen",
+        "player_id": 8481523,
+        "name": "Kirby Dach",
         "position": "C",
-        "value": 43,
-        "games_played": 28,
-        "per_game": 1.54
+        "value": 48,
+        "games_played": 39,
+        "per_game": 1.23
       }
     ],
     "save_pct": [
@@ -203,20 +203,20 @@
         "player_id": 8485545,
         "name": "Michal Postava",
         "position": "G",
-        "value": 0.93571,
-        "games_played": 7,
-        "shots_against": 140,
-        "gaa": 1.57434,
+        "value": 0.93719,
+        "games_played": 9,
+        "shots_against": 207,
+        "gaa": 1.68794,
         "confidence_tier": "settling"
       },
       {
         "player_id": 8480193,
         "name": "Daniil Tarasov",
         "position": "G",
-        "value": 0.89373,
-        "games_played": 16,
-        "shots_against": 367,
-        "gaa": 2.73956,
+        "value": 0.88804,
+        "games_played": 17,
+        "shots_against": 393,
+        "gaa": 2.90152,
         "confidence_tier": "established"
       },
       {
@@ -232,7 +232,32 @@
     ]
   },
   "form": {
-    "heating_up": [],
+    "heating_up": [
+      {
+        "player_id": 8479337,
+        "name": "Alex DeBrincat",
+        "position": "R",
+        "role": "skater",
+        "scope": "last10",
+        "tag": "on_fire",
+        "stat_key": "points_per_60",
+        "stat_label": "Scoring form",
+        "basis": "streak",
+        "streak_games": 5
+      },
+      {
+        "player_id": 8481523,
+        "name": "Kirby Dach",
+        "position": "C",
+        "role": "skater",
+        "scope": "last10",
+        "tag": "on_fire",
+        "stat_key": "points_per_60",
+        "stat_label": "Scoring form",
+        "basis": "streak",
+        "streak_games": 6
+      }
+    ],
     "cooling_off": [],
     "standout_season": [],
     "down_year": [
@@ -252,31 +277,31 @@
   },
   "active_point_streaks": [
     {
-      "player_id": 8477456,
-      "name": "J.T. Compher",
-      "position": "L",
-      "games": 3,
-      "goals": 2,
-      "assists": 3,
-      "points": 5,
-      "start_date": "2026-12-18"
-    },
-    {
       "player_id": 8481523,
       "name": "Kirby Dach",
       "position": "C",
-      "games": 3,
+      "games": 6,
       "goals": 1,
-      "assists": 5,
-      "points": 6,
+      "assists": 8,
+      "points": 9,
       "start_date": "2026-12-18"
+    },
+    {
+      "player_id": 8479337,
+      "name": "Alex DeBrincat",
+      "position": "R",
+      "games": 5,
+      "goals": 3,
+      "assists": 3,
+      "points": 6,
+      "start_date": "2026-12-20"
     }
   ],
   "lines": {
     "status": "ok",
     "season": {
       "games_with_shift_data": 19,
-      "games_played": 37,
+      "games_played": 40,
       "since_date": "2026-10-02",
       "through_date": "2026-12-22",
       "forward_lines": [
@@ -446,7 +471,7 @@
     },
     "last_n": {
       "games_with_shift_data": 10,
-      "games_played": 37,
+      "games_played": 40,
       "since_date": "2026-11-02",
       "through_date": "2026-12-22",
       "forward_lines": [
@@ -581,11 +606,11 @@
       ]
     },
     "window_games": 10,
-    "latest_game_date": "2026-12-22"
+    "latest_game_date": "2026-12-29"
   },
   "line_effectiveness": {
     "games_with_shift_and_shot_data": 19,
-    "games_played": 37,
+    "games_played": 40,
     "since_date": "2026-10-02",
     "through_date": "2026-12-22",
     "min_shared_toi_minutes": 20,

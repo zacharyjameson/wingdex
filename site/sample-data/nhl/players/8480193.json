@@ -1,5 +1,5 @@
 {
-  "schema_version": 23,
+  "schema_version": 24,
   "league": "nhl",
   "season": "20262027",
   "player_id": 8480193,
@@ -84,6 +84,7 @@
       "plus_minus": null,
       "pim": null,
       "toi_seconds": 2645,
+      "toi_unavailable_reason": null,
       "shots_against": 16,
       "saves": 12,
       "goals_against": 4,
@@ -105,6 +106,7 @@
       "plus_minus": null,
       "pim": null,
       "toi_seconds": 2645,
+      "toi_unavailable_reason": null,
       "shots_against": 16,
       "saves": 12,
       "goals_against": 4,
@@ -112,7 +114,7 @@
     }
   ],
   "data_source": "fixtures",
-  "generated_at": "2026-12-30T17:31:40+00:00",
+  "generated_at": "2026-12-30T19:28:26+00:00",
   "stats": [
     {
       "key": "save_pct",

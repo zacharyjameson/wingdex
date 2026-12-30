@@ -24,6 +24,10 @@ fi
 league=""
 max_calls=""
 json_summary=""
+call_count_file=""
+shift_retry_max_games=""
+shift_retry_max_age_days=""
+max_days_since_full_refresh=""
 args=("$@")
 i=0
 while [ "${i}" -lt "${#args[@]}" ]; do
@@ -31,6 +35,10 @@ while [ "${i}" -lt "${#args[@]}" ]; do
     --league) i=$((i + 1)); league="${args[${i}]}" ;;
     --max-calls) i=$((i + 1)); max_calls="${args[${i}]}" ;;
     --json-summary) i=$((i + 1)); json_summary="${args[${i}]}" ;;
+    --call-count-file) i=$((i + 1)); call_count_file="${args[${i}]}" ;;
+    --shift-retry-max-games) i=$((i + 1)); shift_retry_max_games="${args[${i}]}" ;;
+    --shift-retry-max-age-days) i=$((i + 1)); shift_retry_max_age_days="${args[${i}]}" ;;
+    --max-days-since-full-refresh) i=$((i + 1)); max_days_since_full_refresh="${args[${i}]}" ;;
   esac
   i=$((i + 1))
 done
@@ -42,6 +50,9 @@ if [ -n "${capture_dir}" ]; then
     echo "league=${league}"
     echo "max_calls=${max_calls}"
     echo "json_summary=${json_summary}"
+    echo "shift_retry_max_games=${shift_retry_max_games}"
+    echo "shift_retry_max_age_days=${shift_retry_max_age_days}"
+    echo "max_days_since_full_refresh=${max_days_since_full_refresh}"
   } > "${capture_dir}/${league}.invoked"
 fi
 
@@ -51,20 +62,35 @@ case "${league}" in
     calls_used="${WINGDEX_TEST_NHL_CALLS_USED:-10}"
     games_ingested="${WINGDEX_TEST_NHL_GAMES_INGESTED:-1}"
     games_unavail="${WINGDEX_TEST_NHL_GAMES_UNAVAILABLE_COUNT:-0}"
+    gate="${WINGDEX_TEST_NHL_GATE:-full}"
+    reconciliation="${WINGDEX_TEST_NHL_RECONCILIATION:-ok}"
     ;;
   pwhl)
     behavior="${WINGDEX_TEST_PWHL_BEHAVIOR:-ok}"
     calls_used="${WINGDEX_TEST_PWHL_CALLS_USED:-5}"
     games_ingested="${WINGDEX_TEST_PWHL_GAMES_INGESTED:-1}"
     games_unavail="${WINGDEX_TEST_PWHL_GAMES_UNAVAILABLE_COUNT:-0}"
+    gate="${WINGDEX_TEST_PWHL_GATE:-full}"
+    reconciliation="${WINGDEX_TEST_PWHL_RECONCILIATION:-ok}"
     ;;
   *)
     behavior="ok"
     calls_used=0
     games_ingested=0
     games_unavail=0
+    gate="full"
+    reconciliation="ok"
     ;;
 esac
+
+if [ -n "${call_count_file}" ]; then
+  # Durable call-count accounting (crash-accounting task, 2026-12-30):
+  # written regardless of success/failure below, simulating
+  # RateLimitedSession's own durable write-after-every-call behavior --
+  # a crash must still leave an accurate count behind, which is exactly
+  # what this stub's "fail" path needs to exercise.
+  echo "${calls_used}" > "${call_count_file}"
+fi
 
 if [ "${behavior}" = "fail" ]; then
   echo "stub uv: simulated pipeline failure for league=${league}" >&2
@@ -86,7 +112,7 @@ if [ -n "${json_summary}" ]; then
   max_calls_json="null"
   [ -n "${max_calls}" ] && max_calls_json="${max_calls}"
   cat > "${json_summary}" <<JSON
-{"league":"${league}","team":"DET","season":"TEST","source":"live","calls_used":${calls_used},"max_calls":${max_calls_json},"games_ingested":${games_ingested},"games_skipped":0,"games_shifts_unavailable":${unavail_list}}
+{"league":"${league}","team":"DET","season":"TEST","source":"live","calls_used":${calls_used},"max_calls":${max_calls_json},"games_ingested":${games_ingested},"games_skipped":0,"games_shifts_unavailable":${unavail_list},"gate":"${gate}","reconciliation":"${reconciliation}","games_shifts_deferred":[],"games_shifts_given_up":[]}
 JSON
 fi
 exit 0

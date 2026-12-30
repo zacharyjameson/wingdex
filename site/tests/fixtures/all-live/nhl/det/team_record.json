@@ -2,7 +2,7 @@
   "league": "nhl",
   "team": "DET",
   "season": "20262027",
-  "generated_at": "2026-12-30T00:00:00Z",
+  "generated_at": "2026-12-30T18:27:59+00:00",
   "data_source": "live",
   "as_of": "2026-12-30",
   "team_record": {
@@ -543,78 +543,6 @@
   },
   "recent_results": [
     {
-      "game_id": 2026020367,
-      "date": "2026-11-21",
-      "opponent": "NYI",
-      "home_away": "home",
-      "team_score": 2,
-      "opponent_score": 3,
-      "result": "L"
-    },
-    {
-      "game_id": 2026020394,
-      "date": "2026-11-25",
-      "opponent": "VAN",
-      "home_away": "home",
-      "team_score": 5,
-      "opponent_score": 1,
-      "result": "W"
-    },
-    {
-      "game_id": 2026020407,
-      "date": "2026-11-27",
-      "opponent": "CBJ",
-      "home_away": "away",
-      "team_score": 2,
-      "opponent_score": 0,
-      "result": "W"
-    },
-    {
-      "game_id": 2026020417,
-      "date": "2026-11-28",
-      "opponent": "NSH",
-      "home_away": "home",
-      "team_score": 2,
-      "opponent_score": 3,
-      "result": "L"
-    },
-    {
-      "game_id": 2026020436,
-      "date": "2026-12-01",
-      "opponent": "CGY",
-      "home_away": "home",
-      "team_score": 1,
-      "opponent_score": 3,
-      "result": "L"
-    },
-    {
-      "game_id": 2026020450,
-      "date": "2026-12-03",
-      "opponent": "COL",
-      "home_away": "home",
-      "team_score": 0,
-      "opponent_score": 4,
-      "result": "L"
-    },
-    {
-      "game_id": 2026020464,
-      "date": "2026-12-05",
-      "opponent": "BOS",
-      "home_away": "away",
-      "team_score": 3,
-      "opponent_score": 6,
-      "result": "L"
-    },
-    {
-      "game_id": 2026020496,
-      "date": "2026-12-09",
-      "opponent": "NJD",
-      "home_away": "away",
-      "team_score": 1,
-      "opponent_score": 7,
-      "result": "L"
-    },
-    {
       "game_id": 2026020510,
       "date": "2026-12-11",
       "opponent": "NYR",
@@ -631,37 +559,109 @@
       "team_score": 4,
       "opponent_score": 5,
       "result": "OTL"
-    }
-  ],
-  "upcoming_games": [
+    },
     {
       "game_id": 2026020538,
       "date": "2026-12-15",
       "opponent": "LAK",
-      "home_away": "home"
+      "home_away": "home",
+      "team_score": 3,
+      "opponent_score": 0,
+      "result": "W"
     },
     {
       "game_id": 2026020555,
       "date": "2026-12-17",
       "opponent": "WSH",
-      "home_away": "away"
+      "home_away": "away",
+      "team_score": 4,
+      "opponent_score": 1,
+      "result": "W"
     },
     {
       "game_id": 2026020562,
       "date": "2026-12-18",
       "opponent": "PHI",
-      "home_away": "away"
+      "home_away": "away",
+      "team_score": 2,
+      "opponent_score": 5,
+      "result": "L"
     },
     {
       "game_id": 2026020578,
       "date": "2026-12-20",
       "opponent": "TBL",
-      "home_away": "home"
+      "home_away": "home",
+      "team_score": 4,
+      "opponent_score": 1,
+      "result": "W"
     },
     {
       "game_id": 2026020595,
       "date": "2026-12-22",
       "opponent": "TOR",
+      "home_away": "home",
+      "team_score": 6,
+      "opponent_score": 3,
+      "result": "W"
+    },
+    {
+      "game_id": 2026020607,
+      "date": "2026-12-26",
+      "opponent": "NSH",
+      "home_away": "away",
+      "team_score": 1,
+      "opponent_score": 3,
+      "result": "L"
+    },
+    {
+      "game_id": 2026020620,
+      "date": "2026-12-28",
+      "opponent": "BUF",
+      "home_away": "away",
+      "team_score": 6,
+      "opponent_score": 2,
+      "result": "W"
+    },
+    {
+      "game_id": 2026020629,
+      "date": "2026-12-29",
+      "opponent": "NYR",
+      "home_away": "away",
+      "team_score": 4,
+      "opponent_score": 5,
+      "result": "L"
+    }
+  ],
+  "upcoming_games": [
+    {
+      "game_id": 2026020643,
+      "date": "2026-12-31",
+      "opponent": "CAR",
+      "home_away": "home"
+    },
+    {
+      "game_id": 2026020655,
+      "date": "2027-01-02",
+      "opponent": "EDM",
+      "home_away": "home"
+    },
+    {
+      "game_id": 2026020677,
+      "date": "2027-01-04",
+      "opponent": "DAL",
+      "home_away": "away"
+    },
+    {
+      "game_id": 2026020694,
+      "date": "2027-01-07",
+      "opponent": "UTA",
+      "home_away": "home"
+    },
+    {
+      "game_id": 2026020715,
+      "date": "2027-01-09",
+      "opponent": "BOS",
       "home_away": "home"
     }
   ],

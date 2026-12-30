@@ -30,6 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 
 import requests
 
@@ -47,12 +48,9 @@ from wingdex_pipeline.models import GameShiftsDocument, GameShotsDocument, Shift
 from wingdex_pipeline.peers import now_iso
 from wingdex_pipeline.schema_validate import validate_document
 from wingdex_pipeline.sources.nhl import (
-    HtmlShiftReportParseError,
     NHLSource,
-    build_shift_intervals_from_html,
     list_finished_games,
     parse_boxscore,
-    parse_html_shift_report,
     parse_play_by_play_shots,
     parse_shift_chart_rows,
 )
@@ -230,8 +228,36 @@ class NHLShiftsIngestResult:
     written_game_ids: list[int]
     skipped_game_ids: list[int]
     unavailable_game_ids: list[int]
+    # Always equal to written_game_ids now (NHL-shift-retry task,
+    # 2026-12-30: the legacy HTML-report fallback this once
+    # distinguished from is removed -- shiftchart_api is the only
+    # source left). Kept, rather than removed, so existing callers
+    # (cli.py's own status line) don't need a second rename on top of
+    # this task's real change; a future cleanup could fold it into
+    # written_game_ids directly.
     shiftchart_source_game_ids: list[int]
-    html_report_source_game_ids: list[int]
+    deferred_game_ids: list[int] = None  # type: ignore[assignment]
+    """Finished games still missing a shifts file, eligible for retry
+    (younger than `max_age_days`), but not attempted THIS run because
+    `max_games_per_run` was already spent on older ones -- see
+    `games_awaiting_shift_data`/game-gated-refresh task (2026-12-30).
+    Defaults to `[]` via `__post_init__` below; kept Optional with a
+    `None` default (not a plain `field(default_factory=list)`) only so
+    existing positional/keyword call sites built before this field
+    existed keep working unchanged."""
+    given_up_game_ids: list[int] = None  # type: ignore[assignment]
+    """Finished games still missing a shifts file, now older than
+    `max_age_days` -- permanently excluded from retry (NHL's
+    shift-chart API is confirmed to lag ~3-4 weeks, not indefinitely;
+    see docs/DATA-SOURCES.md 1.10.2). Not a disk marker -- recomputed
+    fresh from today's date every run, so this is cheap, not a
+    one-way decision baked into a file."""
+
+    def __post_init__(self) -> None:
+        if self.deferred_game_ids is None:
+            object.__setattr__(self, "deferred_game_ids", [])
+        if self.given_up_game_ids is None:
+            object.__setattr__(self, "given_up_game_ids", [])
 
 
 def _toi_by_player_id(skaters: list[dict]) -> dict[int, int]:
@@ -257,7 +283,59 @@ def _max_reconciliation_diff(intervals: list, toi_by_player_id: dict[int, int]) 
     return max_diff
 
 
-def ingest_team_shifts(source: NHLSource, *, team: str, league: str = "nhl") -> NHLShiftsIngestResult:
+def games_awaiting_shift_data(
+    league: str,
+    team: str,
+    finished_games: list[dict],
+    *,
+    max_age_days: int | None = None,
+    now: date | None = None,
+) -> tuple[list[dict], list[int]]:
+    """Which finished games still need a shifts fetch attempt, and which
+    have aged out of retry entirely -- a pure disk + schedule-dict scan,
+    zero live calls. Shared by the gate check in cli.py (to decide
+    light vs. full pass, game-gated-refresh task, 2026-12-30) and by
+    `ingest_team_shifts`'s own retry-eligibility filter below, so both
+    agree on what "awaiting" means.
+
+    Returns `(eligible, given_up_game_ids)`, both in the SAME
+    chronological (oldest-first) order `finished_games` already comes
+    in. `eligible`: games with a shifts file still missing, younger
+    than `max_age_days` (or every such game, if `max_age_days` is
+    `None`). `given_up_game_ids`: games with a shifts file still
+    missing that are now OLDER than `max_age_days` -- these are never
+    attempted again. A game whose base document doesn't exist on disk
+    yet (ingest_team_games hasn't run for it) is excluded from both
+    lists -- nothing to reconcile shifts against yet, and it's not a
+    "gave up" case, just "too early to try."
+    """
+    now_date = now if now is not None else datetime.now(UTC).date()
+    eligible: list[dict] = []
+    given_up: list[int] = []
+    for game in finished_games:
+        game_id = game["id"]
+        if shifts_file_path(league, team, game_id).exists():
+            continue
+        if not game_file_path(league, team, game_id).exists():
+            continue
+        if max_age_days is not None:
+            game_date = date.fromisoformat(game["gameDate"])
+            if (now_date - game_date).days > max_age_days:
+                given_up.append(game_id)
+                continue
+        eligible.append(game)
+    return eligible, given_up
+
+
+def ingest_team_shifts(
+    source: NHLSource,
+    *,
+    team: str,
+    league: str = "nhl",
+    max_games_per_run: int | None = None,
+    max_age_days: int | None = None,
+    now: date | None = None,
+) -> NHLShiftsIngestResult:
     """Linemates/deployment task (Phase 3): one real shift-level document
     per finished game, `data/<league>/<team>/shifts/<id>.json` -- see
     models.GameShiftsDocument. Depends on `ingest_team_games` already
@@ -265,32 +343,70 @@ def ingest_team_shifts(source: NHLSource, *, team: str, league: str = "nhl") -> 
     sweater_number -> player_id -- and real boxscore TOI for
     reconciliation), unlike `ingest_team_shots`, which is independent.
 
-    **Source order, per game:** try the real-time `shiftcharts` API
-    first (1 call); if it has zero rows for this game (not yet
-    published -- confirmed live to lag ~3-4 weeks, docs/DATA-SOURCES.md
-    1.10.2), fall back to the legacy HTML Time-On-Ice reports (2 calls,
-    home + visitor). **Fail closed, never guessed:** a game whose
-    parsed shifts don't reconcile to the tracked team's own real
-    boxscore TOI within `RECONCILIATION_TOLERANCE_SECONDS`, whose HTML
-    report doesn't parse at all, or whose fetch raises an HTTP error
-    (confirmed live: a real 404 on one specific game's legacy HTML
-    report, likely never archived under this exact path) is left
-    unwritten -- it will be retried automatically on a LATER run
-    (there's no "tried and permanently gave up" marker, unlike
-    `ingest_team_shots`/`ingest_team_games`), since the whole reason a
-    game needs the HTML fallback in the first place is that the
-    primary source hasn't caught up YET, and a later run might succeed
-    where this one couldn't.
+    **Source: the real-time `shiftcharts` API only, one call per game
+    attempted.** This USED to fall back to the legacy HTML Time-On-Ice
+    reports (2 more calls, home + visitor) whenever the API had zero
+    rows for a game (not yet published -- confirmed live to lag ~3-4
+    weeks, docs/DATA-SOURCES.md 1.10.2). **That fallback is REMOVED as
+    of 2026-12-30** (NHL-shift-retry task): it was confirmed dead back
+    in Phase 3 (docs/DATA-SOURCES.md 1.10.5 -- every attempt 404s, a
+    zero-call and a one-call diagnosis both found no fixable URL
+    difference) and had sat unused ever since, but the bounded-retry
+    feature added the same day (`max_games_per_run`, below) meant every
+    retried "awaiting" game was STILL spending 2 wasted live calls on a
+    guaranteed-404 HTML fetch before marking itself unavailable again --
+    pure waste against the per-run call budget for a path that can
+    never succeed. Removing it means a game whose shift-chart rows are
+    still empty is now marked unavailable after exactly ONE call, not
+    three. The parsing code itself
+    (`sources.nhl.get_html_shift_report`/`parse_html_shift_report`/
+    `build_shift_intervals_from_html`/`HtmlShiftReportParseError`) is
+    left in place, unused by this function -- a narrow "stop calling
+    it" fix, not a broader "delete the dead code" one; see CLAUDE.md's
+    Open items for that as a possible future cleanup.
+
+    **Fail closed, never guessed:** a game whose parsed shifts don't
+    reconcile to the tracked team's own real boxscore TOI within
+    `RECONCILIATION_TOLERANCE_SECONDS`, or whose fetch raises an HTTP
+    error, is left unwritten -- it will be retried automatically on a
+    LATER run (bounded by `max_games_per_run`/`max_age_days` below),
+    since the whole reason a game has no shift-chart rows yet is that
+    the primary source hasn't caught up YET, and a later run might
+    succeed where this one couldn't.
+
+    **Bounded retry (game-gated-refresh task, 2026-12-30):** with the
+    shift-chart API's real ~3-4 week publication lag, a game "awaiting
+    shift data" is an expected, long-lived state, not a transient
+    glitch -- retrying EVERY such game EVERY run (the original,
+    unbounded behavior) spends one live call per awaiting game, every
+    single night, for weeks, for no benefit (the API genuinely hasn't
+    published yet). `max_games_per_run` (if given) caps how many
+    awaiting games this one run attempts, OLDEST FIRST (so a backlog
+    drains in order rather than always retrying the same most-recent
+    game and starving older ones); `max_age_days` (if given) makes a
+    game that's been awaiting this long since its own `gameDate`
+    permanently excluded from retry (`given_up_game_ids` below) --
+    there genuinely is a "tried and gave up" outcome now, scoped to
+    just this bound, recomputed fresh from today's date every run
+    rather than written to disk as a one-way flag. Both `None` (the
+    default) preserves the original unbounded-every-game behavior for
+    any caller that doesn't opt in.
     """
     schedule = source.get_team_schedule_season(team)
     season = determine_season(schedule)
     finished_games = list_finished_games(schedule, team)
 
+    eligible_games, given_up = games_awaiting_shift_data(
+        league, team, finished_games, max_age_days=max_age_days, now=now
+    )
+    attempt_games = eligible_games if max_games_per_run is None else eligible_games[:max_games_per_run]
+    deferred = [g["id"] for g in eligible_games[len(attempt_games) :]]
+    attempt_game_ids = {g["id"] for g in attempt_games}
+
     written: list[int] = []
     skipped: list[int] = []
     unavailable: list[int] = []
     from_api: list[int] = []
-    from_html: list[int] = []
 
     for game in finished_games:
         game_id = game["id"]
@@ -299,70 +415,38 @@ def ingest_team_shifts(source: NHLSource, *, team: str, league: str = "nhl") -> 
             skipped.append(game_id)
             continue
 
-        game_doc_path = game_file_path(league, team, game_id)
-        if not game_doc_path.exists():
-            # No base document yet -- ingest_team_games hasn't run for
-            # this game. Nothing to reconcile against; skip this run,
-            # try again once the base document exists.
+        if game_id not in attempt_game_ids:
+            # Either no base document yet (ingest_team_games hasn't run
+            # for it -- nothing to reconcile against, try again once it
+            # exists) or it's awaiting-but-deferred/given-up this run
+            # (see games_awaiting_shift_data above) -- either way, not
+            # attempted this run.
             continue
+
+        game_doc_path = game_file_path(league, team, game_id)
         with game_doc_path.open("r", encoding="utf-8") as f:
             game_doc = json.load(f)
         opponent = game_doc["opponent"]
-        home_away = game_doc["home_away"]
         # Tracked team's own goalies: exact, from this already-ingested
         # game document's own roster (parse_boxscore only ever lists
         # the tracked team's own skaters/goalies) -- no peer-table
         # dependency. The opponent's goalies aren't in this document,
-        # so that side falls back to the league-wide peer table (NHL
-        # shiftchart_api path) or the shift-pattern heuristic (HTML
-        # fallback path, see build_shift_intervals_from_html).
+        # so that side falls back to the league-wide peer table.
         tracked_goalie_ids = {g["player_id"] for g in game_doc.get("goalies", [])}
         exclude_ids = tracked_goalie_ids | known_goalie_ids_for_team(league, season, opponent)
         toi_by_player_id = _toi_by_player_id(game_doc["skaters"])
 
-        # Both the shift-chart API call and the HTML-report fallback
-        # (fetch AND parse) are real live HTTP requests to an
-        # unofficial, undocumented endpoint -- a 404/403/5xx on any one
-        # of them for THIS one game (confirmed live: a real 404 on a
-        # legacy HTML report for a specific game id, likely never
-        # archived under this exact path/season) must mark only this
-        # game unavailable and move on, never crash the whole run.
-        # `CallBudgetExceededError`/`CircuitBreakerOpenError` are
-        # deliberately NOT caught here -- those are pipeline-level stop
-        # conditions, not a per-game data issue (same split PWHL's
-        # `enrich_pwhl_games_with_shifts` already makes).
+        # The shift-chart API call is a real live HTTP request to an
+        # unofficial, undocumented endpoint -- a 404/403/5xx for THIS
+        # one game must mark only this game unavailable and move on,
+        # never crash the whole run. `CallBudgetExceededError`/
+        # `CircuitBreakerOpenError` are deliberately NOT caught here --
+        # those are pipeline-level stop conditions, not a per-game data
+        # issue (same split PWHL's `enrich_pwhl_games_with_shifts`
+        # already makes).
         try:
             chart = source.get_shift_chart(game_id)
-            if chart.rows:
-                intervals = parse_shift_chart_rows(chart, tracked_team=team, exclude_player_ids=exclude_ids)
-                source_name = "shiftchart_api"
-                source_endpoint = chart.source_endpoint
-                raw_bytes = chart.raw_bytes
-            else:
-                home_report = source.get_html_shift_report(game_id, season=season, side="home")
-                visitor_report = source.get_html_shift_report(game_id, season=season, side="visitor")
-                tracked_report = home_report if home_away == "home" else visitor_report
-                opponent_report = visitor_report if home_away == "home" else home_report
-                tracked_rows = parse_html_shift_report(tracked_report.html)
-                opponent_rows = parse_html_shift_report(opponent_report.html)
-                jersey_to_player_id = {
-                    s["sweater_number"]: s["player_id"]
-                    for s in game_doc["skaters"] + game_doc["goalies"]
-                    if s.get("sweater_number") is not None
-                }
-                intervals = build_shift_intervals_from_html(
-                    game_id=game_id,
-                    tracked_rows=tracked_rows,
-                    opponent_rows=opponent_rows,
-                    tracked_team=team,
-                    opponent_team=opponent,
-                    tracked_player_id_by_jersey=jersey_to_player_id,
-                    tracked_exclude_player_ids=exclude_ids,
-                )
-                source_name = "html_report"
-                source_endpoint = f"{tracked_report.source_endpoint} + {opponent_report.source_endpoint}"
-                raw_bytes = tracked_report.raw_bytes + opponent_report.raw_bytes
-        except (requests.RequestException, HtmlShiftReportParseError) as exc:
+        except requests.RequestException as exc:
             print(
                 f"[wingdex-pipeline] WARNING: shift data unavailable for game {game_id} "
                 f"({exc!r}) -- marking this game's shifts unavailable this run, will "
@@ -370,6 +454,27 @@ def ingest_team_shifts(source: NHLSource, *, team: str, league: str = "nhl") -> 
             )
             unavailable.append(game_id)
             continue
+
+        if not chart.rows:
+            # Not yet published by the primary API (confirmed live lag
+            # of ~3-4 weeks, docs/DATA-SOURCES.md 1.10.2) -- NO fallback
+            # fetch is attempted (see this function's own docstring,
+            # NHL-shift-retry task, 2026-12-30: the legacy HTML reports
+            # are confirmed dead and used to waste 2 calls per retry on
+            # a guaranteed 404). Marking unavailable for a later-run
+            # retry, same as any other per-game failure above.
+            print(
+                f"[wingdex-pipeline] WARNING: shift-chart API has no rows yet for game "
+                f"{game_id} -- not yet published; marking this game's shifts unavailable "
+                "this run, will retry on a later run."
+            )
+            unavailable.append(game_id)
+            continue
+
+        intervals = parse_shift_chart_rows(chart, tracked_team=team, exclude_player_ids=exclude_ids)
+        source_name = "shiftchart_api"
+        source_endpoint = chart.source_endpoint
+        raw_bytes = chart.raw_bytes
 
         max_diff = _max_reconciliation_diff(intervals, toi_by_player_id)
         if max_diff > RECONCILIATION_TOLERANCE_SECONDS:
@@ -401,14 +506,15 @@ def ingest_team_shifts(source: NHLSource, *, team: str, league: str = "nhl") -> 
             json.dump(document_dict, f, indent=2)
             f.write("\n")
         written.append(game_id)
-        (from_api if source_name == "shiftchart_api" else from_html).append(game_id)
+        from_api.append(game_id)
 
     return NHLShiftsIngestResult(
         written_game_ids=written,
         skipped_game_ids=skipped,
         unavailable_game_ids=unavailable,
         shiftchart_source_game_ids=from_api,
-        html_report_source_game_ids=from_html,
+        deferred_game_ids=deferred,
+        given_up_game_ids=given_up,
     )
 
 

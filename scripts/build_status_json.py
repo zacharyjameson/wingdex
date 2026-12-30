@@ -48,6 +48,18 @@ def _league_block(prefix: str) -> dict:
         "games_ingested": _int_or_none(f"{prefix}_GAMES_INGESTED"),
         "games_unavailable": _int_or_none(f"{prefix}_GAMES_UNAVAILABLE"),
         "fail_step": _str_or_none(f"{prefix}_FAIL_STEP"),
+        # game-gated-refresh / team-record-reconciliation tasks (2026-12-30):
+        "gate": _str_or_none(f"{prefix}_GATE"),  # "light" | "full" | null (didn't run)
+        "reconciliation": _str_or_none(f"{prefix}_RECONCILIATION"),  # "ok" | "retried_ok" | "persisted_mismatch" | null
+        "shifts_deferred": _int_or_none(f"{prefix}_SHIFTS_DEFERRED"),  # NHL only -- per-run cap, not attempted this run
+        "shifts_given_up": _int_or_none(f"{prefix}_SHIFTS_GIVEN_UP"),  # NHL only -- older than max_age_days
+        # Adolfsson reconciliation-crash fix (2026-12-30): how many
+        # (player, game) appearances were counted with unknown TOI this
+        # run (completeness.py's module docstring item 2) -- never
+        # fails the run, surfaced here as a count so it's never silent;
+        # full per-player/per-game detail is in this run's own log file
+        # and the pipeline's --json-summary output, not duplicated here.
+        "appearance_unknown_toi_count": _int_or_none(f"{prefix}_APPEARANCE_UNKNOWN_TOI"),
     }
 
 

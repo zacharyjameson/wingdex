@@ -77,7 +77,8 @@
       "shots_against": null,
       "saves": null,
       "goals_against": null,
-      "save_pct": null
+      "save_pct": null,
+      "toi_unavailable_reason": null
     }
   ],
   "season_games": [
@@ -98,7 +99,8 @@
       "shots_against": null,
       "saves": null,
       "goals_against": null,
-      "save_pct": null
+      "save_pct": null,
+      "toi_unavailable_reason": null
     }
   ],
   "data_source": "fixtures",
