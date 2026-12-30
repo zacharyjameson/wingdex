@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Template for a macOS LaunchAgent that runs scripts/refresh.sh nightly.
+  NOT installed by itself -- scripts/install-launchd.sh fills in the
+  placeholders below (absolute paths, specific to the machine it's run on)
+  and copies the result to ~/Library/LaunchAgents/com.wingdex.refresh.plist.
+  See docs/OPERATIONS.md "Scheduling" for the full explanation, including
+  what launchd does and does NOT guarantee (it runs a missed job after the
+  Mac wakes from sleep; it does NOT wake a sleeping Mac to run one on time).
+
+  Placeholders (replaced by scripts/install-launchd.sh, never edited here):
+    __REFRESH_SCRIPT_PATH__  -- absolute path to scripts/refresh.sh
+    __WORKING_DIRECTORY__    -- absolute path to the repo root
+    __STDOUT_LOG_PATH__      -- absolute path for launchd's own stdout capture
+    __STDERR_LOG_PATH__      -- absolute path for launchd's own stderr capture
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.wingdex.refresh</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__REFRESH_SCRIPT_PATH__</string>
+  </array>
+  <!-- No --league flag: refresh.sh's own default is both leagues (nhl and
+       pwhl). --force/--catch-up are deliberately NOT set here -- a
+       scheduled run should always respect the normal min-hours-between-
+       refreshes gate and the normal (not catch-up) call caps; run
+       refresh.sh by hand with those flags when you specifically want to
+       override them. -->
+
+  <key>WorkingDirectory</key>
+  <string>__WORKING_DIRECTORY__</string>
+
+  <!-- Nightly at 04:30 local time: games (including West Coast ones) have
+       long finished by then, and the NHL's own shift-chart data lags
+       anyway (see docs/DATA-SOURCES.md 1.10.2) -- running any earlier has
+       no benefit. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>4</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+
+  <!-- Do not also run once immediately whenever this agent is (re)loaded --
+       a load/reload (e.g. after `launchctl bootstrap`, or at every login)
+       is not "it's 04:30," and refresh.sh's own min-hours-between-refreshes
+       gate would just skip it anyway, but there's no reason to spend even
+       that no-op invocation. -->
+  <key>RunAtLoad</key>
+  <false/>
+
+  <key>StandardOutPath</key>
+  <string>__STDOUT_LOG_PATH__</string>
+  <key>StandardErrorPath</key>
+  <string>__STDERR_LOG_PATH__</string>
+</dict>
+</plist>

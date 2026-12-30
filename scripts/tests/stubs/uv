@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Test stub for `uv`, used only by scripts/tests/test_refresh.sh (prepended
+# onto PATH ahead of the real uv for the duration of one test). Every call
+# is delegated through to the REAL uv binary (its path given via
+# $WINGDEX_TEST_REAL_UV) EXCEPT `uv run --project <dir> wingdex-pipeline
+# run ...` -- the one call that would be a real, live sports-API fetch.
+# That one case is simulated instead, controlled by env vars the test sets
+# per case (WINGDEX_TEST_NHL_BEHAVIOR / WINGDEX_TEST_PWHL_BEHAVIOR, etc.)
+# -- see test_refresh.sh. Every other call (config validation, the
+# min-interval check, the status-JSON builder) is pure, offline Python
+# against the real pipeline/ directory, so it's safe to really run.
+set -euo pipefail
+
+is_pipeline_run_call=0
+if [ "${1:-}" = "run" ] && [ "${2:-}" = "--project" ] && [ "${4:-}" = "wingdex-pipeline" ] \
+    && [ "${5:-}" = "run" ]; then
+  is_pipeline_run_call=1
+fi
+
+if [ "${is_pipeline_run_call}" -eq 0 ]; then
+  exec "${WINGDEX_TEST_REAL_UV}" "$@"
+fi
+
+league=""
+max_calls=""
+json_summary=""
+args=("$@")
+i=0
+while [ "${i}" -lt "${#args[@]}" ]; do
+  case "${args[${i}]}" in
+    --league) i=$((i + 1)); league="${args[${i}]}" ;;
+    --max-calls) i=$((i + 1)); max_calls="${args[${i}]}" ;;
+    --json-summary) i=$((i + 1)); json_summary="${args[${i}]}" ;;
+  esac
+  i=$((i + 1))
+done
+
+capture_dir="${WINGDEX_TEST_CAPTURE_DIR:-}"
+if [ -n "${capture_dir}" ]; then
+  mkdir -p "${capture_dir}"
+  {
+    echo "league=${league}"
+    echo "max_calls=${max_calls}"
+    echo "json_summary=${json_summary}"
+  } > "${capture_dir}/${league}.invoked"
+fi
+
+case "${league}" in
+  nhl)
+    behavior="${WINGDEX_TEST_NHL_BEHAVIOR:-ok}"
+    calls_used="${WINGDEX_TEST_NHL_CALLS_USED:-10}"
+    games_ingested="${WINGDEX_TEST_NHL_GAMES_INGESTED:-1}"
+    games_unavail="${WINGDEX_TEST_NHL_GAMES_UNAVAILABLE_COUNT:-0}"
+    ;;
+  pwhl)
+    behavior="${WINGDEX_TEST_PWHL_BEHAVIOR:-ok}"
+    calls_used="${WINGDEX_TEST_PWHL_CALLS_USED:-5}"
+    games_ingested="${WINGDEX_TEST_PWHL_GAMES_INGESTED:-1}"
+    games_unavail="${WINGDEX_TEST_PWHL_GAMES_UNAVAILABLE_COUNT:-0}"
+    ;;
+  *)
+    behavior="ok"
+    calls_used=0
+    games_ingested=0
+    games_unavail=0
+    ;;
+esac
+
+if [ "${behavior}" = "fail" ]; then
+  echo "stub uv: simulated pipeline failure for league=${league}" >&2
+  exit 1
+fi
+
+if [ -n "${json_summary}" ]; then
+  unavail_list="[]"
+  if [ "${games_unavail}" -gt 0 ]; then
+    unavail_list="["
+    k=0
+    while [ "${k}" -lt "${games_unavail}" ]; do
+      [ "${k}" -gt 0 ] && unavail_list="${unavail_list},"
+      unavail_list="${unavail_list}${k}"
+      k=$((k + 1))
+    done
+    unavail_list="${unavail_list}]"
+  fi
+  max_calls_json="null"
+  [ -n "${max_calls}" ] && max_calls_json="${max_calls}"
+  cat > "${json_summary}" <<JSON
+{"league":"${league}","team":"DET","season":"TEST","source":"live","calls_used":${calls_used},"max_calls":${max_calls_json},"games_ingested":${games_ingested},"games_skipped":0,"games_shifts_unavailable":${unavail_list}}
+JSON
+fi
+exit 0

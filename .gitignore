@@ -22,10 +22,18 @@
 node_modules/
 .astro/
 site/dist/
+site/dist.prev/
+site/dist.staging/
 site/.astro/
 
 # Local-only pipeline scratch output (not the committed derived data)
 pipeline/.tmp/
+
+# scripts/refresh.sh operational output (Phase 4-prep automation, see
+# docs/OPERATIONS.md) -- regenerable, machine/run-specific, never committed.
+/data/last-refresh.json
+/logs/
+/.refresh.lock/
 
 # --- end wingdex project-specific ---
 

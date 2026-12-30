@@ -95,5 +95,6 @@ contract: HTTP client hygiene, the on-demand contract canary, and what
 - [`docs/METRICS.md`](docs/METRICS.md) -- home page overview, data limitations, and every player-page stat explained in plain language
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) -- repo layout, the pipeline/site contract, HTTP client hygiene, environment notes
 - [`docs/CLI.md`](docs/CLI.md) -- exploring the data locally: the `inspect` CLI, DuckDB, and `jq`
+- [`docs/OPERATIONS.md`](docs/OPERATIONS.md) -- running `scripts/refresh.sh` (manual, launchd, cron/systemd), the status file, logs, exit codes, and call-budget derivation
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) -- deferred work, and the nightly-automation/provenance plan
 - [`CLAUDE.md`](CLAUDE.md) -- standing rules and conventions for anyone (human or AI) working in this repo

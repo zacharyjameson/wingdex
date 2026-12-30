@@ -98,6 +98,17 @@ class RateLimitedSession:
         self._consecutive_failures = 0
         self._circuit_open = False
 
+    @property
+    def call_count(self) -> int:
+        """How many live HTTP requests this session has actually made so
+        far this run (including retried attempts -- a retry still counts,
+        since it's still one real request against the upstream API). Used
+        by `scripts/refresh.sh` (via `cli.py`'s `--json-summary`) to report
+        "calls used vs. cap" in the nightly status file -- read-only, never
+        used internally to change behavior (that's `_check_budget`'s job).
+        """
+        return self._call_count
+
     def get_json(self, url: str, params: dict[str, Any] | None = None) -> Any:
         data, _raw_bytes = self._get(url, params)
         return data

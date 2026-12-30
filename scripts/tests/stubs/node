@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Test stub for `node` -- refresh.sh only needs it to exist on PATH
+# (require_tool), it never calls `node` directly (only `npm`, also
+# stubbed). See test_refresh.sh.
+echo "v0.0.0-stub"
+exit 0

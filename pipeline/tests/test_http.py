@@ -65,6 +65,30 @@ class TestCallBudget:
             assert session.get_json("https://example.test/x") == {"ok": True}
 
 
+class TestCallCount:
+    def test_call_count_starts_at_zero(self) -> None:
+        session = _no_wait_session()
+        assert session.call_count == 0
+
+    def test_call_count_tracks_successful_requests(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        session = _no_wait_session()
+        monkeypatch.setattr(session._session, "get", lambda *a, **k: FakeResponse(json_data={"ok": True}))
+        session.get_json("https://example.test/a")
+        session.get_json("https://example.test/b")
+        assert session.call_count == 2
+
+    def test_call_count_includes_retried_attempts(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # A retry is still a real request against the upstream API, so it
+        # must count -- this is what scripts/refresh.sh's "calls used"
+        # status-file field reports, see http.py's call_count docstring.
+        session = _no_wait_session(max_retries=2)
+        monkeypatch.setattr("time.sleep", lambda *_: None)
+        responses = [FakeResponse(status_code=503), FakeResponse(json_data={"ok": True})]
+        monkeypatch.setattr(session._session, "get", lambda *a, **k: responses.pop(0))
+        session.get_json("https://example.test/a")
+        assert session.call_count == 2
+
+
 class TestCircuitBreaker:
     def test_opens_after_consecutive_failures_and_blocks_further_calls(
         self, monkeypatch: pytest.MonkeyPatch

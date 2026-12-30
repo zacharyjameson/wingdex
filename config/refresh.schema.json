@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "refresh.schema.json",
+  "title": "wingdex refresh.sh config",
+  "description": "config/refresh.json's own shape -- the nightly/manual automation script's operational config (NOT part of the pipeline/site data contract in data/schema/). Validated by pipeline/wingdex_pipeline/refresh_config.py before scripts/refresh.sh reads anything from it; an invalid file fails the whole run closed rather than falling back to a guessed default.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["min_hours_between_refreshes", "log_retention_days", "leagues"],
+  "properties": {
+    "$comment": { "type": "string" },
+    "min_hours_between_refreshes": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "A --force-less refresh.sh run this soon after the last one's START timestamp is skipped (not a failure -- see docs/OPERATIONS.md's exit code table)."
+    },
+    "log_retention_days": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "logs/refresh-YYYYMMDD.log files older than this are deleted at the start of every run."
+    },
+    "leagues": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nhl", "pwhl"],
+      "properties": {
+        "nhl": { "$ref": "#/definitions/league" },
+        "pwhl": { "$ref": "#/definitions/league" }
+      }
+    }
+  },
+  "definitions": {
+    "league": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["team", "normal_max_calls", "catchup_max_calls"],
+      "properties": {
+        "team": { "type": "string", "minLength": 1 },
+        "normal_max_calls": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Passed to `wingdex-pipeline run --max-calls` on an ordinary night."
+        },
+        "catchup_max_calls": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Passed instead of normal_max_calls when refresh.sh is run with --catch-up (a multi-day gap since the last successful refresh)."
+        },
+        "_comment_calls": { "type": "string" }
+      }
+    }
+  }
+}

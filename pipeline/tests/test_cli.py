@@ -83,6 +83,55 @@ def test_max_calls_flag_is_accepted_and_ignored_for_fixtures(tmp_data_dir: Path)
     assert game_file_path("nhl", "DET", 2026020521).exists()
 
 
+class TestJsonSummaryFlag:
+    """`--json-summary` (scripts/refresh.sh's status-file source, see
+    docs/OPERATIONS.md) against --source fixtures: no RateLimitedSession
+    exists for a fixture run, so calls_used is expected to be null --
+    the live-call-count path itself is covered by test_http.py's
+    TestCallCount.
+    """
+
+    def test_writes_summary_on_success(self, tmp_data_dir: Path) -> None:
+        summary_path = tmp_data_dir / "summary.json"
+        exit_code = main(
+            ["run", "--source", "fixtures", "--team", "DET", "--json-summary", str(summary_path)]
+        )
+        assert exit_code == 0
+        assert summary_path.exists()
+        summary = json.loads(summary_path.read_text())
+        assert summary["league"] == "nhl"
+        assert summary["team"] == "DET"
+        assert summary["calls_used"] is None  # no live session against fixtures
+        assert summary["games_ingested"] == 1
+        assert summary["games_skipped"] == 0
+
+    def test_no_summary_file_written_when_flag_omitted(self, tmp_data_dir: Path) -> None:
+        exit_code = main(["run", "--source", "fixtures", "--team", "DET"])
+        assert exit_code == 0
+        assert not (tmp_data_dir / "summary.json").exists()
+
+    def test_writes_pwhl_summary_on_success(self, tmp_data_dir: Path) -> None:
+        summary_path = tmp_data_dir / "summary-pwhl.json"
+        exit_code = main(
+            [
+                "run",
+                "--league",
+                "pwhl",
+                "--source",
+                "fixtures",
+                "--team",
+                "DET",
+                "--json-summary",
+                str(summary_path),
+            ]
+        )
+        assert exit_code == 0
+        summary = json.loads(summary_path.read_text())
+        assert summary["league"] == "pwhl"
+        assert summary["games_ingested"] == 1
+        assert "games_shifts_unavailable" in summary
+
+
 def test_run_pwhl_against_fixtures_end_to_end(tmp_data_dir: Path) -> None:
     exit_code = main(["run", "--league", "pwhl", "--source", "fixtures", "--team", "DET"])
     assert exit_code == 0

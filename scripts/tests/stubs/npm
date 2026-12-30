@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Test stub for `npm`, used only by scripts/tests/test_refresh.sh -- never
+# runs a real Astro build (no node_modules needed, no network). Handles
+# exactly the one invocation refresh.sh makes: `npm run build -- --outDir
+# <dir>`. Behavior controlled by env vars the test sets per case:
+#   WINGDEX_TEST_BUILD_BEHAVIOR=fail        -- simulate the build itself failing
+#   WINGDEX_TEST_BUILD_SMOKE_DEFECT=<name>  -- build "successfully" but with
+#     one deliberately bad page, to exercise refresh.sh's own smoke check
+#     (inline_style / inline_script / missing_csp / missing_player_page /
+#     empty_page)
+set -euo pipefail
+
+out_dir=""
+args=("$@")
+i=0
+while [ "${i}" -lt "${#args[@]}" ]; do
+  if [ "${args[${i}]}" = "--outDir" ]; then
+    i=$((i + 1))
+    out_dir="${args[${i}]}"
+  fi
+  i=$((i + 1))
+done
+
+if [ -z "${out_dir}" ]; then
+  echo "stub npm: no --outDir given (args: $*)" >&2
+  exit 1
+fi
+
+if [ "${WINGDEX_TEST_BUILD_BEHAVIOR:-ok}" = "fail" ]; then
+  echo "stub npm: simulated build failure" >&2
+  exit 1
+fi
+
+rm -rf "${out_dir}"
+mkdir -p "${out_dir}/clutch" "${out_dir}/lines" "${out_dir}/trending" \
+  "${out_dir}/players/123" "${out_dir}/clutch/players/456"
+
+csp='<meta http-equiv="Content-Security-Policy" content="default-src self">'
+
+page() {
+  printf '<!doctype html><html><head>%s</head><body>stub page</body></html>\n' "${csp}" > "$1"
+}
+
+page "${out_dir}/index.html"
+page "${out_dir}/clutch/index.html"
+page "${out_dir}/lines/index.html"
+page "${out_dir}/trending/index.html"
+page "${out_dir}/players/123/index.html"
+page "${out_dir}/clutch/players/456/index.html"
+
+case "${WINGDEX_TEST_BUILD_SMOKE_DEFECT:-}" in
+  inline_style)
+    printf '<!doctype html><html><head>%s</head><body style="color:red">bad</body></html>\n' "${csp}" \
+      > "${out_dir}/index.html"
+    ;;
+  inline_script)
+    printf '<!doctype html><html><head>%s</head><body><script>alert(1)</script></body></html>\n' "${csp}" \
+      > "${out_dir}/index.html"
+    ;;
+  missing_csp)
+    printf '<!doctype html><html><head></head><body>no csp here</body></html>\n' > "${out_dir}/index.html"
+    ;;
+  missing_player_page)
+    rm -rf "${out_dir}/players"
+    ;;
+  empty_page)
+    : > "${out_dir}/trending/index.html"
+    ;;
+  "") ;;
+  *)
+    echo "stub npm: unknown WINGDEX_TEST_BUILD_SMOKE_DEFECT value" >&2
+    exit 1
+    ;;
+esac
+
+exit 0

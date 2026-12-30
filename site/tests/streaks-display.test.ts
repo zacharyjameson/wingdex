@@ -73,7 +73,7 @@ describe("Home page — Active point streaks list", () => {
     const hasEmptyState = html.includes("No one on a notable point streak right now.");
     const heading = html.indexOf("Active point streaks");
     const sectionTail = html.slice(heading, heading + 2000);
-    const hasEntry = /class="leader-list card"[^>]*>.*?<a href="\/players\//s.test(sectionTail);
+    const hasEntry = /class="leader-list card"[^>]*>.*?<a [^>]*href="\/players\//s.test(sectionTail);
     expect(hasEmptyState || hasEntry).toBe(true);
   });
 });

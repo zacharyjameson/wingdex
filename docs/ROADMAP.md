@@ -141,9 +141,22 @@ README.md and are pasted here verbatim.
 
 The actual GitHub Actions workflow (schedule + Pages deploy) is not yet
 implemented -- that's a Phase 4 deliverable, and this section will be
-filled in with the real workflow file once it exists. The **contract**
-that workflow must follow is decided now, though, because the pipeline
-code it will call already has to honor it:
+filled in with the real workflow file once it exists. **What does now
+exist (2026-12-25): `scripts/refresh.sh`**, the one script that runs
+both leagues' pipeline refresh, the offline recompute/completeness/schema
+validation, and an atomic site build+swap, in one call -- runnable by
+hand, from macOS launchd (`scripts/install-launchd.sh`), or from cron/
+systemd on Linux (see `docs/OPERATIONS.md`). It already implements most
+of the fail-closed/non-blocking contract described below for a single
+local or scheduler-driven run (per-league independent failure, atomic
+swap that never leaves `site/dist/` missing or half-written, a machine-
+readable `data/last-refresh.json` status file); it does **not** yet
+publish to a `data` branch or deploy to Pages -- see "Provenance and the
+planned `data` branch" below for what's still Phase 4. A future GitHub
+Actions workflow is expected to call this same script rather than
+reimplement its logic -- nothing in it assumes macOS or a TTY. The
+**contract** that workflow must still follow is decided now, though,
+because the pipeline code it will call already has to honor it:
 
 - **Fail closed -- with one deliberate, narrow exception.** If any
   pipeline run exits non-zero for any reason (a live fetch failing --

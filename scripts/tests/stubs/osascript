@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Test stub for `osascript` -- records that a failure notification WOULD
+# have fired, instead of actually popping a macOS notification banner
+# during an offline test run. See test_refresh.sh.
+if [ -n "${WINGDEX_TEST_CAPTURE_DIR:-}" ]; then
+  mkdir -p "${WINGDEX_TEST_CAPTURE_DIR}"
+  echo "$*" >> "${WINGDEX_TEST_CAPTURE_DIR}/osascript.calls"
+fi
+exit 0

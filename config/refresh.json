@@ -1,0 +1,19 @@
+{
+  "$comment": "Hand-maintained, committed -- scripts/refresh.sh's operational config (NOT part of the pipeline/site data contract; that's data/schema/). Validated against config/refresh.schema.json by pipeline/wingdex_pipeline/refresh_config.py before refresh.sh does anything else. See docs/OPERATIONS.md 'Call budget derivation' for the full per-endpoint accounting this file's normal_max_calls/catchup_max_calls numbers are based on -- summary: each league's cap is (fixed per-run overhead: schedule/season-resolution + league-wide peer refresh + the bio fetch cap) plus (3 live calls per NEW finished game this run ingests) plus headroom for HTTP retries and a few incidental new-player fetches. catchup_max_calls is sized for a multi-day gap (more new games in one run), used only with --catch-up. Both are well inside http.py's own hard DEFAULT_MAX_CALLS_PER_RUN=300 ceiling, which stays in force as the final backstop regardless of what's configured here.",
+  "min_hours_between_refreshes": 6,
+  "log_retention_days": 30,
+  "leagues": {
+    "nhl": {
+      "team": "DET",
+      "normal_max_calls": 60,
+      "catchup_max_calls": 150,
+      "_comment_calls": "Fixed per-run overhead ~28: schedule (1, club-schedule-season) + league-wide peer refresh (19: skater/summary 9 paginated calls + skater/realtime 9 + goalie/summary 1, 100-row page cap, docs/DATA-SOURCES.md 1.5) + bio (up to 8: one roster call + up to NHL_MAX_LANDING_CALLS_PER_RUN=7 per-player landing fallbacks, metrics/bio.py). Per NEW finished game: 3 (boxscore 1 + play-by-play/shots 1 + shift chart 1 -- docs/DATA-SOURCES.md 1.2/1.4/1.10.1, ingest.py's ingest_team_games/ingest_team_shots/ingest_team_shifts). Career-baseline fetches (metrics/career.py, 2 calls/new skater + 1/new goalie) are normally ~0 extra calls a night (immutable within a season) but spike at season rollover or a schema_version bump -- run `uv run wingdex-pipeline migrate-career-baselines` first to avoid that spike eating into this cap, see docs/CLI.md. normal_max_calls=60 covers the ~28 fixed overhead, several new games, retry/backoff headroom, and a couple of incidental new-player career fetches. catchup_max_calls=150 covers the same overhead plus roughly a 10-missed-game backlog (30 calls) and a fuller career-fetch catch-up, still well under http.py's 300-call hard ceiling."
+    },
+    "pwhl": {
+      "team": "DET",
+      "normal_max_calls": 20,
+      "catchup_max_calls": 40,
+      "_comment_calls": "Fixed per-run overhead ~8: season list (1) + team resolution (1) + schedule (1) + league-wide peer refresh (2: skaters + goalies, limit=500 each, one call apiece -- docs/DATA-SOURCES.md 2.6/2.7) + bio (up to PWHL_MAX_PROFILE_CALLS_PER_RUN=3 per-player profile calls, metrics/bio.py). Per NEW finished game: 3 (gamesummary 1 + gameshifts 1, both inside ingest_pwhl_team_games + shot events 1, ingest_pwhl_team_shots -- docs/DATA-SOURCES.md 2.4/2.11.1/2.13). No PWHL career baseline exists yet (capabilities.career is false), so there is no equivalent rollover/schema-bump spike to budget for here. normal_max_calls=20 covers the ~8 fixed overhead, several new games, and retry headroom. catchup_max_calls=40 covers the same overhead plus roughly an 8-missed-game backlog (24 calls), still far under http.py's 300-call ceiling."
+    }
+  }
+}

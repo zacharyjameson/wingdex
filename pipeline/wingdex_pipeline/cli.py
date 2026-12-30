@@ -59,13 +59,35 @@ def build_pwhl_source(source_name: str, *, max_calls: int | None = None) -> PWHL
     raise ValueError(f"Unknown source {source_name!r}")
 
 
-def run(*, team: str, source_name: str, max_calls: int | None = None) -> int:
+def _write_json_summary(path: Path, summary: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=2)
+        f.write("\n")
+
+
+def run(
+    *,
+    team: str,
+    source_name: str,
+    max_calls: int | None = None,
+    json_summary_path: Path | None = None,
+) -> int:
     """`max_calls` caps this run's live HTTP call budget below
     http.py's own default (300) -- e.g. for a deliberately
     budget-constrained, owner-authorized live run (see
     docs/DATA-SOURCES.md and docs/METRICS.md "Data and limitations").
     Ignored for --source fixtures (no network calls to cap). `None`
     (the default) keeps RateLimitedSession's own default.
+
+    `json_summary_path`, if given, gets one machine-readable JSON
+    document written at the end of a SUCCESSFUL run (never on a crash --
+    an uncaught exception from any step below propagates exactly as it
+    always has, and no summary file is written) -- consumed by
+    `scripts/refresh.sh` to build its own per-run status file. See
+    docs/OPERATIONS.md. Never read by anything else in this pipeline; a
+    missing or stale file here is a refresh.sh-level concern, not a
+    pipeline one.
     """
     source = build_source(source_name, max_calls=max_calls)
 
@@ -165,18 +187,41 @@ def run(*, team: str, source_name: str, max_calls: int | None = None) -> int:
     form_counts = {k: len(v) for k, v in team_summary["form"].items()}
     print(f"  season {team_summary['season']}: form highlights {form_counts}")
 
+    if json_summary_path is not None:
+        _write_json_summary(
+            json_summary_path,
+            {
+                "league": "nhl",
+                "team": team,
+                "season": ingest_result.season,
+                "source": source_name,
+                "calls_used": source._http.call_count if hasattr(source, "_http") else None,
+                "max_calls": max_calls,
+                "games_ingested": len(ingest_result.written_game_ids),
+                "games_skipped": len(ingest_result.skipped_game_ids),
+                "games_shifts_unavailable": shifts_result.unavailable_game_ids,
+                "career_fetch_failed_player_ids": metrics_result.career_fetch_failed_player_ids,
+            },
+        )
+
     print("[wingdex-pipeline] done.")
     return 0
 
 
-def run_pwhl(*, team: str, source_name: str, max_calls: int | None = None) -> int:
+def run_pwhl(
+    *,
+    team: str,
+    source_name: str,
+    max_calls: int | None = None,
+    json_summary_path: Path | None = None,
+) -> int:
     """PWHL counterpart of `run` -- see ingest.ingest_pwhl_team_games and
     peers.refresh_pwhl_league_peers for the league-specific fetch/parse
     steps. `compute_and_write_player_metrics`/`compute_and_write_team_summary`
     are shared with NHL: both are already config/capability-driven per
     league (config/leagues.json's `capabilities.rate_form`/`.style`/
     `.career`/`window_games`/`stat_definitions`), not NHL-specific code
-    paths.
+    paths. `json_summary_path`: see `run`'s docstring -- same contract.
     """
     source = build_pwhl_source(source_name, max_calls=max_calls)
 
@@ -270,6 +315,22 @@ def run_pwhl(*, team: str, source_name: str, max_calls: int | None = None) -> in
     )
     form_counts = {k: len(v) for k, v in team_summary["form"].items()}
     print(f"  season {team_summary['season']}: form highlights {form_counts}")
+
+    if json_summary_path is not None:
+        _write_json_summary(
+            json_summary_path,
+            {
+                "league": "pwhl",
+                "team": team,
+                "season": ingest_result.season_id,
+                "source": source_name,
+                "calls_used": source._http.call_count if hasattr(source, "_http") else None,
+                "max_calls": max_calls,
+                "games_ingested": len(ingest_result.written_game_ids),
+                "games_skipped": len(ingest_result.skipped_game_ids),
+                "games_shifts_unavailable": ingest_result.shifts.unavailable_game_ids,
+            },
+        )
 
     print("[wingdex-pipeline] done.")
     return 0
@@ -461,6 +522,12 @@ def main(argv: list[str] | None = None) -> int:
         help="cap this run's live HTTP call budget (ignored for --source fixtures); "
         "default is RateLimitedSession's own cap (currently 300)",
     )
+    run_parser.add_argument(
+        "--json-summary",
+        default=None,
+        help="write a machine-readable JSON summary of this run to this path on success "
+        "(calls used, games ingested, etc.) -- used by scripts/refresh.sh; see docs/OPERATIONS.md",
+    )
 
     canary_parser = subparsers.add_parser(
         "canary",
@@ -552,9 +619,20 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "run":
         team = args.team or "DET"
+        json_summary_path = Path(args.json_summary) if args.json_summary else None
         if args.league == "pwhl":
-            return run_pwhl(team=team, source_name=args.source, max_calls=args.max_calls)
-        return run(team=team, source_name=args.source, max_calls=args.max_calls)
+            return run_pwhl(
+                team=team,
+                source_name=args.source,
+                max_calls=args.max_calls,
+                json_summary_path=json_summary_path,
+            )
+        return run(
+            team=team,
+            source_name=args.source,
+            max_calls=args.max_calls,
+            json_summary_path=json_summary_path,
+        )
 
     if args.command == "canary":
         return canary(

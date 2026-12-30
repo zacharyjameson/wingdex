@@ -133,7 +133,10 @@ result (not wired up yet -- see Open items).
   player-page stat explained in plain language (moved out of README.md
   2026-12-18 to keep it short). `docs/ARCHITECTURE.md` -- repo layout,
   the pipeline/site contract, HTTP client hygiene. `docs/CLI.md` --
-  exploring the data locally (`inspect`, DuckDB, `jq`).
+  exploring the data locally (`inspect`, DuckDB, `jq`). `docs/OPERATIONS.md`
+  -- running `scripts/refresh.sh` (manual/launchd/cron/systemd), the
+  status file, logs, exit codes, call-budget derivation; see the Open
+  items entry below for what that script does.
 
 ## Key design decisions
 
@@ -183,8 +186,14 @@ npm test        # build + vitest + external-ref scan
 ## Open items
 
 - Fights/badges -- "Ready to rumble!" -- never built.
-- Phase 4: nightly GitHub Actions schedule, the planned `data` branch
-  publish, and Pages deploy.
+- Phase 4: the actual GitHub Actions schedule, the planned `data` branch
+  publish, and Pages deploy. **`scripts/refresh.sh` (the one script that
+  runs both leagues + recompute + an atomic site build/swap, runnable by
+  hand or from a scheduler) now exists -- see the dedicated entry below
+  and `docs/OPERATIONS.md`.** A future Actions workflow is expected to
+  call that same script rather than reimplement its logic; it still
+  needs to be written, along with the `data`-branch publish step and the
+  Pages deploy itself -- none of that is built yet.
 - Styling pass v1 done (2026-12-18): CSS variables (color/spacing/type
   scale) in `site/src/styles/global.css`, a site header + real skip
   link on every page, card-based leaders/form lists, percentile bars.
@@ -673,3 +682,80 @@ npm test        # build + vitest + external-ref scan
   `site/sample-data/labels.json`, both `site/tests/fixtures/*/
   labels.json`) per the established convention -- nothing auto-syncs
   them. No live calls, no commits, no AI attribution added.
+- One-script refresh + scheduling (2026-12-25): `scripts/refresh.sh`
+  (bash, macOS/Linux, `set -euo pipefail`, hand-reviewed for shellcheck-
+  cleanliness since shellcheck itself wasn't installed in this
+  environment -- every expansion quoted, no GNU-only flags, no bash-4-only
+  syntax since stock macOS ships bash 3.2 as `/bin/bash`) is the one script
+  that updates everything: refuses root, resolves its own repo root,
+  augments `PATH` for a scheduler's minimal environment (Homebrew both
+  architectures, `~/.local/bin`, `~/.cargo/bin`, nvm's default alias) and
+  fails closed (exit 4) if `uv`/`node`/`npm` still can't be found, takes an
+  mkdir-based single-instance lock with stale-pid detection, validates the
+  new `config/refresh.json` (per-league live-call caps, min-hours-between-
+  refreshes, log retention) against a new `config/refresh.schema.json` via
+  a new `pipeline/wingdex_pipeline/refresh_config.py` (fails closed, exit
+  5, on an invalid config), runs `wingdex-pipeline run --max-calls <cap>`
+  per league (one league failing never blocks the other; overall exit
+  non-zero if either did), then builds the site to `site/dist.staging/`,
+  smoke-checks it (key pages present/non-empty, CSP meta tag present, no
+  inline `style=`/`<script>`), and atomically swaps it into `site/dist/`
+  (keeping exactly one `site/dist.prev/`) only on success -- a build/
+  smoke-check failure leaves the live `site/dist/` completely untouched.
+  Writes `data/last-refresh.json` (gitignored -- start/end/outcome, per-
+  league calls-used-vs-cap/games-ingested/games-unavailable/fail_step,
+  build/swap outcome) and rotates `logs/refresh-YYYYMMDD.log`; on a non-ok
+  outcome writes `logs/LAST-FAILURE.txt` (removed on the next ok run) and
+  fires a local `osascript` notification on macOS -- no network, no
+  secrets, no email/webhook/Slack integration. Flags: `--league nhl|pwhl`,
+  `--force`, `--catch-up`, `--dry-run` (zero live calls, zero build, just
+  prints the plan), `--no-build`, `--rollback` (swaps `dist`/`dist.prev`
+  back, exit 7 if there's no previous build), `--help`. **A real, confirmed
+  finding while building this:** `astro build --outDir <dir>` moves files
+  with an internal filesystem rename, which fails with `EXDEV` when
+  `<dir>` is on a different filesystem/volume than the site directory
+  (e.g. plain `/tmp` on macOS) -- `refresh.sh` always stages at
+  `site/dist.staging/` (a sibling of `dist/`, guaranteed same filesystem)
+  specifically to avoid this, rather than needing a "build in place and
+  copy" fallback. Two small, additive pipeline-side changes made this
+  possible without reimplementing any of `cli.py`'s existing `run`/
+  `run_pwhl` logic: `http.py`'s `RateLimitedSession` gained a read-only
+  `call_count` property, and `run`/`run_pwhl` gained an optional
+  `--json-summary <path>` flag that writes one machine-readable JSON
+  summary (calls used, games ingested, games still unavailable) at the end
+  of a successful run only -- both fully covered by existing-style pytest
+  tests, zero change to either function's default (flagless) behavior.
+  Per-league call caps (`config/refresh.json`'s `_comment_calls` fields,
+  also derived in full in `docs/OPERATIONS.md`): NHL `normal_max_calls`
+  60 / `catchup_max_calls` 150 (fixed overhead ~28: schedule 1 + league
+  peer refresh 19 + bio up to 8, plus 3 calls/new game); PWHL 20/40 (fixed
+  overhead ~8: season+team+schedule 3 + peer refresh 2 + bio up to 3, plus
+  3 calls/new game) -- both far under `http.py`'s own 300-call hard
+  ceiling, which stays in force as the final backstop regardless. Also
+  added: `scripts/launchd/com.wingdex.refresh.plist.template` (04:30
+  local, `RunAtLoad: false`) plus `scripts/install-launchd.sh`/
+  `uninstall-launchd.sh` (print exactly what they'll do, refuse root, ask
+  y/N, use the modern `launchctl bootstrap`/`bootout` -- neither script
+  was run this session, per the task's own instruction not to touch
+  `~/Library`/`launchctl`); `docs/OPERATIONS.md` (new) covers all of the
+  above plus a ready crontab line and a systemd service+timer example for
+  a Linux host, and documents that a future GitHub Actions job (Phase 4)
+  is expected to call this same script rather than reimplement it.
+  `scripts/tests/test_refresh.sh` (68 assertions, all passing) plus
+  `scripts/tests/stubs/{uv,node,npm,osascript}` test every documented
+  behavior (lock contention + stale-lock recovery, refuse-root via a
+  `WINGDEX_REFRESH_FAKE_UID` mock, a parallel `WINGDEX_REFRESH_FORCE_
+  MISSING_TOOL` mock for the tool-missing path, caps read from config and
+  passed through for both normal and `--catch-up`, min-interval skip +
+  `--force` override, one league failing while the other succeeds (and
+  both failing), build failure and smoke-check failure each leaving
+  `dist/` untouched, atomic swap keeping exactly one previous build,
+  rollback with and without a previous build to roll back to, `--no-build`,
+  `--dry-run` making zero live calls, the status file's documented shape,
+  log rotation, and the failure-notification file/`osascript` call) --
+  the stub `uv` delegates every call through to the REAL `uv` (and thus
+  the real `pipeline/` venv) except the one `wingdex-pipeline run
+  --source live` call itself, so config validation/status-JSON-building
+  are exercised for real, not reimplemented in a stub. Pipeline test
+  count: 796 passed (up from 774)/ruff clean. No live calls, no commits,
+  no AI attribution added.
