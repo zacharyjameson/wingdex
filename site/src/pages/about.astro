@@ -1,30 +1,51 @@
 ---
-// Public-launch-prep task (2026-12-30): a single, league-agnostic page
-// about the SITE itself (what it is, where the data comes from, how
-// often it updates, a methods link, where to find the data-as-of
-// stamp, and how to report a problem) -- linked from every page's
-// footer (Footer.astro). Deliberately minimal: the only data this page
-// loads is config/labels.json's own `about` block (hand-maintained,
-// always valid, same category every page already depends on via the
-// footer) -- never player/team data, same "must render even when
-// something else is badly wrong" reasoning as 404.astro. Loads the NHL
-// league's copy of labels.json for this content: the `about` block
-// carries no pronoun tokens and no league-specific claim, so either
-// league's copy resolves to byte-identical text -- "nhl" is just a
-// fixed, arbitrary choice, not a statement that this page is NHL-only.
+// Public-launch-prep task (2026-12-30), updated by the two-brand-config
+// task (2027-01-01): a single, league-agnostic page about the SITE
+// itself (what it is -- now explicitly naming both on-page brands,
+// Wingdex for the NHL and ClutchStack for the PWHL, as two views of one
+// project -- where the data comes from for both leagues including the
+// PWHL/HockeyTech required attribution lines, how often it updates, a
+// methods link, where to find the data-as-of stamp, and how to report a
+// problem) -- linked from every page's footer (Footer.astro).
+// Deliberately minimal: the only data this page loads is config/
+// labels.json's own `about`/`footer` blocks (hand-maintained, always
+// valid, same category every page already depends on via the footer)
+// plus both leagues' brand names (lib/brand.ts) -- never player/team
+// data, same "must render even when something else is badly wrong"
+// reasoning as 404.astro. Loads the NHL league's copy of labels.json:
+// the `about` block carries no pronoun tokens and no league-specific
+// claim, so either league's copy resolves to byte-identical text --
+// "nhl" is just a fixed, arbitrary choice, not a statement that this
+// page is NHL-only.
 import Layout from "../components/Layout.astro";
 import { loadLabels } from "../lib/data/loadLabels.js";
+import { brandFor } from "../lib/brand.js";
 import { homeHref } from "../lib/urls.js";
 
-const about = loadLabels("nhl").about;
+const labels = loadLabels("nhl");
+const about = labels.about;
+const footerText = labels.footer;
+const nhlBrand = brandFor("nhl");
+const pwhlBrand = brandFor("pwhl");
 ---
 
 <Layout title={about.title} lastUpdated={null}>
   <h1>{about.title}</h1>
+  <p>
+    {nhlBrand.name} (NHL) and {pwhlBrand.name} (PWHL) are two on-page views of
+    one unofficial, non-commercial fan project -- the same data pipeline and
+    methods, each with its own name and color scheme for its own league. Data
+    and code live in one GitHub repository regardless of which brand a page
+    shows.
+  </p>
   <p>{about.what_is_this}</p>
 
   <h2>Where the data comes from</h2>
   <p>{about.data_source}</p>
+  <p>
+    <a href={footerText.pwhl_attribution_url}>{footerText.pwhl_attribution_text}</a>.{" "}
+    <a href={footerText.pwhl_powered_by_url}>{footerText.pwhl_powered_by_text}</a>.
+  </p>
 
   <h2>How often it updates</h2>
   <p>{about.update_cadence}</p>

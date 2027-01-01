@@ -2,7 +2,7 @@
 import Footer from "./Footer.astro";
 import Header from "./Header.astro";
 import SampleDataBanner from "./SampleDataBanner.astro";
-import { SITE_NAME, SITE_TAGLINE } from "../config/site.js";
+import { brandFor } from "../lib/brand.js";
 import type { League, HomeSubpage } from "../lib/paths.js";
 import "../styles/global.css";
 
@@ -29,6 +29,11 @@ export interface Props {
   sampleDataText?: string;
 }
 const { title, league = "nhl", subpage, lastUpdated = null, isSampleData = false, sampleDataText = "" } = Astro.props;
+// Two-brand-config task (2027-01-01): <title> and the meta description
+// now use THIS page's own league brand ("Wingdex" for NHL, "ClutchStack"
+// for PWHL) instead of one shared, league-agnostic SITE_NAME/
+// SITE_TAGLINE -- see lib/brand.ts.
+const brand = brandFor(league);
 
 // Strict CSP, no inline scripts. GitHub Pages can't set HTTP response
 // headers, so this is a <meta http-equiv> fallback -- weaker than a real
@@ -53,10 +58,10 @@ const csp = [
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content={csp} />
-    <title>{title} · {SITE_NAME}</title>
+    <title>{title} · {brand.wordmark}</title>
     <meta
       name="description"
-      content={`${SITE_NAME}: ${SITE_TAGLINE} -- an unaffiliated fan analytics site for the Detroit Red Wings (NHL) and Detroit Clutch (PWHL).`}
+      content={`${brand.name}: ${brand.tagline} -- an unofficial, unaffiliated fan analytics site.`}
     />
   </head>
   <body class={`league-${league}`}>

@@ -368,3 +368,34 @@ class TestUserAgentContact:
         RateLimitedSession()  # must not raise
         err = capsys.readouterr().err
         assert "still the placeholder" in err
+
+
+class TestUserAgentProjectSlug:
+    """Two-brand-config task (2027-01-01): the User-Agent's product
+    token used to be the hardcoded literal "wingdex-fan-analytics" --
+    it now derives from config/leagues.json's project_slug
+    (league_config.py's project_slug(), via http.py's own
+    _project_slug_or_fallback), same "honest, config-driven, never a
+    second hardcoded literal" pattern as the contact URL above.
+    """
+
+    def test_build_user_agent_derives_the_product_token_from_project_slug(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from wingdex_pipeline import http
+
+        monkeypatch.setattr(http, "_league_project_slug", lambda: "testslug")
+        ua = http._build_user_agent()
+        assert ua.startswith("testslug-fan-analytics/0.1")
+
+    def test_an_unreadable_leagues_config_falls_back_rather_than_crashing(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from wingdex_pipeline import http
+
+        def _raise() -> str:
+            raise KeyError("simulated: config/leagues.json missing project_slug")
+
+        monkeypatch.setattr(http, "_league_project_slug", _raise)
+        ua = http._build_user_agent()  # must not raise
+        assert ua.startswith(f"{http._FALLBACK_PROJECT_SLUG}-fan-analytics/0.1")

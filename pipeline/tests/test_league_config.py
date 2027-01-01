@@ -4,10 +4,12 @@ import pytest
 
 from wingdex_pipeline.league_config import (
     UnknownPositionCodeError,
+    brand,
     capabilities,
     load_leagues_config,
     min_sample,
     position_group_for,
+    project_slug,
     stat_definitions,
 )
 
@@ -16,6 +18,37 @@ def test_config_loads_and_validates() -> None:
     config = load_leagues_config()
     assert "nhl" in config["leagues"]
     assert "pwhl" in config["leagues"]
+
+
+class TestProjectSlugAndBrand:
+    """Two-brand-config task (2027-01-01): config/leagues.json's
+    project-wide project_slug (repo/URL identity, never league-
+    specific) and each league's own on-page brand block (distinct from
+    display_name, the league's real name)."""
+
+    def test_project_slug_is_wingdex(self) -> None:
+        assert project_slug() == "wingdex"
+
+    def test_nhl_brand_is_wingdex(self) -> None:
+        nhl_brand = brand("nhl")
+        assert nhl_brand["name"] == "Wingdex"
+        assert nhl_brand["wordmark"] == "Wingdex"
+        assert nhl_brand["tagline"]
+
+    def test_pwhl_brand_is_clutchstack(self) -> None:
+        pwhl_brand = brand("pwhl")
+        assert pwhl_brand["name"] == "ClutchStack"
+        assert pwhl_brand["wordmark"] == "ClutchStack"
+        assert pwhl_brand["tagline"]
+
+    def test_the_two_brands_are_distinct(self) -> None:
+        assert brand("nhl")["name"] != brand("pwhl")["name"]
+
+    def test_project_slug_stays_the_same_regardless_of_league_brand(self) -> None:
+        # The repo/URL identity never varies by league, unlike brand.
+        assert project_slug() == "wingdex"
+        assert brand("nhl")["name"] != project_slug()
+        assert brand("pwhl")["name"] != project_slug()
 
 
 @pytest.mark.parametrize(

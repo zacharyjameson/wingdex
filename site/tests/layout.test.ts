@@ -54,7 +54,11 @@ describe("Site header — present on every page, links respect the base path (th
       // on every element inside the component, so these patterns allow
       // (but don't require) extra attributes between href and the closing
       // '>' rather than anchoring tightly to it.
-      expect(html).toMatch(/<a class="site-name"[^>]*href="[^"]+"[^>]*>wingdex<\/a>/);
+      // Two-brand-config task (2027-01-01): the header wordmark shows
+      // this page's own league brand ("Wingdex" for NHL) -- see
+      // tests/brand.test.ts for the full per-league brand/title/footer
+      // cross-check on both leagues.
+      expect(html).toMatch(/<a class="site-name"[^>]*href="[^"]+"[^>]*>Wingdex<\/a>/);
       expect(html).toMatch(/<a[^>]*href="[^"]+"[^>]*>Home<\/a>/);
       expect(html).toMatch(/<a[^>]*href="[^"]+"[^>]*>Players<\/a>/);
     }

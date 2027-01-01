@@ -11,6 +11,17 @@ rights holders. It uses unofficial, undocumented public APIs (see
 [`docs/DATA-SOURCES.md`](docs/DATA-SOURCES.md)) and displays no team or
 league logos or hotlinked images -- text only.
 
+The site shows a different on-page brand depending on which league
+you're looking at: **Wingdex** for the NHL (Red Wings) pages, **ClutchStack**
+for the PWHL (Detroit Clutch) pages -- two views of this one project, not
+two separate sites. The repo name and every URL path are always
+`wingdex` regardless of which brand is showing (e.g.
+`https://<org>.github.io/wingdex/` for NHL pages,
+`https://<org>.github.io/wingdex/clutch/` for PWHL). Both brands' display
+text lives in `config/leagues.json`'s per-league `brand` block (name/
+wordmark/tagline), read by the site via `site/src/lib/brand.ts`'s
+`brandFor(league)` -- see `docs/ARCHITECTURE.md` for the full picture.
+
 Total running cost is $0: GitHub Actions (free tier) for the nightly
 pipeline, GitHub Pages for hosting, no paid APIs, no servers, no secrets.
 

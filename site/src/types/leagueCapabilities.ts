@@ -70,9 +70,22 @@ export interface LeaguePositionGroups {
   goalie: string[];
 }
 
+// This league's own on-page site brand (two-brand-config task,
+// 2027-01-01) -- distinct from display_name (the league's own real
+// name, e.g. "National Hockey League") and from LeagueCapabilitiesDoc's
+// own project_slug (the repo/URL identity, never league-specific). Read
+// by lib/brand.ts's brandFor() for the header wordmark, every <title>,
+// the meta description, and the footer.
+export interface LeagueBrand {
+  name: string;
+  wordmark: string;
+  tagline: string;
+}
+
 export interface LeagueEntry {
   display_name: string;
   status: "active" | "probed_only";
+  brand: LeagueBrand;
   capabilities: LeagueCapabilities;
   position_groups: LeaguePositionGroups;
   window_games: number;
@@ -81,5 +94,9 @@ export interface LeagueEntry {
 }
 
 export interface LeagueCapabilitiesDoc {
+  // The repo name and GitHub Pages URL path, always this value
+  // regardless of which league's own `brand` (above) is showing --
+  // see config/leagues.json's own project_slug_comment.
+  project_slug: string;
   leagues: Record<string, LeagueEntry>;
 }

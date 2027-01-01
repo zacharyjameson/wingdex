@@ -1,5 +1,5 @@
 ---
-import { SITE_NAME } from "../config/site.js";
+import { brandFor } from "../lib/brand.js";
 import { loadLabels } from "../lib/data/loadLabels.js";
 import { aboutHref } from "../lib/urls.js";
 import type { League } from "../lib/paths.js";
@@ -9,16 +9,22 @@ export interface Props {
   league?: League;
 }
 const { lastUpdated, league = "nhl" } = Astro.props;
-// Public-launch-prep task (2026-12-30): every sentence here now comes
-// from config/labels.json's `footer` block, not hardcoded in this
-// component -- SITE_NAME is the one exception, left as a plain TS
-// constant (site/src/config/site.ts) per that file's own stated
-// boundary, so a future rename never requires touching labels.json.
+// Public-launch-prep task (2026-12-30), updated by the two-brand-config
+// task (2027-01-01): every sentence here comes from config/labels.json's
+// `footer` block, not hardcoded in this component -- the site's own
+// brand name is the one exception, since it varies by league and
+// labels.json's own footer copy is deliberately league-agnostic text
+// (see that schema's own description). It now comes from
+// config/leagues.json's per-league `brand` block (lib/brand.ts's
+// brandFor) instead of the old single, league-agnostic SITE_NAME
+// constant, so a future rebrand of either league never requires
+// touching labels.json.
 const footerText = loadLabels(league).footer;
+const brand = brandFor(league);
 ---
 <footer>
   <p class="notice">
-    <strong>{SITE_NAME}:</strong> {footerText.unaffiliated_notice}
+    <strong>{brand.name}:</strong> {footerText.unaffiliated_notice}
   </p>
   <p>{footerText.non_commercial_notice}</p>
   <p>{footerText.data_source_notice}</p>

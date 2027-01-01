@@ -4,10 +4,16 @@
   "title": "League capabilities",
   "description": "Per-league description of which stats exist and at what granularity. Hand-maintained at config/leagues.json, validated by the pipeline, and republished unchanged to data/league_capabilities.json so the site never hardcodes a league's stat menu.",
   "type": "object",
-  "required": ["leagues"],
+  "required": ["leagues", "project_slug"],
   "additionalProperties": false,
   "properties": {
     "$comment": { "type": "string" },
+    "project_slug": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The one project-wide (not per-league) identity slug -- the repo name and GitHub Pages URL path, always this value regardless of which league's on-page `brand` is showing. Also the source of the pipeline's honest User-Agent product token (league_config.py's project_slug(), read by http.py) -- see config/leagues.json's own project_slug_comment."
+    },
+    "project_slug_comment": { "type": "string" },
     "leagues": {
       "type": "object",
       "minProperties": 1,
@@ -17,11 +23,22 @@
   "$defs": {
     "league": {
       "type": "object",
-      "required": ["display_name", "status", "position_groups", "capabilities", "min_sample", "stat_definitions"],
+      "required": ["display_name", "status", "brand", "position_groups", "capabilities", "min_sample", "stat_definitions"],
       "additionalProperties": true,
       "properties": {
         "display_name": { "type": "string", "minLength": 1 },
         "status": { "type": "string", "enum": ["active", "probed_only"] },
+        "brand": {
+          "type": "object",
+          "description": "This league's own on-page site brand (two-brand-config task, 2027-01-01) -- distinct from display_name (the league's own real name) and from the document-level project_slug (the repo/URL identity, never league-specific). Read by the site's brandFor() helper for the header wordmark, <title>, meta description, and footer.",
+          "required": ["name", "wordmark", "tagline"],
+          "additionalProperties": true,
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "wordmark": { "type": "string", "minLength": 1 },
+            "tagline": { "type": "string", "minLength": 1 }
+          }
+        },
         "position_groups": {
           "type": "object",
           "required": ["forward", "defense", "goalie"],

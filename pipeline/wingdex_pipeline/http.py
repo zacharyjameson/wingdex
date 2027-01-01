@@ -38,6 +38,8 @@ from typing import Any
 import requests
 
 from wingdex_pipeline.contact_config import ContactConfigError, contact_url, is_placeholder_contact
+from wingdex_pipeline.league_config import project_slug as _league_project_slug
+from wingdex_pipeline.schema_validate import SchemaValidationError
 
 # Fallback only for the (should-never-happen-in-this-repo) case where
 # config/contact.json itself is missing/invalid -- http.py must still be
@@ -47,13 +49,29 @@ from wingdex_pipeline.contact_config import ContactConfigError, contact_url, is_
 # silently skipped).
 _FALLBACK_CONTACT_URL = "https://example.invalid/wingdex-contact"
 
+# Same reasoning, for config/leagues.json's project_slug (two-brand-config
+# task, 2027-01-01): the User-Agent's product token used to be the
+# hardcoded literal "wingdex-fan-analytics" -- it now derives from
+# project_slug() so a future repo rename is a one-line config edit, not a
+# code change, but http.py must still build SOME honest User-Agent if
+# config/leagues.json itself is ever missing/invalid.
+_FALLBACK_PROJECT_SLUG = "wingdex"
+
+
+def _project_slug_or_fallback() -> str:
+    try:
+        return _league_project_slug()
+    except (OSError, ValueError, KeyError, SchemaValidationError):
+        return _FALLBACK_PROJECT_SLUG
+
 
 def _build_user_agent() -> str:
     try:
         url = contact_url()
     except ContactConfigError:
         url = _FALLBACK_CONTACT_URL
-    return f"wingdex-fan-analytics/0.1 (+{url}; nightly fan analytics pipeline)"
+    slug = _project_slug_or_fallback()
+    return f"{slug}-fan-analytics/0.1 (+{url}; nightly fan analytics pipeline)"
 
 
 def _warn_if_placeholder_contact() -> None:

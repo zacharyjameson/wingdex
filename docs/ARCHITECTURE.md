@@ -9,7 +9,7 @@ was rewritten in the move.
 ```
 wingdex/
   config/
-    leagues.json              # hand-maintained: per-league capabilities + stat menu (COMMITTED)
+    leagues.json              # hand-maintained: per-league capabilities + stat menu + brand + project_slug (COMMITTED)
     labels.json               # hand-maintained: form tag / style archetype display text (COMMITTED)
   data/
     schema/                   # JSON Schema files -- the pipeline/site contract (COMMITTED)
@@ -115,6 +115,38 @@ This contract is unaffected by what's committed to this branch's git
 history (see `docs/ROADMAP.md`'s "Provenance and the planned `data` branch" section) -- it's
 about what's on disk under `data/` when the site builds, whether that
 came from a local pipeline run or a checkout of the `data` branch.
+
+### Two on-page brands, one project (2027-01-01)
+
+The site shows a different on-page brand per league -- **Wingdex** for
+NHL pages, **ClutchStack** for PWHL (Clutch) pages -- but the repo name
+and every GitHub Pages URL path stay `wingdex` always, regardless of
+which brand a given page shows. These are three genuinely different
+things that used to be conflated under one site name
+(`site/src/config/site.ts`'s old `SITE_NAME` constant, removed this
+task):
+
+- **`config/leagues.json`'s top-level `project_slug`** ("wingdex") --
+  the repo/URL identity. Never varies by league. Also the source of the
+  pipeline's honest User-Agent product token (`league_config.py`'s
+  `project_slug()`, read by `http.py`'s `_build_user_agent`) -- a
+  rename is now a one-line config edit, not a code change, in either
+  place.
+- **Each league's own `brand` block** (`config/leagues.json`'s
+  `leagues.nhl.brand` / `leagues.pwhl.brand` -- `name`/`wordmark`/
+  `tagline`) -- the on-page brand. Read by the site's
+  `site/src/lib/brand.ts`'s `brandFor(league)` for the header wordmark,
+  every page's `<title>`, the meta description, and the footer.
+- **Each league's `display_name`** (already existed) -- the league's
+  own real name ("National Hockey League"), unrelated to either of the
+  above.
+
+Both leagues' `brand` copy is hand-maintained config, republished
+verbatim to `data/league_capabilities.json` the same way the rest of
+`config/leagues.json` already is -- the site never hardcodes brand text
+anywhere. `config/labels.json`'s footer/about copy stays deliberately
+brand-agnostic text (per that schema's own description); a page
+composes the brand name alongside that text at render time instead.
 
 ### Adding a new league (e.g. the Clutch/PWHL)
 

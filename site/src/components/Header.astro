@@ -10,7 +10,7 @@
 // (WINGDEX_BASE_PATH) and the per-league /clutch/ route prefix -- see
 // that module's module docstring.
 import { homeHref, leadersHref, playersIndexHref, linesHref, trendingHref } from "../lib/urls.js";
-import { SITE_NAME } from "../config/site.js";
+import { brandFor } from "../lib/brand.js";
 import type { League, HomeSubpage } from "../lib/paths.js";
 
 export interface Props {
@@ -24,6 +24,7 @@ export interface Props {
   subpage?: HomeSubpage;
 }
 const { league, subpage } = Astro.props;
+const brand = brandFor(league);
 
 function leagueHomeHref(target: League): string {
   if (subpage === "leaders") return leadersHref(target);
@@ -40,7 +41,7 @@ const LEAGUE_OPTIONS: Array<{ key: League; label: string }> = [
 ---
 <header class="site-header">
   <div class="site-header-inner">
-    <a class="site-name" href={homeHref(league)}>{SITE_NAME}</a>
+    <a class="site-name" href={homeHref(league)}>{brand.wordmark}</a>
     <nav aria-label="Primary">
       <ul>
         <li><a href={homeHref(league)}>Home</a></li>

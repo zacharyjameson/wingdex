@@ -146,9 +146,15 @@ schedule -- are the one piece still outstanding, not code).
   trend, career, last_n_games, streak, data_limitations,
   leader_minimums) or, for per-stat caveats, `player_metrics.schema.
   json`'s `stat_entry.caveat` (unchanged -- that's still the one
-  correct source for text that varies per stat/league). `config/
-  site.ts` -- the one `SITE_NAME`/`SITE_TAGLINE` constant, read by
-  `Header`/`Layout`/`Footer`. `sample-data/` -- committed fixture
+  correct source for text that varies per stat/league). `lib/brand.ts`
+  -- `brandFor(league)`, reading each league's `brand` block
+  (name/wordmark/tagline) off `data/league_capabilities.json` (itself
+  republished from `config/leagues.json`'s per-league `brand`, plus a
+  top-level `project_slug` -- always `"wingdex"`, the repo/URL identity,
+  never league-specific). Replaces the old single, league-agnostic
+  `site/src/config/site.ts` (`SITE_NAME`/`SITE_TAGLINE`, removed
+  2027-01-01) -- see the two-brand-config entry near the end of this
+  list. `sample-data/` -- committed fixture
   snapshot for both leagues, for a zero-Python-setup build/test
   (`WINGDEX_DATA_DIR=./sample-data`).
 - `docs/DATA-SOURCES.md` -- observed API shapes, endpoints, quirks,
@@ -1559,11 +1565,19 @@ npm test        # build + vitest + external-ref scan
   in the mailmap recipe rather than the owner's literal real email --
   writing his real address into a file meant to be committed would
   recreate the exact leak this section exists to prevent. **Decisions
-  for the owner (not made by this task):** (1) the placeholder project
+  for the owner (not made by this task):** ~~(1) the placeholder project
   name "wingdex" -- `SITE_NAME` (`site/src/config/site.ts`) and the
   GitHub Pages base path both derive from whatever the repo is actually
   named; a rename before public launch is a two-line change, after
-  launch it breaks every existing external link into the site. (2)
+  launch it breaks every existing external link into the site.~~
+  **Resolved, see the two-brand-config entry near the end of this list
+  (2027-01-01): the repo name and every GitHub Pages URL path are
+  locked to `wingdex` always, regardless of league; the on-page brand is
+  "Wingdex" for NHL and "ClutchStack" for PWHL, both config-driven
+  (`config/leagues.json`'s per-league `brand` block + top-level
+  `project_slug`) via `site/src/lib/brand.ts` -- not a placeholder
+  awaiting a decision. `SITE_NAME`/`site/src/config/site.ts` no longer
+  exist.** (2)
   License choice -- none added, per instruction; MIT (permissive, lets
   anyone reuse the code, which is probably fine for a fan-stats site
   with no proprietary value) / AGPL or similar copyleft (forces anyone
@@ -1575,3 +1589,96 @@ npm test        # build + vitest + external-ref scan
   email format from his own Settings -> Emails page before running the
   mailmap command (not independently confirmable from outside his
   account). No live calls, no commits, no AI attribution added.
+- **Two-brand config (2027-01-01).** The site now shows a different
+  on-page brand per league -- **Wingdex** for NHL pages, **ClutchStack**
+  for PWHL (Clutch) pages -- two views of this one unofficial,
+  non-commercial fan project, never two separate sites. The repo name
+  and every GitHub Pages URL path stay **`wingdex`, always**,
+  regardless of which brand is showing -- that decision is now final,
+  not the open item the public-launch-prep entry above used to flag
+  (struck through there, cross-referenced here). **Config, not
+  constants:** `config/leagues.json` gained a top-level `project_slug`
+  ("wingdex" -- the repo/URL identity) and a per-league `brand` block
+  (`name`/`wordmark`/`tagline` -- e.g. NHL's `{"name": "Wingdex", ...}`,
+  PWHL's `{"name": "ClutchStack", ...}`), both schema-validated
+  (`data/schema/league_capabilities.schema.json` gained `project_slug`
+  at the document root and a required `brand` sub-schema per league
+  entry) and republished verbatim to `data/league_capabilities.json`
+  the same way every other field on that file already is. Internal
+  identifiers are unchanged by this task, per its own scope: the Python
+  package (`wingdex_pipeline`), folder names, env var names
+  (`WINGDEX_BASE_PATH`/`WINGDEX_DATA_DIR`/`WINGDEX_SITE_URL`), and every
+  test name all still say "wingdex" -- only user-visible branding
+  changed. **Pipeline:** `league_config.py` gained `project_slug()`/
+  `brand(league)`; `http.py`'s honest User-Agent product token (used to
+  be the hardcoded literal `"wingdex-fan-analytics"`) now derives from
+  `project_slug()` via a new `_project_slug_or_fallback()` (same
+  fallback-to-a-hardcoded-constant posture as the existing contact-URL
+  fallback, so `http.py` can still build SOME honest User-Agent if
+  `config/leagues.json` is ever unreadable) -- the contact URL itself is
+  unchanged, still read from `config/contact.json`, and both the
+  placeholder warning (`_warn_if_placeholder_contact`) and
+  `scripts/install-launchd.sh`'s refusal check keep working exactly as
+  before (neither depends on the product-token change). Real value
+  today: `project_slug` is `"wingdex"`, so the real, on-the-wire
+  User-Agent string is byte-identical to before this task
+  ("wingdex-fan-analytics/0.1 (+https://example.invalid/wingdex-contact;
+  ...)") -- this task changes WHERE that token comes from, not its
+  current value. **Site:** `site/src/config/site.ts`
+  (`SITE_NAME`/`SITE_TAGLINE`) is deleted; a new `site/src/lib/brand.ts`
+  exports `brandFor(league)`, reading the per-league `brand` block off
+  the already-loaded, already-validated `data/league_capabilities.json`
+  (via `leagueEntry`) rather than a second config file. `Header.astro`'s
+  site-name link, `Layout.astro`'s `<title>` (`"<Page> · <Brand>"`) and
+  `<meta name="description">`, and `Footer.astro`'s
+  `<strong>{brand}:</strong>` line all read `brandFor(league)` now
+  instead of the old shared constant -- zero new CSS: the wordmark
+  reuses `.site-name`'s existing league-themed `--text`/`--link`
+  tokens, so it was already "styled in each league's palette" per
+  `global.css`'s own per-league color tokens, and `tests/contrast.test.ts`
+  needed no new (foreground, background) pairs. The shared `/about/`
+  page now opens with an explicit sentence naming both brands as "two
+  on-page views of one unofficial, non-commercial fan project," and
+  gained the PWHL/HockeyTech required attribution lines (reused from
+  `labels.json`'s existing `footer` block) alongside its existing
+  NHL-API data-source sentence, so attribution for both leagues appears
+  there too, not just in the per-league footer. `config/labels.json`
+  itself needed **no** schema or content change -- its footer/about
+  copy was already deliberately brand-agnostic text (per that schema's
+  own description), exactly the design this task needed. **Tests:** new
+  `site/tests/brand.test.ts` -- every built NHL page (every route except
+  the shared `/about/` and `/404.html`) contains "Wingdex" and never
+  "ClutchStack" in its header/title/footer/body; every built PWHL page
+  the reverse; `/about/` contains both and the "one unofficial,
+  non-commercial fan project" sentence, plus both leagues' attribution.
+  `tests/layout.test.ts`'s one literal `>wingdex<` header assertion
+  fixed to `>Wingdex<` (a real, now-updated expectation, not a new
+  bug). New pipeline tests: `test_league_config.py`'s
+  `TestProjectSlugAndBrand`, `test_http.py`'s `TestUserAgentProjectSlug`
+  (derivation + an unreadable-`leagues.json` fallback, mirroring the
+  existing contact-URL fallback test's shape). **Fixture/sample-data
+  regeneration, normal offline republish (no live calls, no hand-
+  editing):** `data/league_capabilities.json` republished via
+  `league_config.publish_league_capabilities()` against the edited
+  `config/leagues.json`, then copied verbatim to
+  `site/sample-data/league_capabilities.json` and both
+  `site/tests/fixtures/{all-live,invalid-player}/league_capabilities.json`
+  -- the latter two were found to be SEVERAL tasks stale already (missing
+  `team_standings`/`team_vitals`/`streak_form`/`shot_zones`/
+  `team_summary` fields added by earlier, unrelated tasks), a
+  pre-existing drift this task's republish fixes as a side effect, not
+  something newly introduced. Pipeline: 952 passed (up from 945)/ruff
+  clean. Site: 284 passed (up from 269), 64 pages built against the real
+  `data/` dir (up from 62 -- the `/about/`/`/404.html` pages from the
+  prior two tasks were already counted; the increase here is test-file
+  count, not route count), `npm run layout-check` clean (26 page/width
+  combinations), external-refs check clean. **Flagged for the owner, not
+  fixed (out of this task's scope):** `config/labels.json`'s `about`
+  block's `methods_link_url`/`report_problem_url` point at
+  `github.com/zacharyjameson/wingdex/...` -- a real GitHub username-
+  looking string in a committed, schema-validated config file, which
+  doesn't match this project's own "no personal name" rule for
+  public-facing text (see the public-launch-prep entry's exposure-scan
+  language above). This predates this task (added by the footer/about
+  task, 2026-12-30) and this task did not change those two URLs. No live
+  calls, no commits, no AI attribution added.

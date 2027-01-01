@@ -35,6 +35,30 @@ def load_leagues_config() -> dict[str, Any]:
     return config
 
 
+def project_slug() -> str:
+    """The one project-wide (not per-league) identity slug
+    (`config/leagues.json`'s top-level `project_slug`) -- the repo name
+    and GitHub Pages URL path, always this value regardless of which
+    league's on-page `brand` (see `brand()` below) is showing. Also the
+    source of `http.py`'s honest User-Agent product token -- see that
+    module's `_build_user_agent`.
+    """
+    return load_leagues_config()["project_slug"]
+
+
+def brand(league: str) -> dict[str, Any]:
+    """This league's own on-page site brand (`config/leagues.json`'s
+    per-league `brand` block: `name`/`wordmark`/`tagline`) -- two-brand-
+    config task (2027-01-01). Distinct from `league_entry(league)
+    ["display_name"]` (the league's own real name, e.g. "National Hockey
+    League") and from `project_slug()` above (the repo/URL identity,
+    never league-specific). Read by the site's own `brandFor()` for the
+    header wordmark, every page's `<title>`, the meta description, and
+    the footer.
+    """
+    return league_entry(league)["brand"]
+
+
 def league_entry(league: str) -> dict[str, Any]:
     config = load_leagues_config()
     try:

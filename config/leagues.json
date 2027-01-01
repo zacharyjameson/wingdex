@@ -1,9 +1,17 @@
 {
   "$comment": "Hand-maintained source of truth for what each league's data actually supports. The pipeline validates this against data/schema/league_capabilities.schema.json and republishes it verbatim to data/league_capabilities.json so the site never has to hardcode a stat menu per league. Everything here was verified against real API responses during Phase 0 probing -- see docs/DATA-SOURCES.md. Do not add a stat/capability here until it has been observed live.",
+  "project_slug": "wingdex",
+  "project_slug_comment": "Two-brand-config task (2027-01-01): the one project-wide (not per-league) identity slug -- the repo name and the GitHub Pages URL path are ALWAYS this value, regardless of which league's on-page brand (see each league's own `brand` block below) is showing on a given page. http.py's honest User-Agent product token derives from this (league_config.py's project_slug()), so a future repo rename is a one-line data edit there too, not a code change. Deliberately separate from each league's `brand` block: this value never changes with the league, while brand.name/wordmark do.",
   "leagues": {
     "nhl": {
       "display_name": "National Hockey League",
       "status": "active",
+      "brand": {
+        "name": "Wingdex",
+        "wordmark": "Wingdex",
+        "tagline": "Detroit Red Wings hockey, by the numbers",
+        "_comment": "Two-brand-config task (2027-01-01): the site's own on-page brand for NHL pages -- shown in the header wordmark, every <title>, the meta description, and the footer, via site/src/lib/brand.ts's brandFor(). Replaces the old single, league-agnostic SITE_NAME constant (site/src/config/site.ts, removed this task). Distinct from `display_name` above (the league's own real name, 'National Hockey League') and from the project-wide `project_slug` ('wingdex', the repo/URL identity that never changes by league) -- three different things that used to be conflated under one site name."
+      },
       "position_groups": {
         "forward": [
           "C",
@@ -269,6 +277,12 @@
     "pwhl": {
       "display_name": "Professional Women's Hockey League",
       "status": "active",
+      "brand": {
+        "name": "ClutchStack",
+        "wordmark": "ClutchStack",
+        "tagline": "Detroit Clutch hockey, by the numbers",
+        "_comment": "Two-brand-config task (2027-01-01): the site's own on-page brand for PWHL (Clutch) pages -- see the nhl entry's matching `brand` block above for the full reasoning. Wingdex and ClutchStack are two on-page views of the same one unofficial, non-commercial fan project (one repo, one pipeline, one `project_slug`) -- never two separate projects or sites."
+      },
       "position_groups": {
         "forward": [
           "C",
