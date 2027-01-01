@@ -17,6 +17,49 @@ if [ "${1:-}" = "run" ] && [ "${2:-}" = "--project" ] && [ "${4:-}" = "wingdex-p
   is_pipeline_run_call=1
 fi
 
+is_network_canary_call=0
+if [ "${1:-}" = "run" ] && [ "${2:-}" = "--project" ] && [ "${4:-}" = "wingdex-pipeline" ] \
+    && [ "${5:-}" = "network-canary" ]; then
+  is_network_canary_call=1
+fi
+
+if [ "${is_network_canary_call}" -eq 1 ]; then
+  canary_league=""
+  canary_args=("$@")
+  ci=0
+  while [ "${ci}" -lt "${#canary_args[@]}" ]; do
+    if [ "${canary_args[${ci}]}" = "--league" ]; then
+      ci=$((ci + 1))
+      canary_league="${canary_args[${ci}]}"
+    fi
+    ci=$((ci + 1))
+  done
+  case "${canary_league}" in
+    nhl) behavior="${WINGDEX_TEST_NHL_CANARY_BEHAVIOR:-ok}" ;;
+    pwhl) behavior="${WINGDEX_TEST_PWHL_CANARY_BEHAVIOR:-ok}" ;;
+    *) behavior="ok" ;;
+  esac
+  ua="wingdex-pipeline-test-stub/0.0"
+  case "${behavior}" in
+    ok)
+      echo "{\"league\": \"${canary_league}\", \"user_agent\": \"${ua}\", \"ok\": true, \"http_status\": 200, \"error\": null}"
+      exit 0
+      ;;
+    blocked)
+      echo "{\"league\": \"${canary_league}\", \"user_agent\": \"${ua}\", \"ok\": false, \"http_status\": 403, \"error\": \"403 from stub\"}"
+      exit 1
+      ;;
+    unreachable)
+      echo "{\"league\": \"${canary_league}\", \"user_agent\": \"${ua}\", \"ok\": false, \"http_status\": null, \"error\": \"ConnectionError: stub unreachable\"}"
+      exit 2
+      ;;
+    *)
+      echo "stub uv: unknown WINGDEX_TEST_*_CANARY_BEHAVIOR=${behavior}" >&2
+      exit 2
+      ;;
+  esac
+fi
+
 if [ "${is_pipeline_run_call}" -eq 0 ]; then
   exec "${WINGDEX_TEST_REAL_UV}" "$@"
 fi

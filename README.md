@@ -14,11 +14,13 @@ league logos or hotlinked images -- text only.
 Total running cost is $0: GitHub Actions (free tier) for the nightly
 pipeline, GitHub Pages for hosting, no paid APIs, no servers, no secrets.
 
-> **Status:** Phase 1 (pipeline), Phase 2 (per-player metrics), and Phase 3
-> (the site, as a walking skeleton -- see "Run it locally" below) are
-> done. Nightly automation and GitHub Pages deployment (Phase 4) don't
-> exist yet -- this README documents what's built so far and says clearly
-> where things are "not yet implemented."
+> **Status:** Phase 1 (pipeline), Phase 2 (per-player metrics), Phase 3
+> (the site -- see "Run it locally" below), and Phase 4 (nightly GitHub
+> Actions automation + GitHub Pages deployment, `.github/workflows/
+> nightly.yml`) are all built. See `docs/PAGES-LAUNCH.md` for the
+> owner's own manual launch steps (creating the private state repo,
+> secrets, enabling the schedule) -- those are the one piece that's
+> still an owner action, not code.
 
 *(Screenshot placeholder -- add once the site exists in Phase 3.)*
 
@@ -98,6 +100,7 @@ contract: HTTP client hygiene, the on-demand contract canary, and what
 - [`docs/METRICS.md`](docs/METRICS.md) -- home page overview, data limitations, and every player-page stat explained in plain language
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) -- repo layout, the pipeline/site contract, HTTP client hygiene, environment notes
 - [`docs/CLI.md`](docs/CLI.md) -- exploring the data locally: the `inspect` CLI, DuckDB, and `jq`
-- [`docs/OPERATIONS.md`](docs/OPERATIONS.md) -- running `scripts/refresh.sh` (manual, launchd, cron/systemd), the status file, logs, exit codes, and call-budget derivation
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) -- deferred work, and the nightly-automation/provenance plan
+- [`docs/OPERATIONS.md`](docs/OPERATIONS.md) -- running `scripts/refresh.sh` (manual, launchd, cron/systemd, or GitHub Actions), the status file, logs, exit codes, call-budget derivation, and the private-companion-repo state design
+- [`docs/PAGES-LAUNCH.md`](docs/PAGES-LAUNCH.md) -- the GitHub Actions workflow's design and the owner's manual GitHub Pages launch steps
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) -- deferred work
 - [`CLAUDE.md`](CLAUDE.md) -- standing rules and conventions for anyone (human or AI) working in this repo

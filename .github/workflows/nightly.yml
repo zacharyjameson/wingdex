@@ -1,0 +1,226 @@
+# wingdex nightly refresh + GitHub Pages deploy.
+#
+# Calls scripts/refresh.sh (see docs/OPERATIONS.md) rather than
+# reimplementing its logic. Pipeline state (data/nhl/, data/pwhl/) lives
+# in a small PRIVATE companion repo, restored before and saved after each
+# run -- see docs/OPERATIONS.md "State design: the private companion
+# repo" and docs/PAGES-LAUNCH.md for the owner's one-time setup.
+#
+# Every `uses:` below is pinned to a full 40-character commit SHA
+# (resolved via `git ls-remote --tags` against the real upstream repo --
+# see docs/PAGES-LAUNCH.md "CI design" for exactly how and when), with
+# the tag it currently points to in a trailing comment. Only actions/*
+# and astral-sh/setup-uv are used, per this repo's own standing rule
+# against pulling in third-party Actions.
+#
+# Triggers: `schedule` (gated by the NIGHTLY_ENABLED repository variable
+# below, so merging this file can never itself start live calls) and
+# `workflow_dispatch` (manual, with `mode`/`deploy` inputs). Deliberately
+# NO pull_request/pull_request_target/issue_comment/or any other
+# externally-triggerable event -- this workflow should only ever run on
+# a schedule this repo's own owner controls, or a manual dispatch by
+# someone with write access.
+name: Nightly refresh and deploy
+
+on:
+  schedule:
+    # Cron is always UTC. 04:30 US/Eastern is 09:30 UTC during EST
+    # (UTC-5, roughly early Nov - mid Mar) and 08:30 UTC during EDT
+    # (UTC-4, the rest of the year) -- cron itself can't express a
+    # DST-aware local time, so this picks ONE fixed UTC time that lands
+    # in the pre-dawn Eastern window either way: 08:37 UTC is 04:37 EDT
+    # or 03:37 EST. A non-round minute (37, not 30 or 00) avoids the
+    # top-of-hour/half-hour pile-up GitHub's own docs warn scheduled
+    # workflows can be delayed by under high load.
+    - cron: "37 8 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "canary (<=1 live call/league, no build/deploy) | normal | catch-up (larger call cap, for a multi-day gap)"
+        type: choice
+        options: [canary, normal, catch-up]
+        default: normal
+      deploy:
+        description: "Deploy to GitHub Pages if the refresh succeeds (ignored for mode=canary, which never builds)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wingdex-nightly
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    # The schedule trigger is gated by a repository VARIABLE (not a
+    # secret -- this is a plain on/off switch, not sensitive) so that
+    # simply merging this file, or any future edit to it, can never by
+    # itself start making live calls on a schedule. A manual
+    # workflow_dispatch always runs regardless of this variable.
+    if: github.event_name != 'schedule' || vars.NIGHTLY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      outcome: ${{ steps.outcome.outputs.outcome }}
+      mode: ${{ steps.outcome.outputs.mode }}
+    steps:
+      - name: Check out wingdex
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          enable-cache: true
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+
+      - name: Install pipeline dependencies
+        working-directory: pipeline
+        run: uv sync --extra dev
+
+      - name: Install site dependencies
+        working-directory: site
+        run: npm ci
+
+      - name: Preflight -- required secrets + User-Agent contact
+        env:
+          WINGDEX_STATE_REMOTE: ${{ secrets.WINGDEX_STATE_REMOTE }}
+          WINGDEX_STATE_DEPLOY_KEY: ${{ secrets.WINGDEX_STATE_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -n "${WINGDEX_STATE_REMOTE}" ] || missing="${missing} WINGDEX_STATE_REMOTE"
+          [ -n "${WINGDEX_STATE_DEPLOY_KEY}" ] || missing="${missing} WINGDEX_STATE_DEPLOY_KEY"
+          if [ -n "${missing}" ]; then
+            echo "::error::missing required secret(s):${missing} -- see docs/PAGES-LAUNCH.md setup steps."
+            exit 1
+          fi
+          contact_status="$(uv run --project pipeline python -m wingdex_pipeline.contact_config --check 2>&1 || true)"
+          if [ "${contact_status}" != "real" ]; then
+            echo "::error::config/contact.json's user_agent_contact_url is not a real, resolving URL (status: ${contact_status}). Replace the placeholder before this workflow makes any live call -- see that file's own \$comment and docs/PAGES-LAUNCH.md."
+            exit 1
+          fi
+          echo "Preflight OK."
+
+      - name: Write pinned known_hosts (GitHub's own published SSH host keys -- never ssh-keyscan)
+        id: known_hosts
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/ssh"
+          cp "${GITHUB_WORKSPACE}/.github/known_hosts-github.com" "${RUNNER_TEMP}/ssh/known_hosts"
+          chmod 600 "${RUNNER_TEMP}/ssh/known_hosts"
+          echo "path=${RUNNER_TEMP}/ssh/known_hosts" >> "${GITHUB_OUTPUT}"
+
+      - name: Write deploy key
+        id: key
+        env:
+          WINGDEX_STATE_DEPLOY_KEY: ${{ secrets.WINGDEX_STATE_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key_path="${RUNNER_TEMP}/ssh/deploy_key"
+          printf '%s\n' "${WINGDEX_STATE_DEPLOY_KEY}" > "${key_path}"
+          chmod 600 "${key_path}"
+          echo "path=${key_path}" >> "${GITHUB_OUTPUT}"
+
+      - name: Restore pipeline state from the private companion repo
+        env:
+          WINGDEX_STATE_REMOTE: ${{ secrets.WINGDEX_STATE_REMOTE }}
+          WINGDEX_STATE_SSH_KEY_PATH: ${{ steps.key.outputs.path }}
+          WINGDEX_STATE_KNOWN_HOSTS: ${{ steps.known_hosts.outputs.path }}
+        run: ./scripts/state-restore.sh
+
+      - name: Run refresh.sh
+        id: refresh
+        env:
+          WINGDEX_MODE: ${{ inputs.mode || 'normal' }}
+        run: |
+          set -u
+          # GITHUB_REPOSITORY ("owner/repo") and GITHUB_REPOSITORY_OWNER are
+          # pre-populated by the runner itself for every step -- not
+          # ${{ github.event.* }}/${{ inputs.* }} interpolated into this
+          # script, so this isn't the pattern the injection-safety rule
+          # above is about; it's also not attacker-influenced data, since
+          # this workflow has no externally-triggerable event to begin with.
+          export WINGDEX_BASE_PATH="/${GITHUB_REPOSITORY#*/}/"
+          export WINGDEX_SITE_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io"
+          case "${WINGDEX_MODE}" in
+            canary) ./scripts/refresh.sh --canary || true ;;
+            catch-up) ./scripts/refresh.sh --catch-up || true ;;
+            normal) ./scripts/refresh.sh || true ;;
+            *)
+              echo "::error::unknown mode '${WINGDEX_MODE}'"
+              exit 1
+              ;;
+          esac
+
+      - name: Read refresh outcome
+        id: outcome
+        env:
+          WINGDEX_MODE: ${{ inputs.mode || 'normal' }}
+        run: |
+          set -euo pipefail
+          outcome="$(uv run --project pipeline python scripts/read_refresh_outcome.py data/last-refresh.json)"
+          echo "outcome=${outcome}" >> "${GITHUB_OUTPUT}"
+          echo "mode=${WINGDEX_MODE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload Pages artifact
+        if: steps.outcome.outputs.outcome != 'failed' && steps.outcome.outputs.mode != 'canary'
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: site/dist
+
+      - name: Save pipeline state to the private companion repo
+        if: steps.outcome.outputs.outcome != 'failed'
+        env:
+          WINGDEX_STATE_REMOTE: ${{ secrets.WINGDEX_STATE_REMOTE }}
+          WINGDEX_STATE_SSH_KEY_PATH: ${{ steps.key.outputs.path }}
+          WINGDEX_STATE_KNOWN_HOSTS: ${{ steps.known_hosts.outputs.path }}
+        run: ./scripts/state-save.sh
+
+      - name: Write job summary
+        if: always()
+        run: uv run --project pipeline python scripts/build_job_summary.py >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Warn on a partial outcome
+        if: steps.outcome.outputs.outcome == 'partial'
+        run: echo "::warning::wingdex refresh outcome was partial -- see the job summary above for which league/step."
+
+      - name: Remove deploy key
+        if: always()
+        run: rm -f "${{ steps.key.outputs.path }}"
+
+      - name: Fail the job on a failed refresh
+        if: steps.outcome.outputs.outcome == 'failed'
+        run: |
+          echo "::error::wingdex refresh failed -- nothing will deploy; GitHub Pages keeps serving the last successful build. See the job summary above."
+          exit 1
+
+  deploy:
+    needs: refresh
+    # Only reached at all if `refresh` succeeded (GitHub Actions' default
+    # needs-skip behavior, unmodified here) -- these conditions are the
+    # ADDITIONAL gates on top of that: never for a canary run (which
+    # never builds), and only when either this was the schedule trigger
+    # (deploy is implied) or a manual dispatch explicitly asked for it.
+    if: needs.refresh.outputs.mode != 'canary' && (github.event_name == 'schedule' || inputs.deploy == true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

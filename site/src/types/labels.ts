@@ -296,6 +296,31 @@ export interface PositionLabels {
   G: string;
 }
 
+// Public-launch-prep task (2026-12-30) -- see Footer.astro.
+export interface FooterLabels {
+  unaffiliated_notice: string;
+  non_commercial_notice: string;
+  data_source_notice: string;
+  about_link_text: string;
+  pwhl_attribution_text: string;
+  pwhl_attribution_url: string;
+  pwhl_powered_by_text: string;
+  pwhl_powered_by_url: string;
+}
+
+// Public-launch-prep task (2026-12-30) -- see pages/about.astro.
+export interface AboutLabels {
+  title: string;
+  what_is_this: string;
+  data_source: string;
+  update_cadence: string;
+  data_as_of_note: string;
+  methods_link_text: string;
+  methods_link_url: string;
+  report_problem_text: string;
+  report_problem_url: string;
+}
+
 export interface LabelsDoc {
   positions: PositionLabels;
   per60_detail: Per60DetailText;
@@ -308,6 +333,8 @@ export interface LabelsDoc {
   deployment: DeploymentLabels;
   line_effectiveness: LineEffectivenessLabels;
   team_home: TeamHomeLabels;
+  footer: FooterLabels;
+  about: AboutLabels;
   headline: {
     points_per_60: TagText;
     points_per_game: TagText;

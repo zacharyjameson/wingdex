@@ -502,6 +502,94 @@ test_unknown_league_is_a_usage_error() {
   cleanup_repo "${repo}"
 }
 
+test_canary_both_ok_makes_no_data_writes_no_build() {
+  local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
+  WINGDEX_TEST_NHL_CANARY_BEHAVIOR=ok WINGDEX_TEST_PWHL_CANARY_BEHAVIOR=ok \
+    run_refresh "${repo}" --canary
+  assert_eq "canary_ok: exit code is EXIT_OK (0)" "0" "${RUN_EXIT}"
+  assert_contains "canary_ok: reports nhl http_status" "${RUN_OUT}" "http_status=200"
+  assert_contains "canary_ok: reports the exact user agent" "${RUN_OUT}" "user_agent=wingdex-pipeline-test-stub/0.0"
+  assert_file_missing "canary_ok: no nhl pipeline run invoked (games/peers untouched)" "${repo}/.capture/nhl.invoked"
+  assert_file_missing "canary_ok: no pwhl pipeline run invoked" "${repo}/.capture/pwhl.invoked"
+  assert_dir_missing "canary_ok: no staging build attempted" "${repo}/site/dist.staging"
+  assert_dir_missing "canary_ok: no dist built" "${repo}/site/dist"
+  assert_file_exists "canary_ok: status file written" "${repo}/data/last-refresh.json"
+  local check
+  check="$("${REAL_UV_BIN}" run --project "${REPO_ROOT}/pipeline" python - "${repo}/data/last-refresh.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    doc = json.load(f)
+assert doc["canary"] is True, doc
+assert doc["outcome"] == "ok", doc
+assert doc["canary_results"]["nhl"] == {"ok": True, "http_status": 200, "error": None}, doc["canary_results"]
+assert doc["canary_results"]["pwhl"] == {"ok": True, "http_status": 200, "error": None}, doc["canary_results"]
+assert doc["leagues"]["nhl"]["ran"] is False, doc["leagues"]["nhl"]
+assert doc["build"]["ran"] is False, doc["build"]
+print("OK")
+PY
+)"
+  assert_contains "canary_ok: status file shape" "${check}" "OK"
+  cleanup_repo "${repo}"
+}
+
+test_canary_blocked_league_reports_and_fails() {
+  local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
+  WINGDEX_TEST_NHL_CANARY_BEHAVIOR=blocked WINGDEX_TEST_PWHL_CANARY_BEHAVIOR=ok \
+    run_refresh "${repo}" --canary
+  assert_eq "canary_blocked: exit code is EXIT_RUN_FAILED (1)" "1" "${RUN_EXIT}"
+  assert_contains "canary_blocked: reports the 403" "${RUN_OUT}" "http_status=403"
+  local check
+  check="$("${REAL_UV_BIN}" run --project "${REPO_ROOT}/pipeline" python - "${repo}/data/last-refresh.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    doc = json.load(f)
+assert doc["outcome"] == "failed", doc
+assert doc["canary_results"]["nhl"]["ok"] is False, doc["canary_results"]
+assert doc["canary_results"]["nhl"]["http_status"] == 403, doc["canary_results"]
+assert doc["canary_results"]["pwhl"]["ok"] is True, doc["canary_results"]
+print("OK")
+PY
+)"
+  assert_contains "canary_blocked: status file records the block" "${check}" "OK"
+  cleanup_repo "${repo}"
+}
+
+test_canary_unreachable_reports_no_status() {
+  local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
+  WINGDEX_TEST_NHL_CANARY_BEHAVIOR=unreachable WINGDEX_TEST_PWHL_CANARY_BEHAVIOR=ok \
+    run_refresh "${repo}" --canary
+  assert_eq "canary_unreachable: exit code is EXIT_RUN_FAILED (1)" "1" "${RUN_EXIT}"
+  assert_contains "canary_unreachable: reports http_status=none" "${RUN_OUT}" "http_status=none"
+  cleanup_repo "${repo}"
+}
+
+test_canary_ignores_min_interval_gate() {
+  local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
+  # A status file claiming a refresh just started should normally
+  # trigger the min-hours skip -- a canary must run anyway, every time.
+  mkdir -p "${repo}/data"
+  "${REAL_UV_BIN}" run --project "${REPO_ROOT}/pipeline" python - "${repo}/data/last-refresh.json" <<'PY'
+import json, sys
+from datetime import datetime, timezone
+json.dump({"start": datetime.now(timezone.utc).isoformat()}, open(sys.argv[1], "w"))
+PY
+  WINGDEX_TEST_NHL_CANARY_BEHAVIOR=ok WINGDEX_TEST_PWHL_CANARY_BEHAVIOR=ok \
+    run_refresh "${repo}" --canary
+  assert_eq "canary_ignores_gate: exit code is EXIT_OK (0)" "0" "${RUN_EXIT}"
+  assert_not_contains "canary_ignores_gate: never skipped for min-interval" "${RUN_OUT}" "Skipping"
+  cleanup_repo "${repo}"
+}
+
+test_canary_respects_league_flag() {
+  local repo; repo="$(make_fake_repo)"; make_stub_bin "${repo}"
+  WINGDEX_TEST_NHL_CANARY_BEHAVIOR=ok \
+    run_refresh "${repo}" --canary --league nhl
+  assert_eq "canary_league_flag: exit code" "0" "${RUN_EXIT}"
+  assert_contains "canary_league_flag: probed nhl" "${RUN_OUT}" "[nhl] canary"
+  assert_not_contains "canary_league_flag: never probed pwhl" "${RUN_OUT}" "[pwhl] canary"
+  cleanup_repo "${repo}"
+}
+
 # ---------------------------------------------------------------------------
 # Run everything
 # ---------------------------------------------------------------------------
@@ -535,6 +623,11 @@ for t in \
   test_success_removes_last_failure_file \
   test_league_flag_restricts_to_one_league \
   test_unknown_league_is_a_usage_error \
+  test_canary_both_ok_makes_no_data_writes_no_build \
+  test_canary_blocked_league_reports_and_fails \
+  test_canary_unreachable_reports_no_status \
+  test_canary_ignores_min_interval_gate \
+  test_canary_respects_league_flag \
 ; do
   echo "--- ${t} ---"
   "${t}"

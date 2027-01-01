@@ -139,24 +139,26 @@ README.md and are pasted here verbatim.
 
 ## Nightly automation and deployment
 
-The actual GitHub Actions workflow (schedule + Pages deploy) is not yet
-implemented -- that's a Phase 4 deliverable, and this section will be
-filled in with the real workflow file once it exists. **What does now
-exist (2026-12-25): `scripts/refresh.sh`**, the one script that runs
-both leagues' pipeline refresh, the offline recompute/completeness/schema
-validation, and an atomic site build+swap, in one call -- runnable by
-hand, from macOS launchd (`scripts/install-launchd.sh`), or from cron/
-systemd on Linux (see `docs/OPERATIONS.md`). It already implements most
-of the fail-closed/non-blocking contract described below for a single
-local or scheduler-driven run (per-league independent failure, atomic
-swap that never leaves `site/dist/` missing or half-written, a machine-
-readable `data/last-refresh.json` status file); it does **not** yet
-publish to a `data` branch or deploy to Pages -- see "Provenance and the
-planned `data` branch" below for what's still Phase 4. A future GitHub
-Actions workflow is expected to call this same script rather than
-reimplement its logic -- nothing in it assumes macOS or a TTY. The
-**contract** that workflow must still follow is decided now, though,
-because the pipeline code it will call already has to honor it:
+**Built (2026-12-30): `.github/workflows/nightly.yml`**, the real GitHub
+Actions workflow (`schedule` + `workflow_dispatch`, a `canary`/`normal`/
+`catch-up` mode, Pages deploy) -- see `docs/PAGES-LAUNCH.md` for the
+owner's setup steps, the workflow's own trigger/permission/guard design,
+and its failure modes. It calls `scripts/refresh.sh` rather than
+reimplementing its logic, restoring/saving pipeline state from/to a
+private companion repo around that call (see `docs/OPERATIONS.md`'s
+"State design: the private companion repo" -- this replaced the `data`
+branch idea originally sketched here; see "Provenance and pipeline
+state" below). **What already existed before this (2026-12-25):
+`scripts/refresh.sh`**, the one script that runs both leagues' pipeline
+refresh, the offline recompute/completeness/schema validation, and an
+atomic site build+swap, in one call -- runnable by hand, from macOS
+launchd (`scripts/install-launchd.sh`), from cron/systemd on Linux, or
+now from that workflow (see `docs/OPERATIONS.md`). It implements the
+fail-closed/non-blocking contract described below for a single local or
+scheduler-driven run (per-league independent failure, atomic swap that
+never leaves `site/dist/` missing or half-written, a machine-readable
+`data/last-refresh.json` status file). The **contract** below is what
+both `refresh.sh` and the workflow around it honor:
 
 - **Fail closed -- with one deliberate, narrow exception.** If any
   pipeline run exits non-zero for any reason (a live fetch failing --
@@ -239,11 +241,14 @@ because the pipeline code it will call already has to honor it:
   ours -- that failure mode has not been observed and is not otherwise
   guarded against. Treat this as a known, open risk, not something this
   design has closed off.
-- **"Last good data" means the previous commit on the planned `data`
-  branch** (see "Provenance and the planned `data` branch" below) --
-  once that branch exists, a failed nightly run simply means no new
-  commit lands on it, and Pages keeps serving whatever was built from
-  the last one that did.
+- **"Last good data" means whatever GitHub Pages already has deployed.**
+  The workflow only deploys on an `ok`/`partial` outcome (see
+  `docs/PAGES-LAUNCH.md`) -- a failed run simply doesn't deploy, so Pages
+  keeps serving the last build that did. State (see "Provenance and
+  pipeline state" below) is only ever saved back to the private
+  companion repo on that same `ok`/`partial` condition too, so a failed
+  run's broken output is never persisted for the *next* run to
+  accidentally build on, either.
 - **An on-demand contract canary, separate from the nightly run.**
   `wingdex-pipeline canary` (see `contract_canary.py`) makes a small,
   fixed number of cheap live calls and checks that each endpoint this
@@ -258,7 +263,20 @@ because the pipeline code it will call already has to honor it:
   for why that's a deliberate scope limit, not an oversight.
 
 
-## Provenance and the planned `data` branch
+## Provenance and pipeline state
+
+**Superseded (2026-12-30): there is no `data` branch.** This section
+originally planned to publish generated output to a dedicated `data`
+branch of this same public repo. The owner decided instead on a small,
+**private** companion git repo that GitHub Actions restores from at the
+start of a nightly run and saves back to at the end -- see
+`docs/OPERATIONS.md`'s "State design: the private companion repo" for
+the full design (what persists, what's rebuilt every run, the
+single-orphan-commit-per-save scheme and its real size numbers) and
+`docs/PAGES-LAUNCH.md` for the one-time setup. The provenance fields
+described below are unaffected by that change -- they live inside each
+JSON file's own content either way, not in which repo or branch holds
+the file.
 
 Per-game files carry three fetch-provenance fields, required by their
 schema (`data/schema/game_player_stats.schema.json`):
@@ -284,13 +302,16 @@ prior-season baseline is never silently reused once that season ends
 -- see `metrics/career.ensure_career_baselines`'s "never refetch an
 existing file *for the current season*" rule, and `io_paths.career_dir`.
 
-This exists because the plan (Phase 4) is to publish generated per-game
-data and peer tables to a dedicated `data` branch rather than committing
-them to `main`/`develop` -- each file needs to stand on its own there,
-traceable without relying on this branch's commit history. **On this
-branch, none of that generated output is committed** -- `data/nhl/` and
-`data/league_capabilities.json` are gitignored (see `.gitignore`); only
-`data/schema/` (the contract) and `config/leagues.json` (hand-maintained)
-are. Running the pipeline locally still writes real files to `data/nhl/`
-on disk -- they just won't show up in `git status` as something to commit.
+Each file needs to stand on its own wherever it ends up living, traceable
+without relying on anything's commit history -- this is exactly why these
+fields are baked into the file's own content rather than left to git
+metadata. In this repo (`main`/`develop`), none of that generated output
+is committed -- `data/nhl/`, `data/pwhl/`, and the two republished
+top-level JSON files are gitignored (see `.gitignore`); only
+`data/schema/` (the contract) and `config/leagues.json`/
+`config/labels.json` (hand-maintained) are. Running the pipeline locally
+still writes real files to `data/nhl/`/`data/pwhl/` on disk -- they just
+won't show up in `git status` as something to commit. In CI, that same
+gitignored output is what the private companion repo (see above) persists
+across nightly runs.
 

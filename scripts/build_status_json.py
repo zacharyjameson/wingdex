@@ -63,13 +63,38 @@ def _league_block(prefix: str) -> dict:
     }
 
 
+def _canary_league_block(prefix: str) -> dict:
+    return {
+        "ok": _bool(f"{prefix}_OK"),
+        "http_status": _int_or_none(f"{prefix}_HTTP_STATUS"),
+        "error": _str_or_none(f"{prefix}_ERROR"),
+    }
+
+
 def main() -> int:
+    canary_flag = _bool("REFRESH_CANARY_FLAG")
     doc = {
         "start": _str_or_none("REFRESH_START"),
         "end": _str_or_none("REFRESH_END"),
         "outcome": _str_or_none("REFRESH_OUTCOME"),
         "dry_run": _bool("REFRESH_DRY_RUN_FLAG"),
         "catch_up": _bool("REFRESH_CATCH_UP_FLAG"),
+        # Network-canary task (2026-12-30): a `--canary` run makes at most
+        # one live call per league and never builds/deploys -- `leagues`/
+        # `build`/`swap` below stay in their normal "didn't run" shape
+        # (ran: false) for a canary run; this separate `canary` block is
+        # the one place its own results live, kept apart from the real
+        # `leagues.*` blocks (which describe an actual pipeline `run`,
+        # a semantically different thing) rather than overloading them.
+        "canary": canary_flag,
+        "canary_results": (
+            {
+                "nhl": _canary_league_block("REFRESH_CANARY_NHL"),
+                "pwhl": _canary_league_block("REFRESH_CANARY_PWHL"),
+            }
+            if canary_flag
+            else None
+        ),
         "leagues": {
             "nhl": _league_block("REFRESH_NHL"),
             "pwhl": _league_block("REFRESH_PWHL"),

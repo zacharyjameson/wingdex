@@ -516,10 +516,11 @@ Run this before the **first** public push, not after:
    for external references generally; a name-specific grep is a cheap
    addition to run once, by hand, before a public launch, not something
    this task is adding as permanent tooling.
-8. **GitHub Actions logs (once Phase 4 exists):** a workflow run's log
-   output can itself leak things (environment dumps, checkout output
-   showing the full clone URL) -- review one real run's log in the
-   Actions UI before making the repo public, not just the code that
+8. **GitHub Actions logs:** `.github/workflows/nightly.yml` exists now
+   (see `docs/PAGES-LAUNCH.md`) -- a workflow run's log output can
+   itself leak things (environment dumps, checkout output showing the
+   full clone URL) -- review one real run's log in the Actions UI
+   before making the repo public, not just the code that
    produced it.
 
 ---

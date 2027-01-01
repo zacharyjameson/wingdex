@@ -5,7 +5,10 @@ later Detroit Clutch (PWHL). A casual fan checks the eye test against
 the numbers. $0 cost, no backend, no secrets, no runtime fetching: a
 Python pipeline writes validated JSON to `data/`; an Astro + TypeScript
 static site reads those files at build time; GitHub Pages hosts the
-result (not wired up yet -- see Open items).
+result via `.github/workflows/nightly.yml` (built -- see the CI-design
+Open items entry below and `docs/PAGES-LAUNCH.md`; the owner's own
+manual launch steps there -- private state repo, secrets, enabling the
+schedule -- are the one piece still outstanding, not code).
 
 ## Stack
 
@@ -13,8 +16,12 @@ result (not wired up yet -- see Open items).
   package, pytest, ruff.
 - **Site** (`site/`): TypeScript, Astro, static output only (no React/
   client JS by design). ajv for build-time schema validation. vitest.
-- **Automation**: GitHub Actions (nightly, idempotent) + GitHub Pages.
-  Not yet built (Phase 4).
+- **Automation**: GitHub Actions (`.github/workflows/nightly.yml` --
+  `schedule` + `workflow_dispatch`, canary/normal/catch-up modes) +
+  GitHub Pages (deploy-on-success job). Calls `scripts/refresh.sh`
+  rather than reimplementing it; pipeline state round-trips through a
+  private companion repo (`scripts/state-{restore,save,init}.sh`) --
+  see `docs/OPERATIONS.md` and `docs/PAGES-LAUNCH.md`.
 
 ## Standing rules
 
@@ -204,14 +211,17 @@ npm test        # build + vitest + external-ref scan
 ## Open items
 
 - Fights/badges -- "Ready to rumble!" -- never built.
-- Phase 4: the actual GitHub Actions schedule, the planned `data` branch
-  publish, and Pages deploy. **`scripts/refresh.sh` (the one script that
-  runs both leagues + recompute + an atomic site build/swap, runnable by
-  hand or from a scheduler) now exists -- see the dedicated entry below
-  and `docs/OPERATIONS.md`.** A future Actions workflow is expected to
-  call that same script rather than reimplement its logic; it still
-  needs to be written, along with the `data`-branch publish step and the
-  Pages deploy itself -- none of that is built yet.
+- **Phase 4: done (CI-and-public-launch task, 2026-12-30) -- see the
+  dedicated entry near the end of this list for the full detail.**
+  `.github/workflows/nightly.yml` (schedule + workflow_dispatch, calls
+  `scripts/refresh.sh` rather than reimplementing it), a private
+  companion repo for pipeline state (`scripts/state-{restore,save,
+  init}.sh`, replacing the earlier `data`-branch-of-the-public-repo plan
+  -- see `docs/ROADMAP.md`), and `docs/PAGES-LAUNCH.md` for the owner's
+  manual launch steps are all built. `scripts/refresh.sh` itself (the
+  one script that runs both leagues + recompute + an atomic site build/
+  swap, runnable by hand or from a scheduler) predates this task -- see
+  `docs/OPERATIONS.md`.
 - Styling pass v1 done (2026-12-18): CSS variables (color/spacing/type
   scale) in `site/src/styles/global.css`, a site header + real skip
   link on every page, card-based leaders/form lists, percentile bars.
@@ -1301,3 +1311,267 @@ npm test        # build + vitest + external-ref scan
   (up from 237 pre-task), `npm run layout-check` clean (24 page/width
   combinations, real data). No live calls, no commits, no AI
   attribution added.
+- **CI design + public GitHub Pages launch (2026-12-30).** Six-part
+  task, building `.github/workflows/nightly.yml` end to end plus the
+  pieces it depends on. **Zero live sports-API calls** this task; network
+  was used only for the two things explicitly budgeted (reading
+  docs.github.com, and `git ls-remote --tags` against the real upstream
+  `actions/*`/`astral-sh/setup-uv` repos to resolve pinned SHAs -- plus
+  one additional, closely-related fetch: `https://api.github.com/meta`
+  for GitHub's own published SSH host public keys, cross-checked against
+  its docs page's fingerprints, both confirmed to match exactly). No
+  commits, no repos/keys/secrets/variables created on GitHub, no GitHub
+  setting changed, no AI attribution added -- all per this task's own
+  explicit constraints. **1. The workflow:** `schedule` (one cron,
+  `37 8 * * *` UTC -- lands at 04:37 EDT or 03:37 EST either way, a non-
+  round minute) + `workflow_dispatch` (`mode: canary|normal|catch-up`,
+  `deploy: boolean`), no other trigger. The `schedule` path is gated at
+  job level by `vars.NIGHTLY_ENABLED == 'true'` (a repo variable, not a
+  secret) so merging/editing this file can never itself start live
+  calls. Top-level `permissions: contents: read` only; a SEPARATE
+  `deploy` job (`needs: refresh`) is the only place `pages: write`/
+  `id-token: write` appear -- `actions/configure-pages` was deliberately
+  left out (not confirmed required by GitHub's own docs for this
+  recipe, and it would need `pages: write` on the wrong job to use).
+  `concurrency: { group: wingdex-nightly, cancel-in-progress: false }`.
+  Every `uses:` pinned to a real 40-hex commit SHA resolved via
+  `git ls-remote` (`actions/checkout@v6`, `astral-sh/setup-uv@v7`,
+  `actions/setup-node@v7`, `actions/upload-pages-artifact@v4`,
+  `actions/deploy-pages@v4`), each with its tag in a trailing comment;
+  `.github/dependabot.yml` added (github-actions/npm/uv ecosystems,
+  weekly -- confirmed `uv` is a real, documented Dependabot ecosystem
+  value, not `pip`). Steps: checkout (`persist-credentials: false`) ->
+  uv+Node setup -> dependency install -> preflight (fails closed on a
+  missing required secret or a still-placeholder
+  `config/contact.json`) -> write a PINNED `known_hosts` from the
+  newly-committed `.github/known_hosts-github.com` (GitHub's own real
+  SSH host public keys, never `ssh-keyscan`) -> write the deploy key to
+  a `chmod 600` temp file -> `scripts/state-restore.sh` -> `scripts/
+  refresh.sh` (mode-specific flags; `WINGDEX_BASE_PATH`/
+  `WINGDEX_SITE_URL` set from GitHub's own `GITHUB_REPOSITORY`/
+  `GITHUB_REPOSITORY_OWNER` env vars, never hardcoded, never
+  `${{ github.event.* }}` interpolated into a `run:` body) -> read
+  `data/last-refresh.json`'s `outcome` (via a new, tiny standalone
+  `scripts/read_refresh_outcome.py` -- an inline multi-line `python -c`
+  heredoc in the YAML was tried first and is a REAL, confirmed bug: an
+  unindented embedded script breaks a YAML block scalar's indentation
+  rule and corrupts the whole document's parse, caught by this task's
+  own lint test) -> upload the Pages artifact + save state (both gated
+  on `outcome != 'failed'`, artifact additionally on `mode != 'canary'`)
+  -> job summary (`scripts/build_job_summary.py`, its own small, tested
+  script, same reasoning) -> `::warning::` on partial -> remove the
+  deploy key (`if: always()`) -> fail the job (`exit 1`) last, on
+  `outcome == 'failed'`. `deploy`'s own `if:` additionally requires
+  `mode != 'canary' && (schedule || deploy-input true)`. **2. The
+  canary:** NEW pipeline subcommand `wingdex-pipeline network-canary
+  --league nhl|pwhl` (`cli.py`'s `network_canary`) -- a throwaway
+  `RateLimitedSession(max_retries=0, max_calls_per_run=1)` hitting each
+  league's cheapest fetch (NHL `club-schedule-season/{team}/now`, PWHL
+  `scorebar`, neither needing a resolution call first), printing one
+  JSON line (`league`/`user_agent`/`ok`/`http_status`/`error`) and
+  exiting 0 (2xx)/1 (a real HTTP error status, e.g. a block -- NEVER
+  retried, confirmed by test for both an already-non-retryable 403 AND
+  an otherwise-retryable 429/503)/2 (no response at all). `scripts/
+  refresh.sh` gained `--canary` (bypasses the min-hours gate
+  deliberately -- a canary is an explicit probe, never silently
+  skipped; skips build/node-npm-requirement; writes only the status
+  file, which gained a `canary`/`canary_results` block in
+  `build_status_json.py`). **3. State design:** measured the real
+  `data/` tree (2026-12-30, 40/82 NHL games + 5/30 PWHL games played):
+  NHL 8.2 MB, PWHL 2.0 MB, broken down by subdirectory with real
+  per-file averages; full-season extrapolation ~14.3 MB NHL / ~8 MB
+  PWHL, ~22 MB combined. Chose **orphan-commit-per-save, force-pushed**
+  (not a periodic-squash scheme) for the private companion repo,
+  specifically because every file this pipeline writes already carries
+  its own `source_endpoint`/`fetched_at`/`raw_response_hash` provenance
+  INSIDE the JSON itself (see `docs/ROADMAP.md`) -- nobody needs this
+  repo's git history for anything, so keeping it would cost real disk
+  for zero benefit; this way the repo's size stays ~22 MB indefinitely
+  rather than compounding. Persists `data/{nhl,pwhl}/` wholesale (games,
+  shots, shifts, peers, players, bio, career, team_summary/
+  team_record); does NOT persist `data/schema/`, `data/
+  league_capabilities.json`, `data/labels.json` (all deterministically
+  republished every run from already-committed `config/`), or `data/
+  last-refresh.json` (this run's own operational status, never state).
+  New `scripts/state-restore.sh`/`state-save.sh`/`state-init.sh` --
+  transport from `WINGDEX_STATE_REMOTE` (`git@host:...` or `file://...`
+  for testing), fail closed (exit 2) if an SSH remote is given without
+  a pinned `WINGDEX_STATE_KNOWN_HOSTS` (never falls back to
+  `ssh-keyscan`-style TOFU). `state-save.sh` refuses (exit 0, a
+  deliberate no-op) to save when `data/last-refresh.json` says
+  `outcome: "failed"`, unless overridden. `scripts/tests/test_state.sh`
+  (49 assertions) exercises the full save/restore/init cycle against a
+  REAL local bare git repo over a `file://` remote -- zero network,
+  zero SSH, same clone/push code paths a real `git@github.com:...`
+  remote would use. **4. Pages build settings:** `WINGDEX_BASE_PATH`
+  already existed; added `WINGDEX_SITE_URL` to `astro.config.mjs`'s new
+  `site` option (confirmed via grep that nothing in this codebase reads
+  `Astro.site` today -- set correctly anyway, costs nothing, avoids a
+  future second pass). Built the real site with `WINGDEX_BASE_PATH=/
+  wingdex/` and confirmed: 63 pages built, every asset/internal href
+  correctly prefixed, zero raw JSON anywhere under `dist/` (html + css
+  only). Added `src/pages/404.astro` (a REAL, previously-confirmed gap
+  from `docs/HOSTING-OPTIONS.md` -- data-free by design, since it must
+  render even when something else is badly wrong). Parametrized
+  `tests/internal-link-check.test.ts` to strip the build's own
+  `WINGDEX_BASE_PATH` prefix before resolving an href to a `dist/`-
+  relative path (a REAL bug caught in the process: without this, the
+  link-check false-positives every internal link the moment it runs
+  against a non-default-base build) -- confirmed passing standalone
+  under `/wingdex/`; the REST of the vitest suite was not parametrized
+  (several unrelated tests hardcode an absolute `href="/leaders/"`-style
+  assertion) since nothing in real operation ever runs the full `npm
+  test` suite against a non-default base (`refresh.sh`/the workflow
+  only ever run `npm run build`, never `npm test`, for a real deploy) --
+  confirmed explicitly out of this task's actual scope, not silently
+  skipped. Default-base `npm test` stayed fully green throughout (260
+  passed, up from 260 -- the 404 page added a page, not a test). **5.
+  Workflow lint tests:** new `pipeline/tests/test_nightly_workflow_lint.py`
+  (27 tests) -- a REAL PyYAML parse of the live workflow file (new
+  `pyyaml` dev dependency, used by nothing else in this pipeline),
+  asserting every SHA pin, the permission split, the trigger set, the
+  concurrency/schedule-guard/timeout/persist-credentials settings, zero
+  `${{ github.event.* }}`/`${{ inputs.* }}` inside a `run:` body (comments
+  that merely MENTION that pattern as documentation are stripped first --
+  a real false-positive caught and fixed while building this), zero
+  secret echoed, plus `.github/dependabot.yml`'s shape and
+  `.github/known_hosts-github.com`'s real fingerprint match. **6.
+  Docs:** this entry; `docs/PAGES-LAUNCH.md` (new -- CI design, the
+  owner's 8 manual launch steps in order, failure modes, and the
+  60-day-scheduled-workflow verbatim-quoted finding: "In a public
+  repository, scheduled workflows are automatically disabled when no
+  repository activity has occurred in 60 days," confirmed from GitHub's
+  own live docs, with the documented (not automated -- automating it
+  from inside a disabled workflow is circular) mitigation: any commit
+  to the workflow file re-enables it); `docs/OPERATIONS.md` gained
+  `--canary` documentation throughout (usage, status-file shape, exit
+  codes) and a full "State design: the private companion repo" section
+  (the real measured/extrapolated sizes above, transport, one-time
+  setup); `docs/ROADMAP.md`'s "Provenance and the planned `data` branch"
+  section rewritten as "Provenance and pipeline state" (the `data`-
+  branch plan is explicitly superseded, cross-referenced rather than
+  deleted, per this file's own running-log convention); README.md's
+  stale "Phase 4 don't exist yet" status line and this file's own Stack/
+  Open-items pointers fixed. Pipeline: 945 passed (up from 903)/ruff
+  clean (one real, caught-and-fixed mistake along the way: a test's own
+  assertion string, not the code under test, was missing a `**` and
+  briefly failed for the wrong reason). Site: 260 passed (unchanged
+  count, 404 page added). Bash: `test_refresh.sh` 109 passed (up from
+  90), `test_install_launchd.sh` 14 passed (unaffected), new
+  `test_state.sh` 49 passed. No live sports-API calls, no commits, no
+  AI attribution added. **Owner's own remaining steps (code, not
+  content -- see `docs/PAGES-LAUNCH.md` for the full sequence):**
+  create the private companion repo + deploy key + two repo secrets,
+  run `scripts/state-init.sh` once locally, set the Pages source to
+  "GitHub Actions," run the canary once by hand, then a manual full run
+  with deploy, then set the `NIGHTLY_ENABLED` repo variable to turn the
+  schedule on. A real, resolving `config/contact.json` contact URL
+  (flagged as outstanding by an earlier session) is still required
+  before any of this can run for real -- the preflight step fails
+  closed on this exact condition, by design.
+- **Public-launch prep (2026-12-30): exposure scan, footer/About page,
+  repo hygiene, owner checklist.** Zero live sports-API calls; network
+  used only for reading docs.github.com. No commits, no GitHub actions,
+  no history rewrites, no AI attribution. **Exposure scan (report
+  only):** confirmed a REAL finding -- all 19 commits carry the owner's
+  real personal email as both author/committer, under two display
+  names sharing that one address (matches and extends
+  `docs/HOSTING-OPTIONS.md` section 3's earlier 17-commit snapshot).
+  `git grep`/history scan found zero personal emails, phone numbers, or
+  street addresses in any tracked file's CONTENT; the real local dev
+  path (`/Volumes/Earth/Code/wingdex`) appears in `docs/
+  HOSTING-OPTIONS.md` and history but names no username, so it's left
+  as-is (informational, not identifying). No secrets or private-key
+  material anywhere. The PWHL feed's public client key
+  (`446521baf8c38984`) is confirmed, documented non-secret (publicly
+  embedded in the PWHL's own site, `docs/DATA-SOURCES.md` 2.9.4) --
+  present in `sources/pwhl.py` and two fixtures by design, needs no
+  remediation. `.git/config`'s remote URL names the account but is
+  local-only, never pushed. **Sample data / fixtures review (report
+  only):** `site/sample-data/` (332K, 17 files) and `site/tests/
+  fixtures/` (388K, 13 files) are the pipeline's own COMPUTED documents
+  (player_metrics-shaped), not raw API payloads -- real player
+  names/stats, but nothing beyond what the live public site itself
+  will show for every real player once launched; `pipeline/tests/
+  fixtures/` (640K, 33 files) are trimmed-but-real raw API responses,
+  public league stats only, no personal data. **Recommendation: keep
+  all of it as-is** -- it pre-exposes nothing the live site won't
+  already show, and synthetic replacement would be real engineering
+  work for no actual privacy benefit. **Footer + About page (built):**
+  `config/labels.json` gained `footer` (non-affiliation notice --
+  reworded to also name HockeyTech, non-commercial statement, data-
+  source note, About-link text, the PWHL/HockeyTech required
+  attribution strings) and `about` (title, what-the-site-is, data-
+  source, update-cadence, a data-as-of-stamp pointer, a methods link to
+  `docs/METRICS.md` on GitHub, a report-a-problem link to the repo's
+  Issues page) blocks -- ALL footer/About copy now lives in config, not
+  hardcoded in `.astro` files (`Footer.astro` rewritten to read from
+  `loadLabels(league).footer`; new `site/src/pages/about.astro`, a
+  single league-agnostic route, deliberately data-free beyond
+  labels.json, same "must render even when something's badly wrong"
+  reasoning as `404.astro`). `lib/urls.ts` gained `aboutHref()` (no
+  league param -- one shared page). `CURRENT_SCHEMA_VERSION` untouched
+  (labels.json isn't part of that versioning). Confirmed no logos exist
+  anywhere in the site (no `site/public/`, zero image files). New
+  `site/tests/public-launch.test.ts` (9 tests): every built page
+  carries the non-affiliation notice, the non-commercial statement, and
+  an `/about/` link; zero `<img>` elements anywhere in `dist/`; the
+  About page itself renders and links out correctly. One real,
+  pre-existing test fragility fixed in passing: `attribution.test.ts`'s
+  apostrophe-matching regex assumed a single-character HTML escape,
+  which breaks once the same text is rendered from a `labels.json`
+  string (Astro emits `&#39;`, a 5-character entity, for runtime text
+  differently than for static template text) -- widened to match either
+  form. `npm run layout-check` extended to cover `/about/` (PAGES array
+  in `layout-check.mjs`). Site: 269 passed (up from 260), 26
+  layout-check combinations (up from 24), 64 pages built (up from 63).
+  Pipeline: 945 passed/ruff clean, unaffected (labels.json change is
+  pure data, re-validated and republished via the existing
+  `publish_labels()` -- a pre-existing, unrelated indentation
+  inconsistency in `linemates_heading_defense` got normalized as a
+  harmless side effect of the re-serialize). The four labels.json
+  mirrors (`data/labels.json`, `site/sample-data/labels.json`,
+  `site/tests/fixtures/{all-live,invalid-player}/labels.json`)
+  hand-synced per the established convention. **Repo hygiene:** added
+  `SECURITY.md` (private vulnerability reporting via GitHub's own
+  feature, scope, no SLA promised -- honest, one-person-hobby-project
+  framing). `.github/dependabot.yml` already existed (prior task). Did
+  NOT add a `LICENSE` -- owner's call, options listed for him instead
+  (see below). Fixed a stale `.gitignore` comment still describing the
+  superseded `data`-branch plan (now correctly describes the private
+  companion repo). Fixed two more stale "Phase 4 doesn't exist yet"
+  lines caught by a fresh grep (`docs/OPERATIONS.md`'s intro paragraph,
+  `docs/HOSTING-OPTIONS.md`'s name-scan-checklist item 8) that an
+  earlier task's own sweep had missed. **Owner launch checklist:**
+  `docs/PAGES-LAUNCH.md` gained a new "Public launch" section -- 2FA/
+  passkey, a `--mirror` backup, the exact (placeholder-substituted,
+  never-committed) `git filter-repo --mailmap` recipe to rewrite the
+  real personal email to a GitHub noreply address BEFORE the first
+  public push (confirmed necessary by this task's own exposure scan,
+  confirmed forward-only per GitHub's docs otherwise), repo creation +
+  push, the full repository-settings list (branch protection/ruleset,
+  Actions-permissions allowlist, fork-PR-approval requirement, default
+  `GITHUB_TOKEN` read-only, secret scanning + push protection,
+  Dependabot alerts, private vulnerability reporting, Pages source +
+  HTTPS), and pointing `config/contact.json` at the real repo's Issues
+  URL once it exists (with the exact `--check` command to confirm it
+  flips from `placeholder` to `real`). Deliberately gives a PLACEHOLDER
+  in the mailmap recipe rather than the owner's literal real email --
+  writing his real address into a file meant to be committed would
+  recreate the exact leak this section exists to prevent. **Decisions
+  for the owner (not made by this task):** (1) the placeholder project
+  name "wingdex" -- `SITE_NAME` (`site/src/config/site.ts`) and the
+  GitHub Pages base path both derive from whatever the repo is actually
+  named; a rename before public launch is a two-line change, after
+  launch it breaks every existing external link into the site. (2)
+  License choice -- none added, per instruction; MIT (permissive, lets
+  anyone reuse the code, which is probably fine for a fan-stats site
+  with no proprietary value) / AGPL or similar copyleft (forces anyone
+  who runs a modified public copy to also share their source -- probably
+  overkill for this) / "all rights reserved" / no LICENSE file at all
+  (GitHub's default: others can view and fork, but have no legal
+  permission to reuse the code -- the most restrictive option,
+  consistent with doing nothing). (3) Confirm the exact GitHub noreply
+  email format from his own Settings -> Emails page before running the
+  mailmap command (not independently confirmable from outside his
+  account). No live calls, no commits, no AI attribution added.

@@ -64,6 +64,7 @@ CATCH_UP=0
 DRY_RUN=0
 NO_BUILD=0
 ROLLBACK=0
+CANARY=0
 
 usage() {
   cat <<'EOF'
@@ -76,6 +77,13 @@ Options:
   --dry-run           Make zero live calls; print the plan and exit (no build, no swap)
   --no-build          Refresh data only; skip the site build/smoke-check/swap
   --rollback          Swap site/dist/ and site/dist.prev/ back, then exit
+  --canary            Reachability probe: at most ONE live call per requested league
+                      (the cheapest documented schedule/scorebar fetch), reports the
+                      raw HTTP status + exact User-Agent sent. Writes only the status
+                      file (data/last-refresh.json) -- no games/peers/players touched,
+                      no build, no swap. Ignores --force/--catch-up/--dry-run/--no-build
+                      and the min-hours-between-refreshes gate (a canary is a deliberate,
+                      explicit probe -- it should never be silently skipped).
   --help              Show this message
 
 See docs/OPERATIONS.md for the full guide (status file, logs, exit codes,
@@ -95,6 +103,7 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY_RUN=1; shift ;;
     --no-build) NO_BUILD=1; shift ;;
     --rollback) ROLLBACK=1; shift ;;
+    --canary) CANARY=1; shift ;;
     --help|-h) usage; exit "${EXIT_OK}" ;;
     *)
       echo "ERROR: unknown argument: $1" >&2
@@ -381,6 +390,106 @@ else:
 PY
 }
 
+canary_json_field() {
+  # $1 = the one-line JSON text `wingdex-pipeline network-canary` printed
+  # to stdout, $2 = field name. Prints "true"/"false" for a JSON bool,
+  # "" for null/missing, the raw value otherwise -- deliberately NOT
+  # json_field() above, which reads from a FILE path; this reads from a
+  # string already captured in a shell variable. Uses `python -c` (the
+  # script as an ARGUMENT), not `python -` with a heredoc -- `python -`
+  # reads the program itself from stdin, which would consume the very
+  # pipe this function also needs stdin for to deliver the JSON text,
+  # leaving sys.stdin empty by the time the program tried to read it
+  # (a real bug, caught by this function's own offline tests).
+  printf '%s' "$1" | uv run --project "${PIPELINE_DIR}" python -c '
+import json, sys
+doc = json.loads(sys.stdin.read())
+value = doc.get(sys.argv[1])
+if isinstance(value, bool):
+    print("true" if value else "false")
+elif value is None:
+    print("")
+else:
+    print(value)
+' "$2"
+}
+
+run_canary_mode() {
+  check_not_root
+  require_tool uv
+  acquire_lock
+  load_config
+  warn_if_placeholder_contact
+
+  REQUESTED_LEAGUES="$(resolve_requested_leagues)"
+  START_ISO="$(iso_now)"
+
+  CANARY_NHL_OK=""; CANARY_NHL_HTTP_STATUS=""; CANARY_NHL_ERROR=""
+  CANARY_PWHL_OK=""; CANARY_PWHL_HTTP_STATUS=""; CANARY_PWHL_ERROR=""
+  local league team out rc ok http_status err ua all_ok=1
+
+  for league in ${REQUESTED_LEAGUES}; do
+    team="$(league_team "${league}")"
+    log "[${league}] canary: uv run wingdex-pipeline network-canary --league ${league} --team ${team} (at most one live call)"
+    rc=0
+    out="$(uv run --project "${PIPELINE_DIR}" wingdex-pipeline network-canary --league "${league}" --team "${team}")" || rc=$?
+    ok="$(canary_json_field "${out}" ok)"
+    http_status="$(canary_json_field "${out}" http_status)"
+    err="$(canary_json_field "${out}" error)"
+    ua="$(canary_json_field "${out}" user_agent)"
+    log "[${league}] canary result: ok=${ok} http_status=${http_status:-none} user_agent=${ua}"
+    if [ -n "${err}" ]; then
+      log "[${league}] canary error detail: ${err}"
+    fi
+    case "${league}" in
+      nhl) CANARY_NHL_OK="${ok}"; CANARY_NHL_HTTP_STATUS="${http_status}"; CANARY_NHL_ERROR="${err}" ;;
+      pwhl) CANARY_PWHL_OK="${ok}"; CANARY_PWHL_HTTP_STATUS="${http_status}"; CANARY_PWHL_ERROR="${err}" ;;
+    esac
+    [ "${ok}" = "true" ] || all_ok=0
+    [ "${rc}" -eq 0 ] || all_ok=0
+  done
+
+  OVERALL_OUTCOME="ok"
+  [ "${all_ok}" -eq 1 ] || OVERALL_OUTCOME="failed"
+
+  write_canary_status_file
+
+  if [ "${all_ok}" -eq 1 ]; then
+    log "Canary finished: every requested league's feed answered normally from here."
+    exit "${EXIT_OK}"
+  fi
+  log_err "Canary finished: at least one league's feed did not answer normally from here -- see above, and data/last-refresh.json."
+  exit "${EXIT_RUN_FAILED}"
+}
+
+write_canary_status_file() {
+  mkdir -p "${DATA_DIR}"
+  export REFRESH_START="${START_ISO}"
+  export REFRESH_END="$(iso_now)"
+  export REFRESH_OUTCOME="${OVERALL_OUTCOME}"
+  export REFRESH_DRY_RUN_FLAG=0
+  export REFRESH_CATCH_UP_FLAG=0
+  export REFRESH_CANARY_FLAG=1
+  export REFRESH_CANARY_NHL_OK="${CANARY_NHL_OK}" REFRESH_CANARY_NHL_HTTP_STATUS="${CANARY_NHL_HTTP_STATUS}"
+  export REFRESH_CANARY_NHL_ERROR="${CANARY_NHL_ERROR}"
+  export REFRESH_CANARY_PWHL_OK="${CANARY_PWHL_OK}" REFRESH_CANARY_PWHL_HTTP_STATUS="${CANARY_PWHL_HTTP_STATUS}"
+  export REFRESH_CANARY_PWHL_ERROR="${CANARY_PWHL_ERROR}"
+  # Leagues/build/swap all stay "didn't run" -- a canary never touches
+  # games/peers/players and never builds/swaps the site, by design.
+  export REFRESH_NHL_RAN=0 REFRESH_NHL_OUTCOME="" REFRESH_NHL_CALLS_USED="" REFRESH_NHL_MAX_CALLS=""
+  export REFRESH_NHL_GAMES_INGESTED="" REFRESH_NHL_GAMES_UNAVAILABLE="" REFRESH_NHL_FAIL_STEP=""
+  export REFRESH_NHL_GATE="" REFRESH_NHL_RECONCILIATION="" REFRESH_NHL_SHIFTS_DEFERRED=""
+  export REFRESH_NHL_SHIFTS_GIVEN_UP="" REFRESH_NHL_APPEARANCE_UNKNOWN_TOI=""
+  export REFRESH_PWHL_RAN=0 REFRESH_PWHL_OUTCOME="" REFRESH_PWHL_CALLS_USED="" REFRESH_PWHL_MAX_CALLS=""
+  export REFRESH_PWHL_GAMES_INGESTED="" REFRESH_PWHL_GAMES_UNAVAILABLE="" REFRESH_PWHL_FAIL_STEP=""
+  export REFRESH_PWHL_GATE="" REFRESH_PWHL_RECONCILIATION="" REFRESH_PWHL_SHIFTS_DEFERRED=""
+  export REFRESH_PWHL_SHIFTS_GIVEN_UP="" REFRESH_PWHL_APPEARANCE_UNKNOWN_TOI=""
+  export REFRESH_BUILD_RAN=0 REFRESH_BUILD_OUTCOME="skipped" REFRESH_BUILD_FAIL_STEP=""
+  export REFRESH_SWAP_OUTCOME="skipped"
+
+  uv run --project "${PIPELINE_DIR}" python "${BUILD_STATUS_SCRIPT}" > "${STATUS_FILE}"
+}
+
 set_shift_retry_args() {
   # NHL-only bounded shift-data retry (game-gated-refresh task,
   # 2026-12-30, config/refresh.json's leagues.nhl.shift_retry) --
@@ -637,6 +746,11 @@ main() {
     acquire_lock
     do_rollback
     exit "${EXIT_OK}"
+  fi
+
+  if [ "${CANARY}" -eq 1 ]; then
+    run_canary_mode
+    # run_canary_mode always exits itself; nothing after this runs.
   fi
 
   check_not_root

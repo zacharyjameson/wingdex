@@ -20,10 +20,17 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import requests
+
 from wingdex_pipeline import inspect as inspect_module
 from wingdex_pipeline.completeness import CompletenessError, check_team_record_completeness
 from wingdex_pipeline.contract_canary import run_live_canary, run_live_pwhl_canary
-from wingdex_pipeline.http import RateLimitedSession
+from wingdex_pipeline.http import (
+    USER_AGENT,
+    CallBudgetExceededError,
+    CircuitBreakerOpenError,
+    RateLimitedSession,
+)
 from wingdex_pipeline.ingest import (
     games_awaiting_shift_data,
     ingest_pwhl_team_games,
@@ -852,6 +859,96 @@ def canary(
     return 1
 
 
+NETWORK_CANARY_WINDOW_DAYS = 1
+"""PWHL's `get_scorebar` needs *a* window; this is the narrowest one that
+still returns a well-formed response (a wider window is no cheaper -- it's
+one call either way -- this just keeps the probe's own intent, "can we
+reach this endpoint at all," obviously minimal to a reader)."""
+
+
+def network_canary(*, league: str, team: str = "DET") -> int:
+    """Reachability probe, distinct from `canary`/`contract_canary.py`
+    above (which checks response *shape* with ~7 calls against a stable
+    local source). This makes **at most one** live HTTP request, total,
+    and exists for exactly one question: from wherever this process runs
+    (a laptop vs. a GitHub Actions runner's cloud IP), does the league's
+    feed answer at all, and if not, what did it say?
+
+    Built for `scripts/refresh.sh --canary` (see docs/OPERATIONS.md) --
+    the first thing run from a brand-new GitHub Actions workflow, before
+    ever trusting it with a real `run --source live` that could burn
+    real call budget against a host that silently blocks cloud IPs.
+
+    Guarantees, both load-bearing for that use:
+    - `max_retries=0` on a throwaway `RateLimitedSession` -- not the
+      default of 3. A 403/blocked response must be reported once, not
+      retried (retrying a block looks like hammering a host that just
+      told us no). Non-retryable statuses (anything outside
+      `RETRYABLE_STATUS_CODES`) already don't retry by default anyway;
+      the real effect of `max_retries=0` is on the ones that NORMALLY
+      would -- 429/500/502/503/504 -- which must also cost only one
+      request here.
+    - `max_calls_per_run=1` -- a second, structural backstop (the
+      session's own budget check) independent of `max_retries`, so a
+      bug in the retry math can't turn this into more than one call
+      either.
+
+    Picks the cheapest documented fetch per league (NHL:
+    `club-schedule-season/{team}/now`, one call, no season/team lookup
+    needed first; PWHL: `scorebar`, same property) -- neither needs a
+    preceding resolution call, so "the probe" really is one request, not
+    one-plus-setup.
+
+    Prints a single JSON line to stdout (for `refresh.sh` to parse) with
+    the real HTTP status if the remote answered at all, and the exact
+    User-Agent string sent (the owner needs this to confirm the request
+    that got blocked, if one did, really was this project's own honest
+    UA and not something else).
+
+    Exit codes (distinct on purpose -- `refresh.sh` tells "reached but
+    refused" apart from "couldn't even connect"):
+    - 0: HTTP response received, 2xx (the feed answered normally).
+    - 1: HTTP response received, but an error status (403/429/5xx/etc --
+      "reached, and blocked or erroring").
+    - 2: no HTTP response at all -- connection error, timeout, DNS
+      failure, or this throwaway session's own circuit
+      breaker/call-budget guard (which can only fire after this
+      call, never before it, since max_calls_per_run=1 means the
+      first call already consumes the whole budget).
+    """
+    if league not in ("nhl", "pwhl"):
+        err = f"unknown league {league!r}"
+        print(json.dumps({"league": league, "ok": False, "http_status": None, "error": err}))
+        return 2
+
+    http = RateLimitedSession(max_retries=0, max_calls_per_run=1)
+    result: dict[str, Any] = {"league": league, "user_agent": USER_AGENT}
+    try:
+        if league == "pwhl":
+            days = NETWORK_CANARY_WINDOW_DAYS
+            PWHLLiveSource(http).get_scorebar(days_back=days, days_ahead=days)
+        else:
+            NHLLiveSource(http).get_team_schedule_season(team)
+        result["ok"] = True
+        result["http_status"] = 200
+        result["error"] = None
+        print(json.dumps(result))
+        return 0
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else None
+        result["ok"] = False
+        result["http_status"] = status
+        result["error"] = str(exc)
+        print(json.dumps(result))
+        return 1
+    except (requests.RequestException, CallBudgetExceededError, CircuitBreakerOpenError) as exc:
+        result["ok"] = False
+        result["http_status"] = None
+        result["error"] = f"{type(exc).__name__}: {exc}"
+        print(json.dumps(result))
+        return 2
+
+
 def _slim_list_row(player: dict) -> dict:
     """The subset of a player doc `inspect list` shows -- not the whole
     document (that's what `inspect player` is for)."""
@@ -1061,6 +1158,16 @@ def main(argv: list[str] | None = None) -> int:
         "--season", default="20262027", help="season id for the league-wide shape checks"
     )
 
+    network_canary_parser = subparsers.add_parser(
+        "network-canary",
+        help=(
+            "reachability probe: at most one live HTTP request total, reports the raw "
+            "HTTP status + exact User-Agent, never retried (see network_canary()'s docstring)"
+        ),
+    )
+    network_canary_parser.add_argument("--league", default="nhl", choices=["nhl", "pwhl"])
+    network_canary_parser.add_argument("--team", default="DET")
+
     inspect_parser = subparsers.add_parser(
         "inspect",
         help="read-only local exploration of already-generated data/ (no network, no writes)",
@@ -1141,6 +1248,9 @@ def main(argv: list[str] | None = None) -> int:
             season=args.season,
             pwhl_team=args.pwhl_team,
         )
+
+    if args.command == "network-canary":
+        return network_canary(league=args.league, team=args.team)
 
     if args.command == "migrate-career-baselines":
         return migrate_career_baselines(league=args.league, season=args.season, dry_run=args.dry_run)

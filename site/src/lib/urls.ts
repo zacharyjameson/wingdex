@@ -55,3 +55,11 @@ export function linesHref(league: League = "nhl"): string {
 export function trendingHref(league: League = "nhl"): string {
   return `${import.meta.env.BASE_URL}${leaguePrefix(league)}trending/`;
 }
+
+// Public-launch-prep task (2026-12-30): the About page is about the
+// SITE, not a particular league's stats, so it's a single shared route
+// with no /clutch/ counterpart -- deliberately takes no `league` param
+// (every caller, from either league's footer, links to the same page).
+export function aboutHref(): string {
+  return `${import.meta.env.BASE_URL}about/`;
+}

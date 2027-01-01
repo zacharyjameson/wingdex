@@ -39,13 +39,35 @@ function isInternalPageLink(href: string): boolean {
   return true;
 }
 
+// Base-path task (2026-12-30): a GitHub Pages project-site build sets
+// WINGDEX_BASE_PATH (e.g. "/wingdex/" -- see astro.config.mjs), which
+// Astro then prefixes onto every generated href. dist/ itself still has
+// NO such subdirectory -- dist/players/index.html, never
+// dist/wingdex/players/index.html -- base only ever changes what's
+// written INTO the HTML, not where the build output lands on disk. So
+// this test must strip the same prefix before resolving a captured href
+// to a dist/-relative path, or every link breaks (falsely) the moment
+// this test runs against a non-default-base build. Reads the identical
+// env var astro.config.mjs reads, with the identical default, so the
+// two can never disagree about what the current build's base actually is.
+const BASE_PATH = process.env.WINGDEX_BASE_PATH ?? "/";
+
+function stripBasePath(href: string): string {
+  if (BASE_PATH === "/" || BASE_PATH === "") return href;
+  if (href === BASE_PATH) return "/";
+  if (href.startsWith(BASE_PATH)) return `/${href.slice(BASE_PATH.length)}`;
+  return href;
+}
+
 /** "/clutch/players/" -> dist/clutch/players/index.html; "/clutch/players/408/" ->
  * dist/clutch/players/408/index.html; a path with a real file extension (none on
  * this site's internal links today, but kept honest) resolves as-is. The `#frag`
- * part of a same-page link (e.g. "#main") is stripped before resolving. */
+ * part of a same-page link (e.g. "#main") is stripped before resolving, and so is
+ * this build's own base path (see stripBasePath above) -- in that order. */
 function resolveToDistFile(href: string): string {
   const withoutFragment = href.split("#")[0]!;
-  const relative = withoutFragment.replace(/^\/+/, "");
+  const withoutBase = stripBasePath(withoutFragment);
+  const relative = withoutBase.replace(/^\/+/, "");
   if (relative === "") return path.join(distDir, "index.html");
   if (path.extname(relative) !== "") return path.join(distDir, relative);
   if (relative.endsWith("/")) return path.join(distDir, relative, "index.html");

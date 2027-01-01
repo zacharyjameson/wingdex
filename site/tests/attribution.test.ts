@@ -24,9 +24,15 @@ describe("Footer attribution", () => {
   it("Clutch pages carry both required PWHL/HockeyTech attribution lines, linked exactly as the feed declares", () => {
     const html = read("clutch/index.html");
     if (!html) return;
-    // Astro HTML-escapes entities in text content (') -- match loosely
-    // rather than hardcoding the escaped form.
-    expect(html).toMatch(/<a href="http:\/\/leaguestat\.com"[^>]*>Official statistics provided by Professional Women.s Hockey League<\/a>/);
+    // Astro HTML-escapes an apostrophe in text content -- and does so
+    // DIFFERENTLY depending on whether the text is a static template
+    // literal (a bare "'") or, as of the public-launch-prep task, a
+    // runtime string pulled from config/labels.json (rendered as the
+    // multi-character entity "&#39;") -- match any of the real forms
+    // rather than assuming a single-character substitution.
+    expect(html).toMatch(
+      /<a href="http:\/\/leaguestat\.com"[^>]*>Official statistics provided by Professional Women(?:'|&#39;|&#x27;)s Hockey League<\/a>/,
+    );
     expect(html).toMatch(/<a href="https:\/\/hockeytech\.com"[^>]*>Powered by HockeyTech\.com<\/a>/);
   });
 

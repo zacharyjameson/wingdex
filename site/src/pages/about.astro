@@ -1,0 +1,43 @@
+---
+// Public-launch-prep task (2026-12-30): a single, league-agnostic page
+// about the SITE itself (what it is, where the data comes from, how
+// often it updates, a methods link, where to find the data-as-of
+// stamp, and how to report a problem) -- linked from every page's
+// footer (Footer.astro). Deliberately minimal: the only data this page
+// loads is config/labels.json's own `about` block (hand-maintained,
+// always valid, same category every page already depends on via the
+// footer) -- never player/team data, same "must render even when
+// something else is badly wrong" reasoning as 404.astro. Loads the NHL
+// league's copy of labels.json for this content: the `about` block
+// carries no pronoun tokens and no league-specific claim, so either
+// league's copy resolves to byte-identical text -- "nhl" is just a
+// fixed, arbitrary choice, not a statement that this page is NHL-only.
+import Layout from "../components/Layout.astro";
+import { loadLabels } from "../lib/data/loadLabels.js";
+import { homeHref } from "../lib/urls.js";
+
+const about = loadLabels("nhl").about;
+---
+
+<Layout title={about.title} lastUpdated={null}>
+  <h1>{about.title}</h1>
+  <p>{about.what_is_this}</p>
+
+  <h2>Where the data comes from</h2>
+  <p>{about.data_source}</p>
+
+  <h2>How often it updates</h2>
+  <p>{about.update_cadence}</p>
+  <p>{about.data_as_of_note}</p>
+
+  <h2>Methods</h2>
+  <p><a href={about.methods_link_url}>{about.methods_link_text}</a></p>
+
+  <h2>Report a problem</h2>
+  <p><a href={about.report_problem_url}>{about.report_problem_text}</a></p>
+
+  <p>
+    <a href={homeHref("nhl")}>Red Wings home page</a> &middot;{" "}
+    <a href={homeHref("pwhl")}>Detroit Clutch home page</a>
+  </p>
+</Layout>

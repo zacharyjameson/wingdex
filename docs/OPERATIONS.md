@@ -4,10 +4,10 @@
 new finished games for both leagues, recomputes derived data, rebuilds the
 static site into a staging directory, smoke-checks it, and atomically swaps
 it into `site/dist/` -- only on success. The owner runs it by hand to force
-an update; a scheduler (launchd on macOS today, cron/systemd on Linux, a
-future GitHub Actions job in Phase 4/5) runs the exact same script every
-night. See `CLAUDE.md`'s "Open items" for what's still ahead (the actual
-Pages deploy).
+an update; a scheduler (launchd on macOS, cron/systemd on Linux, or
+`.github/workflows/nightly.yml` on GitHub Actions) runs the exact same
+script every night. See `docs/PAGES-LAUNCH.md` for the GitHub Actions
+workflow's own design and the owner's manual launch steps.
 
 Nothing below assumes macOS or a TTY except the launchd-specific section,
 which says so explicitly.
@@ -22,6 +22,7 @@ which says so explicitly.
 ./scripts/refresh.sh --force                # bypass the min-hours-between-refreshes gate
 ./scripts/refresh.sh --catch-up             # use each league's larger catch-up call cap
 ./scripts/refresh.sh --rollback             # swap site/dist/ and site/dist.prev/ back
+./scripts/refresh.sh --canary                # reachability probe only -- see below
 ./scripts/refresh.sh --help
 ```
 
@@ -47,6 +48,30 @@ last successful swap becomes live again) and exits. It fails closed with
 exit 7 if there is no `site/dist.prev/` to roll back to. Running
 `--rollback` twice in a row just swaps back again (a toggle) -- it is not
 a deep history, only "the one before this one."
+
+**Checking whether a host can even reach the feeds, before spending real
+call budget:** `./scripts/refresh.sh --canary` makes **at most one** live
+HTTP request per requested league -- the cheapest documented fetch each
+league has (NHL: `club-schedule-season/{team}/now`; PWHL: `scorebar`) --
+and reports the raw HTTP status and the exact User-Agent string sent for
+each, then exits. It writes nothing to `data/` except the status file
+(`data/last-refresh.json`, which gains a `canary`/`canary_results` block
+instead of its normal `leagues`/`build`/`swap` content -- see "Reading the
+status file" below), never touches games/peers/players, never builds or
+swaps the site, and ignores `--force`/`--catch-up`/`--dry-run`/
+`--no-build` and the min-hours-between-refreshes gate entirely (a canary
+is a deliberate, explicit probe -- it must never be silently skipped). A
+blocked or erroring response (403, a rate limit, a 5xx) is reported once,
+never retried -- retrying a host that just said no would be rude, and
+defeats the point of a cheap, honest probe. This exists specifically for a
+brand-new CI environment (see "A future GitHub Actions job" below): run
+this once by hand (`workflow_dispatch` with `mode: canary`) before ever
+trusting a scheduled job with a real `run --source live`, in case the
+league's feed silently blocks the runner's cloud IP range -- a real risk
+an unofficial, undocumented API gives no advance warning about. Exit code
+0 means every requested league's feed answered with a 2xx; exit 1 means at
+least one didn't (blocked, erroring, or unreachable) -- see "Exit codes"
+below for how to tell those two failure shapes apart in the status file.
 
 ## Prerequisites
 
@@ -248,7 +273,7 @@ fallback.
 | Code | Meaning |
 |---|---|
 | 0 | Success, OR a clean no-op: lock held by another instance, min-hours-between-refreshes not elapsed, `--dry-run` finished, or `--rollback` succeeded. Never treated as a failure by a scheduler. |
-| 1 | One or more requested leagues failed, the build/smoke-check/swap step failed, or a league's team-record reconciliation mismatch persisted after one retry (see "Team-record reconciliation" above). `data/last-refresh.json`'s `outcome` says `"partial"` (some of what was requested succeeded) or `"failed"` (none of it did). |
+| 1 | One or more requested leagues failed, the build/smoke-check/swap step failed, or a league's team-record reconciliation mismatch persisted after one retry (see "Team-record reconciliation" above). `data/last-refresh.json`'s `outcome` says `"partial"` (some of what was requested succeeded) or `"failed"` (none of it did). **Under `--canary`:** at least one requested league's probe did not get a 2xx (blocked, erroring, or unreachable -- see `canary_results` in the status file for which, and its real HTTP status if one came back). |
 | 3 | Refused: running as root. |
 | 4 | Refused: a required tool (`uv`, `node`, or `npm`) is not on `PATH`. |
 | 5 | Refused: `config/refresh.json` is missing or fails schema validation. |
@@ -267,6 +292,8 @@ machine-readable summary of the most recent run:
   "outcome": "ok",
   "dry_run": false,
   "catch_up": false,
+  "canary": false,
+  "canary_results": null,
   "leagues": {
     "nhl": {
       "ran": true,
@@ -329,6 +356,24 @@ file (one WARNING line per flagged appearance, printed from inside
 `--json-summary` output (`appearance_unknown_toi`, a list of
 `{role, player_id, name, game_id}` objects) -- not duplicated in this
 status file, which only ever carries the count.
+
+**A `--canary` run's status file looks different on purpose:** `canary`
+is `true`, `canary_results` carries one block per requested league
+(`{"ok": bool, "http_status": int|null, "error": string|null}` --
+`http_status` is the raw status GitHub Pages/the league's own host sent
+back when one came back at all, `null` when the request never got a
+response), and `leagues`/`build`/`swap` all stay in their normal
+"didn't run" shape (`"ran": false`, every numeric field `null`,
+`"outcome": "skipped"`) -- a canary never touches games/peers/players
+and never builds or swaps the site, so there is nothing real to report
+there. `outcome` at the top level is `"ok"` only if every requested
+league's `canary_results[...]  .ok` is `true`; otherwise `"failed"`
+(never `"partial"` -- a canary either reached every requested league or
+it didn't, there is no partial state for a probe this small).
+
+```sh
+jq '.canary_results' data/last-refresh.json      # after a --canary run
+```
 
 **`calls_used` is read from a DIFFERENT, more durable source than the
 rest of this block** (crash-accounting task, 2026-12-30): every other
@@ -523,20 +568,141 @@ after waking up" behavior above. Enable with
 `~/.config/systemd/user/` instead, with `systemctl --user enable --now
 ...`, if you'd rather not run it as root/system-wide).
 
-### A future GitHub Actions job (Phase 4/5)
+### GitHub Actions (`.github/workflows/nightly.yml`)
 
 Nothing in `scripts/refresh.sh` assumes macOS or a TTY, specifically so a
-GitHub Actions workflow can call it directly later (checking out the repo,
-installing `uv`/Node, then `./scripts/refresh.sh`) instead of needing a
-parallel implementation. Not built in this round -- see `CLAUDE.md`'s
-"Open items" and `docs/ROADMAP.md` for the full Phase 4 plan (the `data`
-branch publish, Pages deploy).
+GitHub Actions workflow can call it directly rather than needing a
+parallel implementation -- `.github/workflows/nightly.yml` does exactly
+that: checks out the public repo, restores pipeline state from the
+private companion repo (see "State design" below), installs `uv`/Node,
+runs `scripts/refresh.sh` with the chosen mode's flags, deploys the built
+site to GitHub Pages on success, and saves state back. See
+`docs/PAGES-LAUNCH.md` for the owner's one-time setup steps, the
+workflow's own trigger/permission/guard design, and what each failure
+mode looks like in practice. **Note that this supersedes the `data`-branch
+publish plan `docs/ROADMAP.md` originally sketched** -- the owner decided
+on a private companion repo instead (not a branch of the same public
+repo); `docs/ROADMAP.md`'s "Provenance" section has been updated to match.
+
+## State design: the private companion repo
+
+`data/nhl/` and `data/pwhl/` are gitignored in the public repo (by
+design -- see `docs/ARCHITECTURE.md`), but a GitHub Actions runner starts
+every run from a **clean checkout with no prior `data/`** -- without
+somewhere to persist it, every single run would have to re-fetch every
+game of the season from scratch, which blows through any sane call
+budget almost immediately. `scripts/state-restore.sh` /
+`scripts/state-save.sh` / `scripts/state-init.sh` exist to solve exactly
+that, against a small, **private** companion git repo the owner creates
+separately (see `docs/PAGES-LAUNCH.md`'s setup steps) -- never the public
+`wingdex` repo itself.
+
+**What persists (restored before a run, saved back after):** everything
+under `data/nhl/` and `data/pwhl/` -- games, shots, shifts, peer tables,
+player documents (the site's actual published data), bio, career
+baselines, team_summary/team_record. All of it needs to survive between
+runs: a "light" game-gated-refresh night (see "Game-gated refresh" above)
+touches only `team_record.json` and reads the peer table/player
+documents to build the site -- if those didn't persist, a light-pass
+night would have nothing to serve.
+
+**What does NOT persist (because it's fully, deterministically rebuilt
+every run from files already in the public repo):** `data/schema/`
+(committed to the public repo already -- the pipeline/site contract),
+`data/league_capabilities.json` and `data/labels.json` (republished
+verbatim from `config/leagues.json`/`config/labels.json` at the top of
+every `run`/`run_pwhl`, regardless of what's on disk), and
+`data/last-refresh.json` (this run's own operational status report --
+meaningful only for the run that wrote it, never carried forward).
+`state-restore.sh`/`state-save.sh` touch only the `nhl/` and `pwhl/`
+subtrees of `data/` for exactly this reason -- never the top-level files
+above, which belong to the public checkout.
+
+**One commit, always replaced -- not a growing history.** Each save is a
+**fresh orphan commit** (`state-save.sh`) force-pushed over whatever was
+on the branch before. This was a deliberate choice between the two
+designs the task that built this considered (a nightly snapshot commit
+with a periodic history squash, vs. an orphan commit every night) --
+orphan-per-save won because every file this pipeline writes already
+carries its own `source_endpoint`/`fetched_at`/`raw_response_hash`
+provenance *inside the JSON itself* (see `docs/ROADMAP.md`
+"Provenance") -- nobody needs the companion repo's own git history to
+answer "where did this number come from," so keeping that history around
+would cost real disk for zero benefit. The practical effect: this repo's
+size on disk stays close to `data/{nhl,pwhl}/`'s own live size
+indefinitely. It never compounds the way a real "append a commit every
+night forever" scheme would.
+
+**Real measured sizes (2026-12-30, this season so far: 40 of 82 NHL
+games played, 5 of 30 PWHL games played):**
+
+| | NHL (`data/nhl/`) | PWHL (`data/pwhl/`) |
+|---|---|---|
+| Total so far | 8.2 MB | 2.0 MB |
+| `det/games/` | 480 KB (40 files, ~12 KB avg) | 60 KB (5 files) |
+| `det/shots/` | 1.9 MB (40 files, ~48 KB avg) | 188 KB |
+| `det/shifts/` | 3.5 MB (only 19 of 40 games have shift data -- see `docs/DATA-SOURCES.md` 1.10.2's publication lag) | 920 KB |
+| `peers/` (league-wide, rewritten whole each full pass) | 492 KB | 144 KB |
+| `players/` (31 tracked skaters+goalies) | 1.5 MB | 632 KB (21 players) |
+| `bio/` + `career/` | 124 KB + 124 KB | 16 KB + none yet (no PWHL career baseline -- see `CLAUDE.md` Open items) |
+| `det/team_summary.json` + `det/team_record.json` | 36 KB | 40 KB |
+
+**Growth estimate through one full season of each league,** scaling the
+per-game directories (`games/`/`shots/`/`shifts/`) linearly by games
+remaining and treating the roster-sized directories (`peers/`/
+`players/`/`bio/`/`career/`/the two team-level JSON files) as
+already near their steady-state size (they don't grow with games
+played, only with roster turnover):
+
+- **NHL, 82 games:** ~12.0 MB (games+shots+shifts, scaled from the
+  current 40-game numbers) + ~2.3 MB (everything else) ≈ **~14.3 MB**.
+- **PWHL, 30 games:** ~7.0 MB (games+shots+shifts, scaled from the
+  current 5-game numbers) + ~0.8 MB (everything else) ≈ **~8 MB**.
+- **Combined, one full season of both leagues: ~22 MB.** Because of the
+  always-replaced single commit above, this number *is* the companion
+  repo's steady-state size -- it does not keep growing season over
+  season the way an accumulating-history scheme would. The one thing
+  that genuinely accumulates slowly across *multiple* seasons is
+  `career/<season>/` (a new, small directory per season a baseline was
+  built "as of" -- ~124 KB/league/season at current roster sizes,
+  old ones are never auto-deleted); at that rate even a decade of
+  seasons adds only a couple of MB. Not worth building retention
+  tooling for before it's a real problem.
+
+This is comfortably within GitHub's own private-repo size norms (its
+documented *soft* recommendation is to keep a repo under ~1 GB, with
+warnings appearing well past that) -- there is no realistic path to that
+size from this pipeline's own output.
+
+**Transport:** `state-restore.sh`/`state-save.sh` take the remote URL
+from `WINGDEX_STATE_REMOTE` (an `ssh://`/`git@host:...` URL for the real
+private repo, or a `file:///...` path for offline testing -- see
+`scripts/tests/test_state.sh`, which exercises both scripts' full
+clone/push logic against a real local bare repo, zero network). An SSH
+remote additionally requires `WINGDEX_STATE_SSH_KEY_PATH` (a deploy key
+file) **and** `WINGDEX_STATE_KNOWN_HOSTS` (a pinned `known_hosts` file) --
+the scripts fail closed (exit 2) if a key is given without pinned host
+keys, rather than silently falling back to `ssh-keyscan`-style
+trust-on-first-use. See `docs/PAGES-LAUNCH.md` for exactly how the
+workflow populates both of those at runtime.
+
+**One-time setup:** `scripts/state-init.sh <remote-url>` -- run once, by
+hand, from a machine that already has a populated local `data/` (from a
+real `--source live` run). It prints exactly what it's about to push
+(which leagues, real sizes, file counts) and asks for confirmation before
+doing anything. After that, the nightly job only ever calls
+`state-restore.sh` (start of run) and `state-save.sh` (end of a
+successful or partial run -- `state-save.sh` itself refuses, as a
+deliberate no-op, to save a run whose own `data/last-refresh.json` says
+`outcome: "failed"`, so a bad run's broken output is never persisted even
+if the workflow's own gating had a bug).
 
 ## Testing it yourself
 
 ```sh
 bash scripts/tests/test_refresh.sh
 bash scripts/tests/test_install_launchd.sh
+bash scripts/tests/test_state.sh
 ```
 
 `test_refresh.sh` is fully offline: a stubbed `uv`/`node`/`npm`/`osascript`
@@ -558,6 +724,20 @@ confirm the contact-placeholder refusal fires (safe, since that check runs
 touches the filesystem), plus pure unit tests of the
 `build_start_calendar_interval_xml` function extracted directly from the
 live file.
+
+`test_state.sh` is fully offline too, against a REAL local bare git
+repository reached over a `file://` remote (no network, no SSH, no
+GitHub) -- `WINGDEX_STATE_SSH_KEY_PATH`/`WINGDEX_STATE_KNOWN_HOSTS` are
+simply unset for this transport, exactly as they would be for any other
+`file://` use, so the save/restore/init scripts' own clone/push logic
+runs for real, unstubbed. Covers: the save/restore round trip, that
+restore never touches `data/schema/` or the two republished top-level
+JSON files, that restore replaces a league's tree wholesale (a stale
+local-only file not in the remote snapshot is gone after restoring),
+restoring from a brand-new empty remote is a clean no-op, `save` skips
+(exit 0) on `outcome: "failed"` unless overridden, `save` proceeds on
+`"ok"`/`"partial"`/a missing status file, and that two successive saves
+leave the remote with exactly one commit (the no-history-growth design).
 
 `shellcheck scripts/refresh.sh scripts/*.sh` if you have `shellcheck`
 installed locally (not a dependency of this repo, and wasn't available in

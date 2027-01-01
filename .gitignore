@@ -9,10 +9,11 @@
 # only CODE: schema files (data/schema/) and config (config/leagues.json)
 # are hand-maintained/contract and ARE committed, but the actual nightly
 # output -- per-game stat files and league-wide peer tables -- is
-# regenerable from a pipeline run and is NOT committed here. The Phase 4
-# plan is to publish this output to a dedicated `data` branch instead, so
-# it never bloats this branch's history; do not commit these paths until
-# that branch strategy is in place.
+# regenerable from a pipeline run and is NOT committed here. This output
+# persists instead in a separate, PRIVATE companion repo
+# (scripts/state-{restore,save,init}.sh, see docs/OPERATIONS.md "State
+# design" and docs/PAGES-LAUNCH.md) -- never in this public repo's own
+# history, under any branch.
 /data/nhl/
 /data/pwhl/
 /data/league_capabilities.json

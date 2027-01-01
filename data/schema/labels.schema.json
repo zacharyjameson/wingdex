@@ -19,7 +19,9 @@
     "shot_summary",
     "deployment",
     "line_effectiveness",
-    "team_home"
+    "team_home",
+    "footer",
+    "about"
   ],
   "additionalProperties": false,
   "properties": {
@@ -1062,6 +1064,58 @@
           "minLength": 1,
           "description": "Placeholder: {count}. The <details><summary> text for the PWHL's compact conference table expanding to the full 12-team league table."
         }
+      }
+    },
+    "footer": {
+      "type": "object",
+      "description": "Added 2026-12-30 (public-launch-prep task): every page's footer copy (Footer.astro) -- the non-affiliation notice, the non-commercial statement, the data-source note, the About-page link text, and the PWHL/HockeyTech required attribution strings (docs/DATA-SOURCES.md 2.9.4 -- the feed's own self-declared `required_copyright`/`required_link`/`powered_by` text, hand-copied here rather than fetched fresh every run since it has never changed across any observed call). The site's own name (SITE_NAME, site/src/config/site.ts) is NOT embedded in this text -- Footer.astro prefixes/renders it separately, so a future rename never requires touching this file.",
+      "required": [
+        "unaffiliated_notice",
+        "non_commercial_notice",
+        "data_source_notice",
+        "about_link_text",
+        "pwhl_attribution_text",
+        "pwhl_attribution_url",
+        "pwhl_powered_by_text",
+        "pwhl_powered_by_url"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "unaffiliated_notice": { "type": "string", "minLength": 1 },
+        "non_commercial_notice": { "type": "string", "minLength": 1 },
+        "data_source_notice": { "type": "string", "minLength": 1 },
+        "about_link_text": { "type": "string", "minLength": 1 },
+        "pwhl_attribution_text": { "type": "string", "minLength": 1 },
+        "pwhl_attribution_url": { "type": "string", "minLength": 1 },
+        "pwhl_powered_by_text": { "type": "string", "minLength": 1 },
+        "pwhl_powered_by_url": { "type": "string", "minLength": 1 }
+      }
+    },
+    "about": {
+      "type": "object",
+      "description": "Added 2026-12-30 (public-launch-prep task): copy for the single, league-agnostic /about/ page (AboutPage.astro) -- what the site is, where the data comes from, how often it updates, a link to the methods doc, where to find the per-page data-as-of stamp, and how to report a problem. Deliberately data-free (no player/team data loaded), same design reasoning as the 404 page -- it must render even when something else is badly wrong.",
+      "required": [
+        "title",
+        "what_is_this",
+        "data_source",
+        "update_cadence",
+        "data_as_of_note",
+        "methods_link_text",
+        "methods_link_url",
+        "report_problem_text",
+        "report_problem_url"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "what_is_this": { "type": "string", "minLength": 1 },
+        "data_source": { "type": "string", "minLength": 1 },
+        "update_cadence": { "type": "string", "minLength": 1 },
+        "data_as_of_note": { "type": "string", "minLength": 1 },
+        "methods_link_text": { "type": "string", "minLength": 1 },
+        "methods_link_url": { "type": "string", "minLength": 1 },
+        "report_problem_text": { "type": "string", "minLength": 1 },
+        "report_problem_url": { "type": "string", "minLength": 1 }
       }
     }
   },

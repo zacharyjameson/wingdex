@@ -238,7 +238,7 @@
     "pp_unit_label": "Power play unit",
     "pk_partner_label": "Most common PK partner",
     "linemates_heading_forward": "Linemates",
-  "linemates_heading_defense": "D partner",
+    "linemates_heading_defense": "D partner",
     "toi_split_heading": "Ice time split",
     "toi_ev_label": "Even strength",
     "toi_pp_label": "Power play",
@@ -305,5 +305,26 @@
     "as_of_label": "Data as of",
     "wildcard_template": "Wild card: {rank} of {of} in the {name} race",
     "full_table_disclosure_label": "Show the full {count}-team league table"
+  },
+  "footer": {
+    "unaffiliated_notice": "This is an unofficial, unaffiliated fan project. It has no connection to, and is not affiliated with, endorsed by, or sponsored by, the NHL, the Detroit Red Wings, the PWHL, the Detroit Clutch, or HockeyTech. Team names, logos, and other marks belong to their respective owners.",
+    "non_commercial_notice": "This site is non-commercial: free to use, with no ads, no subscriptions, and nothing for sale.",
+    "data_source_notice": "Data comes from each league's own unofficial, undocumented public API, not an official league or team source. No team or league logos are used or hotlinked.",
+    "about_link_text": "About this site",
+    "pwhl_attribution_text": "Official statistics provided by Professional Women's Hockey League",
+    "pwhl_attribution_url": "http://leaguestat.com",
+    "pwhl_powered_by_text": "Powered by HockeyTech.com",
+    "pwhl_powered_by_url": "https://hockeytech.com"
+  },
+  "about": {
+    "title": "About this site",
+    "what_is_this": "This is a hobby project built by one fan, for anyone who wants to check the eye test against the numbers for the Detroit Red Wings (NHL) and the Detroit Clutch (PWHL). It isn't a news site, a betting tool, or anything official -- just plain-language stats laid against what actually happened on the ice.",
+    "data_source": "All stats come directly from each league's own public, unofficial API: the NHL's at api-web.nhle.com/api.nhle.com, and the PWHL's HockeyTech-powered feed. Neither API is documented or officially supported by its league, so the exact fields available can change without notice -- see this project's own docs/DATA-SOURCES.md (in the site's GitHub repository) for what's been directly observed and verified.",
+    "update_cadence": "A scheduled job checks for newly finished games roughly once a night and rebuilds the site from scratch if there's anything new. There's no live, in-game updating -- stats reflect completed games only, as of whenever the last successful run finished.",
+    "data_as_of_note": "Every page's own footer shows a \"Data last updated\" timestamp for that league, so you can always tell how current a given page is without guessing.",
+    "methods_link_text": "Read how the stats are calculated",
+    "methods_link_url": "https://github.com/zacharyjameson/wingdex/blob/main/docs/METRICS.md",
+    "report_problem_text": "Report a problem or ask a question",
+    "report_problem_url": "https://github.com/zacharyjameson/wingdex/issues"
   }
 }

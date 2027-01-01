@@ -69,6 +69,8 @@ const SITE_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const DIST_DIR = path.join(SITE_ROOT, "dist");
 const WIDTHS = [1440, 375];
 const PAGES = [
+  // Site-wide, league-agnostic (public-launch-prep task, 2026-12-30)
+  "/about/",
   // NHL
   "/",
   "/lines/",

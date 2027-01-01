@@ -1,0 +1,25 @@
+version: 2
+updates:
+  # The GitHub Actions used by .github/workflows/nightly.yml itself --
+  # every `uses:` there is pinned to a commit SHA (see that file's own
+  # header comment), so Dependabot's job here is to open a PR bumping
+  # the SHA (and the trailing "# vN" comment) when a new release of one
+  # of those actions comes out, never to auto-float an unpinned tag.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "npm"
+    directory: "/site"
+    schedule:
+      interval: "weekly"
+
+  # uv-managed; Dependabot's "uv" ecosystem reads pipeline/pyproject.toml
+  # (and pipeline/uv.lock, if one is committed) the same way the "pip"
+  # ecosystem reads a requirements.txt -- using "uv" here rather than
+  # "pip" since that's what this project actually uses.
+  - package-ecosystem: "uv"
+    directory: "/pipeline"
+    schedule:
+      interval: "weekly"

@@ -1,5 +1,7 @@
 ---
 import { SITE_NAME } from "../config/site.js";
+import { loadLabels } from "../lib/data/loadLabels.js";
+import { aboutHref } from "../lib/urls.js";
 import type { League } from "../lib/paths.js";
 
 export interface Props {
@@ -7,19 +9,19 @@ export interface Props {
   league?: League;
 }
 const { lastUpdated, league = "nhl" } = Astro.props;
+// Public-launch-prep task (2026-12-30): every sentence here now comes
+// from config/labels.json's `footer` block, not hardcoded in this
+// component -- SITE_NAME is the one exception, left as a plain TS
+// constant (site/src/config/site.ts) per that file's own stated
+// boundary, so a future rename never requires touching labels.json.
+const footerText = loadLabels(league).footer;
 ---
 <footer>
   <p class="notice">
-    <strong>{SITE_NAME} is an unaffiliated fan project.</strong> It has no
-    connection to the NHL, the Detroit Red Wings, the PWHL, the Detroit
-    Clutch, HockeyTech, or any of their rights holders.
+    <strong>{SITE_NAME}:</strong> {footerText.unaffiliated_notice}
   </p>
-  <p>
-    Data comes from the NHL's unofficial, undocumented public API
-    (<code>api-web.nhle.com</code> / <code>api.nhle.com</code>), not an
-    official league or team source. No team or league logos are used or
-    hotlinked.
-  </p>
+  <p>{footerText.non_commercial_notice}</p>
+  <p>{footerText.data_source_notice}</p>
   {
     league === "pwhl" && (
       // The PWHL/HockeyTech feed's own response carries a required
@@ -28,8 +30,8 @@ const { lastUpdated, league = "nhl" } = Astro.props;
       // and "powered_by" fields) -- shown here exactly as declared,
       // only on Clutch pages, since it's specifically about PWHL data.
       <p class="attribution">
-        <a href="http://leaguestat.com">Official statistics provided by Professional Women's Hockey League</a>.{" "}
-        <a href="https://hockeytech.com">Powered by HockeyTech.com</a>.
+        <a href={footerText.pwhl_attribution_url}>{footerText.pwhl_attribution_text}</a>.{" "}
+        <a href={footerText.pwhl_powered_by_url}>{footerText.pwhl_powered_by_text}</a>.
       </p>
     )
   }
@@ -40,6 +42,9 @@ const { lastUpdated, league = "nhl" } = Astro.props;
       </p>
     )
   }
+  <p class="about-link">
+    <a href={aboutHref()}>{footerText.about_link_text}</a>
+  </p>
 </footer>
 
 <style>

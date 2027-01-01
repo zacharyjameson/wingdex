@@ -1,0 +1,33 @@
+---
+// Astro's special-cased filename: builds to dist/404.html, which GitHub
+// Pages serves automatically for any unmatched path on a project site
+// (confirmed by GitHub's own Pages docs -- a custom 404.html at the site
+// root is honored). Deliberately data-free: this page must render even
+// when something else about a run is badly wrong (missing/invalid data/
+// files), so it never imports a data loader the way every other page
+// does -- see lib/data/'s "validate-then-cache" loaders, none of which
+// are used here on purpose.
+//
+// Real, confirmed gap this closes (docs/HOSTING-OPTIONS.md section
+// "Known gaps," 2026-12-30): before this page existed, there was no
+// custom 404.html at all, and a non-slash URL (e.g. /players, missing
+// its trailing slash) 404'd with GitHub Pages' own generic page instead
+// of this site's chrome. astro.config.mjs's trailingSlash: "always"
+// doesn't redirect a bare /players to /players/ on a static host with no
+// server-side logic -- it only affects which paths Astro itself
+// generates -- so a stray non-slash link or a renamed/removed player
+// page still needs an honest 404, not a broken image of the whole site.
+import Layout from "../components/Layout.astro";
+import { homeHref } from "../lib/urls.js";
+---
+
+<Layout title="Page not found" lastUpdated={null}>
+  <h1>Page not found</h1>
+  <p>
+    There's no page at this address. It may have moved, or the link may
+    have a typo -- in particular, make sure the address ends with a
+    slash (e.g. <code>/players/</code>, not <code>/players</code>).
+  </p>
+  <p><a href={homeHref("nhl")}>Go to the Red Wings home page</a></p>
+  <p><a href={homeHref("pwhl")}>Go to the Detroit Clutch home page</a></p>
+</Layout>

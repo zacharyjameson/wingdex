@@ -12,6 +12,12 @@ dependencies = [
 dev = [
     "pytest>=8.3",
     "ruff>=0.17",
+    # Workflow-lint task (2026-12-30): the only consumer is
+    # tests/test_nightly_workflow_lint.py, which needs a real YAML parse
+    # of .github/workflows/nightly.yml (permissions/triggers/concurrency
+    # are structural, not reliably checkable by regex alone) -- not used
+    # anywhere in the pipeline's own runtime code.
+    "pyyaml>=6.0",
 ]
 
 [project.scripts]
